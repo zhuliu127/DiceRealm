@@ -60,16 +60,22 @@ class _StepBasicsState extends State<StepBasics> {
     _avatar = localAvatarRel(widget.draft.raw['avatar']);
   }
 
-  /// 写回草稿并按需删掉上一张图（撕卡式清理属于低优先级，但换个头像就
-  /// 把旧文件删掉，避免存档目录里堆一串没人引用的 png）。
+  /// 写回草稿并按需清理旧图。
+  ///
+  /// 向导里直接可用 staged 写入：每张新图落成 `avatars/<id>_<token>.png`，
+  /// 然后再用 [AvatarStore.pruneExcept] 把上一张删掉 —— 不能反过来
+  /// （写完先删旧会把「只换一次」弄成永远只有最新一张，撤销不回去）。
   void _setAvatar(String? rel) {
-    final old = _avatar;
     widget.draft.raw['avatar'] = rel ?? '';
     setState(() => _avatar = rel);
     widget.onChanged();
-    if (old != null && old != rel) {
-      unawaited(avatarStore.remove(old).catchError((Object _) {}));
-    }
+    // 草稿阶段可以立即清理：这一串图只有最新一张会被写进卡，旧的留着也没人
+    // 引用（取消车卡向导时最多留一张，不会无限堆积）。
+    unawaited(
+      avatarStore
+          .pruneExcept(widget.draft.id, rel)
+          .catchError((Object _) => 0),
+    );
   }
 
   @override
@@ -126,7 +132,7 @@ class _StepBasicsState extends State<StepBasics> {
                   ButtonSegment<String>(value: '女', label: Text('女')),
                   ButtonSegment<String>(value: '其他', label: Text('其他')),
                 ],
-                selected: <String>{jsStr(d.basicInfo['gender'] ?? '男')},
+                selected: <String>{normalizedGender(d.basicInfo['gender'])},
                 showSelectedIcon: false,
                 style: ButtonStyle(
                   visualDensity: VisualDensity.compact,
@@ -149,7 +155,7 @@ class _StepBasicsState extends State<StepBasics> {
                   widget.onChanged();
                 },
               ),
-              if (jsStr(d.basicInfo['gender']) == '其他') ...<Widget>[
+              if (normalizedGender(d.basicInfo['gender']) == '其他') ...<Widget>[
                 const SizedBox(height: 10),
                 TextField(
                   controller: _genderCustom,

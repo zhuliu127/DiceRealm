@@ -42,6 +42,29 @@ String? attrFieldError(String raw) {
 int pointBuyCap({required bool includeLuck}) =>
     includeLuck ? Coc7.pointBuyCap['withLuck']! : Coc7.pointBuyCap['noLuck']!;
 
+/// 性别归一：把「空 / 非法 / 非预设值」映回三个合法选项之一。
+///
+/// 为什么必须有：`SegmentedButton<String>` 的 `selected` 一旦包含
+/// segments 里没有的值（AI 生成 / 导入的老卡可能是 `''`、`'男性'`、
+/// `'female'`），Flutter 会直接断言失败 —— 整个编辑页白屏，而且用户
+/// 根本不知道该改哪个字段。归一后这类卡统一显示成「男」，用户可再选。
+const List<String> kGenderOptions = <String>['男', '女', '其他'];
+
+String normalizedGender(Object? raw) {
+  // ⚠️ 不能用 jsStr(raw)：jsStr(null) 是字符串 'null'（JS 语义），
+  //   会被下面的 contains 判成「其他」。这里先挡掉空值。
+  if (raw == null) return '男';
+  final s = raw.toString().trim();
+  if (kGenderOptions.contains(s)) return s;
+  final lower = s.toLowerCase();
+  if (lower == 'male' || lower == 'm') return '男';
+  if (lower == 'female' || lower == 'f') return '女';
+  if (s.contains('男')) return '男';
+  if (s.contains('女')) return '女';
+  if (s.isNotEmpty) return '其他';
+  return '男';
+}
+
 /// 属性体检结果
 class AttrCheck {
   const AttrCheck({

@@ -57,6 +57,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'support/app_harness.dart' show pumpApp;
+import 'support/baseline_paths.dart' show findWorkspaceFile;
 import 'support/room_ui_harness.dart' show useRoomScreen;
 
 // ------------------------------------------------------------
@@ -117,15 +118,9 @@ String _block(String src, String marker, {int from = 0}) {
 }
 
 String? _baseline(String rel) {
-  final List<String> candidates = <String>[
-    'C:/Users/60965/WorkBuddy/2026-11-08-13-25-14/$rel',
-    '${Directory.current.parent.parent.path.replaceAll('\\', '/')}'
-        '/2026-11-08-13-25-14/$rel',
-  ];
-  for (final String p in candidates) {
-    if (File(p).existsSync()) return p;
-  }
-  return null;
+  // ★ 可移植：从包根向上找（旧实现第一条写死 `C:/Users/<本机名>/…`，
+  //   换机器 / 换盘符就整组用例读不到基线）。
+  return findWorkspaceFile(rel)?.path;
 }
 
 /// 顶部横幅文本（key 挂在容器上，Text 是子节点）。
@@ -586,7 +581,7 @@ void main() {
       // 本期唯一新增：resumeRemove 的定义体（连同前面的空行，便于逐字节还原）。
       // ★ 前导空行用显式 "\n\n" 拼接：Dart 多行字面量会吃掉开头的换行，
       //   直接写进 r''' 会少一个 \n，还原后就差一个字节。
-      final String keyRemoveDef = "\n\n" +
+      final String keyRemoveDef = '\n\n'
           r'''  /// 槽行的「删除」按钮（P15 新增；两段式确认，无弹窗）。
   static Key resumeRemove(String key) =>
       ValueKey<String>('roomEntry/resume/remove/$key');''';

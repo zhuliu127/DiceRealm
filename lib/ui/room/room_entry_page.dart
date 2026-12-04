@@ -442,6 +442,7 @@ class _RoomEntryPageState extends State<RoomEntryPage> {
           code: code,
           seat: '', // 空座位 = 让服务端分配（玩家不认识座位）
           injectedBase: base,
+          nickname: nick,
         );
         if (out.ok) {
           if (!mounted) {

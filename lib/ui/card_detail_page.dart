@@ -15,6 +15,8 @@
 //   两者都要玩家在弹窗里确认；取消 = 什么都不写、留在编辑态。
 // ============================================================
 
+import 'dart:async' show unawaited;
+
 import 'package:flutter/material.dart';
 
 import 'art.dart';
@@ -24,6 +26,7 @@ import '../domain/occupation.dart';
 import '../domain/rule_registry.dart' show RuleRegistry;
 import '../repo/card_transfer.dart';
 import '../repo/character_repo.dart';
+import '../repo/avatar_store.dart' show avatarStore;
 import '../repo/repo_scope.dart';
 import '../theme.dart';
 import 'attr_meta.dart';
@@ -166,6 +169,14 @@ class _CardDetailPageState extends State<CardDetailPage> {
     try {
       await repo.save(draft);
       if (!mounted) return;
+      // ★ 头像清理放在**保存成功之后**：编辑期间换头像只会落一张带变体后缀的
+      //   新图（`avatars/<id>_<token>.png`），旧图原封不动 —— 用户点「取消」
+      //   时原卡仍然指得到它。这里才是真正可以扔掉旧图的地方。
+      unawaited(
+        avatarStore
+            .pruneExcept(draft.id, draft.raw['avatar'] as String?)
+            .catchError((Object _) => 0),
+      );
       setState(() {
         _draft = null;
         _busy = false;

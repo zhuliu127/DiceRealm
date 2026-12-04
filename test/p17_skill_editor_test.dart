@@ -396,7 +396,7 @@ void main() {
   // ==========================================================
   // 硬约束：360dp × textScaler 1.0/1.3/1.5/2.0 无溢出
   // ==========================================================
-  const List<double> _scales = <double>[1.0, 1.3, 1.5, 2.0];
+  final List<double> scales = <double>[1.0, 1.3, 1.5, 2.0];
 
   // ==========================================================
   // E · 普通技能也有成长点（2.47.1 真机报障回归）
@@ -544,7 +544,7 @@ void main() {
       final acc = _skill(card, 'accounting');
       addTearDown(
           () => tester.platformDispatcher.clearTextScaleFactorTestValue());
-      for (final scale in _scales) {
+      for (final scale in scales) {
         tester.platformDispatcher.textScaleFactorTestValue = scale;
         await _pumpSheet(
           tester,
@@ -567,7 +567,7 @@ void main() {
       tester.platformDispatcher.textScaleFactorTestValue = 1.0;
       addTearDown(
           () => tester.platformDispatcher.clearTextScaleFactorTestValue());
-      for (final scale in _scales) {
+      for (final scale in scales) {
         tester.platformDispatcher.textScaleFactorTestValue = scale;
         await _pumpEditor(tester, card, size: const Size(360, 640));
         expect(tester.takeException(), isNull,
@@ -581,7 +581,7 @@ void main() {
       final card = _card();
       addTearDown(
           () => tester.platformDispatcher.clearTextScaleFactorTestValue());
-      for (final scale in _scales) {
+      for (final scale in scales) {
         tester.platformDispatcher.textScaleFactorTestValue = scale;
         await _pumpEditor(tester, card, size: const Size(360, 640));
         // 360dp 宽下按钮在滚动区之外，先滚到可见，否则 tap 打空气、弹层不会打开。
@@ -603,7 +603,7 @@ void main() {
       final acc = _skill(card, 'accounting');
       addTearDown(
           () => tester.platformDispatcher.clearTextScaleFactorTestValue());
-      for (final scale in _scales) {
+      for (final scale in scales) {
         tester.platformDispatcher.textScaleFactorTestValue = scale;
         await _pumpSheet(
           tester,
@@ -622,7 +622,7 @@ void main() {
       final cth = _skill(card, 'cthulhu');
       addTearDown(
           () => tester.platformDispatcher.clearTextScaleFactorTestValue());
-      for (final scale in _scales) {
+      for (final scale in scales) {
         tester.platformDispatcher.textScaleFactorTestValue = scale;
         await _pumpSheet(
           tester,

@@ -267,6 +267,7 @@ class AvatarPicker extends StatefulWidget {
     required this.name,
     required this.onChanged,
     this.cardId,
+    this.importer,
     this.size = 76,
     this.label = '头像',
     this.hint = '点「选择图片」从本机挑一张图（可裁成圆形显示）',
@@ -286,6 +287,13 @@ class AvatarPicker extends StatefulWidget {
 
   /// 落盘文件名用的 id（向导里是草稿 id；AI / 随机页是页面自己的临时 id）
   final String? cardId;
+
+  /// 自定义落盘实现。
+  ///
+  /// 「编辑已有卡」必须传 `importBytesStaged`：默认实现固定写
+  /// `avatars/<cardId>.png`，换图就会覆掉原文件 —— 用户点「取消」时
+  /// 原卡还指着这个路径，但图已经变了（取消不生效）。
+  final AvatarImageImporter? importer;
 
   final double size;
   final String label;
@@ -315,7 +323,7 @@ class _AvatarPickerState extends State<AvatarPicker> {
       final cropped = await avatarCropper(context, bytes);
       if (!mounted) return;
       if (cropped == null) return;
-      final rel = await avatarImageImporter(
+      final rel = await (widget.importer ?? avatarImageImporter)(
         cropped,
         widget.cardId ?? widget.keyPrefix,
       );

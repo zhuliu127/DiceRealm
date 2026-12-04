@@ -1776,7 +1776,7 @@ extension RoomHostActionsCombat on RoomHost {
     final bool opposed = defValid && jsStr(defSpec['side']) != 'pc';
     String verdictText = '';
     if (opposed) {
-      final num defBase = defVal!;
+      final num defBase = defVal;
       // 与玩家同口径再跑一次 rules.check（同难度 / 同类型 / 同 rng 源）。
       final defChk = rules?.check(<String, Object?>{
             ...ruleOptsOf(asMap(state['meta'])),
@@ -2716,7 +2716,11 @@ extension RoomHostActionsCombat on RoomHost {
             : 0;
         dmg = <String, Object?>{
           'expr': base['expr'],
-          'db': db,
+          // ★ 反击获胜时伤害来自防守方的伤害式与 DB（`counterDmg['db']` 恒为
+          //   '0'），战报必须跟实际伤害源一致；否则会把攻击方的 DB 记到
+          //   防守方的反击伤害上，KP 核对时对不上号。
+          //   规则层 `damage` 不带 db（与 JS oracle 逐字一致），这里按分支取。
+          'db': defenderWins ? (counterDmg?['db'] ?? '0') : db,
           'raw': raNum(base['raw'], 0),
           'armor': raNum(base['armor'], armorValue),
           'applied': applied,

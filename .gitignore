@@ -22,3 +22,7 @@ __pycache__/
 
 # P16 P-1(a)：房间联网凭据（应用私有目录，内含 hostToken，绝不入库）
 **/.room_credentials/
+
+# Flutter 生成的插件依赖清单（不入库）
+.flutter-plugins-dependencies
+.flutter-plugins

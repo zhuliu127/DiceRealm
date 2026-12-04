@@ -37,6 +37,7 @@ class LanClient {
     required this.code,
     this.role = RoomRole.player,
     this.cid = '',
+    this.nickname = '',
   }) : client = RoomClient(seat: seat, role: role);
 
   /// 服务地址，形如 `http://192.168.1.7:4211`（不带尾斜杠）。
@@ -51,6 +52,9 @@ class LanClient {
   /// ★ P16 P-1(a)：稳定设备标识，随 hello 上送供服务端按 cid 幂等复连。
   /// 空串时回退 [ensureCloudDeviceId]（进程内稳定、重启即变，见交付报告）。
   final String cid;
+
+  /// 玩家昵称。空串时由服务端退回座位名（`p1`），局域网成员列表会很难认人。
+  final String nickname;
 
   /// P4 的裁剪态容器。UI 读它的 `state`。
   /// **非 final**：座位变了要重建（裁剪口径是按 seat 算的）。
@@ -114,6 +118,9 @@ class LanClient {
         // ★ P16 P-1(a)：补稳定设备标识，服务端据此复用旧座（无视 online），
         //   避免同一设备重连被分配第二个座位。
         'cid': cid.isNotEmpty ? cid : ensureCloudDeviceId(),
+        // ★ 昵称必须随 hello 上送：缺了它服务端只能拿座位名（p1/p2）当昵称，
+        //   KP 的成员列表与聊天就分不清谁是谁。
+        if (nickname.trim().isNotEmpty) 'nickname': nickname.trim(),
       }).toJson()));
 
       final joined = await waiter.future.timeout(

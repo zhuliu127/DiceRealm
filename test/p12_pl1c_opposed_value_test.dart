@@ -59,7 +59,7 @@ Future<void> _confirm(RoomUiFixture f, {Object? value, bool agree = true}) {
           'op': 'check.opposed',
           'by': 'p1',
           'agree': agree,
-          if (value != null) 'value': value,
+          'value': ?value,
         },
       );
 }

@@ -23,7 +23,6 @@ import 'package:dice_realm/ui/room/sheets/sheet_scene.dart'
     show ClueSheet, SceneSheet, SceneSheetKeys;
 import 'package:dice_realm/ui/room/sheets/sheet_treat.dart'
     show TreatSheetKeys, openTreatSheet;
-import 'package:dice_realm/ui/room/room_keys.dart' show RoomKeys;
 import 'package:dice_realm/ui/room/widgets/room_panel_kit.dart' show RoomTap;
 import 'package:dice_realm/ui/room/widgets/unit_picker.dart'
     show

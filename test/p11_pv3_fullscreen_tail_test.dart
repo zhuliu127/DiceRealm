@@ -9,7 +9,7 @@
 //   ③ 打开期间新消息实时追加，新行 findsOneWidget。
 // ============================================================
 
-import 'package:dice_realm/domain/js_compat.dart' show asList, asMap, jsStr;
+import 'package:dice_realm/domain/js_compat.dart' show asList, asMap;
 import 'package:dice_realm/domain/room_types.dart' show kHostSeat;
 import 'package:dice_realm/ui/room/widgets/gp_feeds.dart'
     show FeedPane, GpFeeds, GpFeedsKeys;

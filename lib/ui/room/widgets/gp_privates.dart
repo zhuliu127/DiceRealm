@@ -487,7 +487,7 @@ class _PrivatesListState extends State<_PrivatesList> {
     if (!_tailChanged(old) || !_atBottom()) return;
     WidgetsBinding.instance.addPostFrameCallback((Duration _) {
       if (!_jumpToBottom()) return;
-      WidgetsBinding.instance.addPostFrameCallback((Duration __) {
+      WidgetsBinding.instance.addPostFrameCallback((Duration _) {
         _correctBottomAfterLayout();
       });
     });

@@ -86,7 +86,7 @@ void main() {
           reason: '★ isSafeKey 白名单语义未改（但结构化键由 isStructuredSlotKey 放行落盘）');
       expect(FileRoomSaveStore.isSafeKey('share/$_code/latest'), isFalse,
           reason: '★ isSafeKey 白名单语义未改（但结构化键由 isStructuredSlotKey 放行落盘）');
-      expect(FileRoomSaveStore.isSafeKey('$_code'), isTrue,
+      expect(FileRoomSaveStore.isSafeKey(_code), isTrue,
           reason: '房号本身是 6 位大写字母数字，天然合法');
       expect(FileRoomSaveStore.isSafeKey('$_code · 第3轮'), isFalse,
           reason: '含中文/空格/间隔号的自定义槽名必须被拒');

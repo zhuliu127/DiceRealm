@@ -270,6 +270,9 @@ class RoomUiFixture {
         'code': code,
         'name': '$code 测试团',
         'kpName': '老 K',
+        // ★ 夹具必须**显式**写 true：domain 的 `!!allowSpectate` 与 JS 基线
+        //   同口径（缺键 = 不允许旁观），不写就会让旁观用例假红。
+        'allowSpectate': true,
       },
     ));
     kpSession = LocalLoopbackSession(

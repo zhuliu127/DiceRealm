@@ -13,7 +13,7 @@
 import 'dart:io' show File;
 
 import 'package:dice_realm/domain/js_compat.dart'
-    show asList, asMap, jsStr, JsRng;
+    show asList, asMap, jsStr;
 import 'package:dice_realm/domain/room_rules.dart' show CocRules;
 import 'package:dice_realm/domain/room_types.dart'
     show kHostSeat, kRoomPolicy, RoomEvt, RoomIntent;
@@ -287,21 +287,21 @@ void main() {
           'rngSeq 元素必须是 num，否则 rng 注入会静默失效：$seq');
       var i = 0;
       // 显式声明 JsRng：若闭包返回非 double，此处**编译期**即报错。
-      final JsRng rng =
-          () => i >= seq.length ? 0.5 : (seq[i++] as num).toDouble();
+      double rng() =>
+          i >= seq.length ? 0.5 : (seq[i++] as num).toDouble();
       return rules.resolveAttack(<String, Object?>{
         'attack': <String, Object?>{
           'name': '矛',
           'skill': '格斗',
           'base': 60,
-          if (atkRoll != null) 'roll': atkRoll,
+          'roll': ?atkRoll,
           'ranged': ranged,
         },
         'defense': <String, Object?>{
           'name': '闪避',
           'skill': '闪避',
           'base': 50,
-          if (defRoll != null) 'roll': defRoll,
+          'roll': ?defRoll,
           'mode': mode,
         },
         'expr': expr,

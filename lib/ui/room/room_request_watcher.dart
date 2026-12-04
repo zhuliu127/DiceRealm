@@ -647,6 +647,9 @@ class _RoomRequestWatcherState extends State<RoomRequestWatcher> {
     final bool needDamage = reaction == 'counter';
     MonsterValueResult? mv;
     if (reaction != 'none') {
+      // ★ 上面 await 过弹层：等待期间本页可能已经 dispose（退出房间 / 被踢），
+      //   此后再用 ctx 就是悬空 context。先确认一次再开第二个弹层。
+      if (!ctx.mounted) return;
       mv = await showMonsterValueSheet(
         context: ctx,
         actorId: roomText(def['actorId']),
@@ -654,6 +657,9 @@ class _RoomRequestWatcherState extends State<RoomRequestWatcher> {
       );
       // 取消检定值窗：同样不发 confirm、原推送弹窗不 pop。
       if (mv == null) return;
+      // ★ 弹层是异步的：等待期间本页可能已经 dispose（用户退出房间 /
+      //   被踢），此后再用 ctx 会悬空。这里显式确认一次。
+      if (!ctx.mounted) return;
     }
     final int? value = mv?.value;
     // 反击伤害骰式：弹层留空时 `_damageExpr()` 已兜底 `1D3`（裁定 D2）；
@@ -669,7 +675,7 @@ class _RoomRequestWatcherState extends State<RoomRequestWatcher> {
         ...r.payload,
         'agree': true,
         'reaction': reaction,
-        if (value != null) 'value': value,
+        'value': ?value,
         if (damage.isNotEmpty) 'damage': damage,
       },
     );

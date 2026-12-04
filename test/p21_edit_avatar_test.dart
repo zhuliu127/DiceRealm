@@ -11,6 +11,7 @@
 //   避免 fake-async 区域里平台通道 / 引擎解码 Future 永不完成。
 // ============================================================
 
+import 'dart:io';
 import 'dart:typed_data';
 import 'dart:ui' as ui;
 
@@ -136,6 +137,45 @@ void main() {
         '',
         reason: '取消编辑 = 不写回头像',
       );
+    });
+
+    testWidgets('编辑态取消：磁盘上的原头像必须还在（不能边编辑边删图）',
+        (tester) async {
+      // ★ 旧实现的根 bug：`_setAvatar` 在**编辑副本**上就把磁盘旧图删了。
+      //   用户点「取消」后，原卡仍指向 `avatars/existing.png`，但文件已经没了 ——
+      //   界面从有头像变成首字圆点，等于取消没生效。
+      final tmp = Directory.systemTemp.createTempSync('p21_avatar_keep_');
+      final prevRoot = avatarStore.rootOverride;
+      avatarStore.rootOverride = tmp.path;
+      addTearDown(() {
+        avatarStore.rootOverride = prevRoot;
+        try {
+          tmp.deleteSync(recursive: true);
+        } catch (_) {}
+      });
+
+      final dir = Directory('${tmp.path}${Platform.pathSeparator}avatars')
+        ..createSync(recursive: true);
+      final oldFile = File('${dir.path}${Platform.pathSeparator}existing.png')
+        ..writeAsBytesSync(srcPng);
+      expect(oldFile.existsSync(), isTrue);
+
+      _useFakePick(srcPng, 'avatars/edit_new.png');
+      final withAvatar = validCard(id: 'card0001', name: '测试调查员');
+      withAvatar.raw['avatar'] = 'avatars/existing.png';
+      final repo = await pumpCardDetail(tester, card: withAvatar);
+
+      await tapKey(tester, 'btn_edit');
+      await scrollTo(tester, 'edit_avatar');
+      await tapKey(tester, 'edit_avatar_pick');
+      await tester.pumpAndSettle();
+      // 取消编辑
+      await tapKey(tester, 'btn_cancel_edit');
+      await tester.pumpAndSettle();
+
+      expect(repo.get('card0001')!.raw['avatar'], 'avatars/existing.png');
+      expect(oldFile.existsSync(), isTrue,
+          reason: '取消编辑后原卡还指着它 —— 删了就是界面丢头像');
     });
 
     testWidgets('编辑态移除头像：保存后 raw[avatar] 清空', (tester) async {

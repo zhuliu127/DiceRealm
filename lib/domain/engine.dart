@@ -209,6 +209,7 @@ Map<String, Object?> effAttrs(Character character) {
   a['age'] = character.basicInfo['age'];
   a['eduBonus'] = eduBonusOf(character);
   final eff = asMap(ageAdjust(a)['eff']);
+  character.raw['effAttributes'] = eff;
   character.raw['_effSig'] = sig;
   return eff;
 }
@@ -286,6 +287,9 @@ Map<String, Object?> ageAdjustOf(Character character) {
   a['age'] = character.basicInfo['age'];
   a['eduBonus'] = eduBonusOf(character);
   final adj = ageAdjust(a);
+  // ⚠️ 必须把结果写回 `ageAdj`：只更新 `_adjSig` 会把「新签名 + 旧值」钉在缓存里，
+  //   下一次同输入直接命中缓存，返回上一轮的年龄调整（属性 / 年龄改了不生效）。
+  character.raw['ageAdj'] = adj;
   character.raw['_adjSig'] = sig;
   return adj;
 }

@@ -197,6 +197,8 @@ class RoomResumeService {
           final Map<String, Object?>? cloudSave = parseSave(fetched.payload);
           if (cloudSave == null) {
             await roomBoot.controller.openSave(save);
+            // 解析失败也要收尾：否则已建立的云端 WS + activeCloudBackupContext 会泄漏。
+            roomBoot.dispose();
             return ResumeRunResult.failure('parse_failed', code);
           }
           await roomBoot.controller.openSave(cloudSave);
@@ -216,8 +218,11 @@ class RoomResumeService {
         await roomBoot.controller.openSave(save);
         // K5：本机更优 → 立即补一次上传把云端追平
         // （stale 是正常结果，不弹错、不重试风暴）。
-        if (localSeq > cloudSeq && fetched.ok) {
-          final BackupWriteResult _ = await backup.upload(
+        // ⚠️ 云端还没有备份（fetched.ok == false）时更必须上传 —— 旧条件把
+        //    fetched.ok 也串进判断，导致「云端没备份」这一最该补传的情况反而跳过。
+        BackupWriteResult? writeResult;
+        if (localSeq > cloudSeq) {
+          writeResult = await backup.upload(
             cred.base,
             code,
             cred.hostToken,
@@ -225,6 +230,15 @@ class RoomResumeService {
             jsonEncode(save),
           );
         }
+        _refreshCredential(cred, code, 'cloud');
+        // 横幅只说真话：上传/拉取失败时不能宣称「进度：云端第 N 版」。
+        final bool cloudKnown = fetched.ok;
+        final bool uploadOk = writeResult == null || writeResult.ok;
+        final String banner = (!cloudKnown || !uploadOk)
+            ? '已连回房间 $code · 身份：KP · 本机进度未备份到云端（第 $localSeq 版）'
+            : '已连回房间 $code · 身份：KP · 进度：云端第 '
+                '${cloudSeq > localSeq ? cloudSeq : localSeq} 版';
+        return ResumeRunResult(ok: true, boot: roomBoot, banner: banner);
       }
       _refreshCredential(cred, code, 'cloud');
       return ResumeRunResult(
@@ -285,6 +299,7 @@ class RoomResumeService {
       seat: '',
       injectedBase: cred.base,
       deviceId: cred.deviceId,
+      nickname: cred.nickname,
     );
     if (!out.ok || out.session == null) {
       return ResumeRunResult.failure('lan_not_found', code);
@@ -315,6 +330,7 @@ class RoomResumeService {
       deviceId: cred.deviceId,
       role: cred.role,
       seat: cred.seat,
+      nickname: cred.nickname,
       mode: mode,
       lastOkAt: clock(),
     );

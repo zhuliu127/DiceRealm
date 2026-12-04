@@ -15,8 +15,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
-import 'dart:async';
-
 import '../../domain/character.dart';
 import '../../domain/js_compat.dart';
 import '../../repo/avatar_store.dart';
@@ -79,18 +77,19 @@ class _BasicsEditorState extends State<BasicsEditor> {
     super.dispose();
   }
 
-  /// 换/清头像：写回 `raw['avatar']`，旧图若无引用则删掉（避免存档目录堆积）。
+  /// 写回编辑副本的头像，**不动磁盘上已有的图**。
+  ///
+  /// 为什么不能在这里删旧图：编辑只是副本（`_draft`），用户随时可能点
+  /// 「取消」—— 一删，原卡还指着 `old` 这个路径，图却没了。真正的清理
+  /// 放到「保存成功」之后（见 card_detail_page）。
   void _setAvatar(String? rel) {
-    final old = _avatar;
     _c.raw['avatar'] = rel ?? '';
     setState(() => _avatar = rel);
     widget.onChanged();
-    if (old != null && old != rel) {
-      unawaited(avatarStore.remove(old).catchError((Object _) {}));
-    }
   }
 
-  Future<void> _pickOccupation() async {    final picked = await showOccupationPicker(context, _c.occupationId);
+  Future<void> _pickOccupation() async {
+    final picked = await showOccupationPicker(context, _c.occupationId);
     if (picked == null) return;
     _c.raw['occupationId'] = jsStr(picked['id']);
     _c.basicInfo['occupationName'] = jsStr(picked['name']);
@@ -101,7 +100,7 @@ class _BasicsEditorState extends State<BasicsEditor> {
 
   @override
   Widget build(BuildContext context) {
-    final gender = jsStr(_c.basicInfo['gender'] ?? '男');
+    final gender = normalizedGender(_c.basicInfo['gender']);
 
     return SectionCard(
       title: '基本资料',
@@ -150,7 +149,7 @@ class _BasicsEditorState extends State<BasicsEditor> {
               ButtonSegment<String>(value: '女', label: Text('女')),
               ButtonSegment<String>(value: '其他', label: Text('其他')),
             ],
-            selected: <String>{gender.isEmpty ? '男' : gender},
+            selected: <String>{gender},
             showSelectedIcon: false,
             style: ButtonStyle(
               visualDensity: VisualDensity.compact,

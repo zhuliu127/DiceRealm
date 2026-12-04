@@ -17,13 +17,12 @@ import 'package:dice_realm/domain/js_compat.dart' show asList, asMap;
 import 'package:dice_realm/domain/room_types.dart' show kHostSeat;
 import 'package:dice_realm/ui/room/room_ui_local.dart' show RoomToolMode;
 import 'package:dice_realm/ui/room/widgets/gp_kp_left.dart'
-    show GpKpLeft, GpKpLeftKeys;
+    show GpKpLeft;
 import 'package:dice_realm/ui/room/widgets/gp_kp_tools.dart'
     show GpKpTools, GpKpToolsKeys;
 import 'package:dice_realm/ui/room/widgets/gp_map_stage.dart'
     show GpMapStage, GpMapStageKeys, MapStageControl;
 import 'package:flutter/material.dart';
-import 'package:flutter/rendering.dart' show MatrixUtils, RenderBox;
 import 'package:flutter_test/flutter_test.dart';
 
 import 'support/room_ui_harness.dart'

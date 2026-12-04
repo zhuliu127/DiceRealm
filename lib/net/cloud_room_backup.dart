@@ -29,7 +29,8 @@ import 'cloud_room.dart'
         CloudHttpTransport,
         cloudApiUri,
         cloudHttp,
-        cloudRoomCode;
+        cloudRoomCode,
+        normalizeCloudBase;
 
 // ------------------------------------------------------------
 // 结果类型
@@ -229,7 +230,7 @@ class CloudBackupService {
     final String normalized = cloudRoomCode(code);
     try {
       final CloudHttpResponse res = await http.postJson(
-        cloudApiUri(base.trim(), '/api/rooms/$normalized/resume'),
+        cloudApiUri(normalizeCloudBase(base), '/api/rooms/$normalized/resume'),
         <String, Object?>{'hostToken': hostToken},
       );
       if (!res.ok) {
@@ -275,7 +276,7 @@ class CloudBackupService {
     final String normalized = cloudRoomCode(code);
     try {
       final CloudHttpResponse res = await http.postJson(
-        cloudApiUri(base.trim(), '/api/rooms/$normalized/backup'),
+        cloudApiUri(normalizeCloudBase(base), '/api/rooms/$normalized/backup'),
         <String, Object?>{
           'hostToken': hostToken,
           'seq': seq,
@@ -313,7 +314,7 @@ class CloudBackupService {
     final String normalized = cloudRoomCode(code);
     try {
       final CloudHttpResponse res = await http.postJson(
-        cloudApiUri(base.trim(), '/api/rooms/$normalized/backup/read'),
+        cloudApiUri(normalizeCloudBase(base), '/api/rooms/$normalized/backup/read'),
         <String, Object?>{'hostToken': hostToken},
       );
       if (!res.ok) {
@@ -344,7 +345,7 @@ class CloudBackupService {
     final String normalized = cloudRoomCode(code);
     try {
       final CloudHttpResponse res = await http.postJson(
-        cloudApiUri(base.trim(), '/api/rooms/$normalized/suspend'),
+        cloudApiUri(normalizeCloudBase(base), '/api/rooms/$normalized/suspend'),
         <String, Object?>{'hostToken': hostToken},
       );
       return res.ok;

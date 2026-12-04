@@ -14,7 +14,7 @@
 import 'dart:convert' show jsonEncode, utf8;
 import 'dart:io' show Directory, File, Platform;
 
-import 'package:dice_realm/domain/js_compat.dart' show asList, asMap, jsStr;
+import 'package:dice_realm/domain/js_compat.dart' show asMap, jsStr;
 import 'package:dice_realm/domain/room_model_save.dart' show parseSave;
 import 'package:dice_realm/domain/room_types.dart' show RoomStatus, kHostSeat;
 import 'package:dice_realm/repo/file_room_save_store.dart'
@@ -26,7 +26,6 @@ import 'package:dice_realm/ui/room/room_entry_page.dart'
     show RoomEntryKeys, RoomEntryPage;
 import 'package:dice_realm/ui/room/room_save_syncer.dart'
     show RoomSaveSyncer, resumeKeyOf;
-import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'support/room_ui_harness.dart' show RoomUiFixture, useRoomScreen;

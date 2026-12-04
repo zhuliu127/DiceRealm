@@ -701,7 +701,7 @@ class _FeedListState extends State<FeedList> {
       if (!_jumpToBottom()) return;
       // 懒构建校正：新末条是多行长文本时，一次 jumpTo 后 max 仍可能低估，
       // 再补一帧压到真实底（与首帧二次校正同口径）。
-      WidgetsBinding.instance.addPostFrameCallback((Duration __) {
+      WidgetsBinding.instance.addPostFrameCallback((Duration _) {
         _correctBottomAfterLayout();
       });
     });

@@ -36,6 +36,9 @@ class RecentRoomCredential {
     this.role = '',
     this.seat = '',
     this.savedAt = 0,
+    // ★ P21：记住玩家昵称（局域网 hello 要带上，否则成员列表只剩 p1/p2）。
+    //   旧 JSON 缺该键时回落空串，读取无损。
+    this.nickname = '',
     // ★ P20：最后一次成功建连的模式 / 时刻（向后兼容默认值）。
     this.mode = '',
     this.lastOkAt = 0,
@@ -48,6 +51,9 @@ class RecentRoomCredential {
   final String role;
   final String seat;
   final int savedAt;
+
+  /// ★ P21：最后一次加入 / 续玩时用的昵称（空串 = 未知，服务端退回座位名）。
+  final String nickname;
 
   /// ★ P20：最后一次**成功**开房 / 加入 / 续玩的模式：`lan` \| `cloud` \| `''`。
   /// 旧 JSON 缺该键时回落 `''`（未知），见 [fromJson]。
@@ -87,6 +93,7 @@ class RecentRoomCredential {
         'role': role,
         'seat': seat,
         'savedAt': savedAt,
+        'nickname': nickname,
         'mode': mode,
         'lastOkAt': lastOkAt,
       };
@@ -103,6 +110,7 @@ class RecentRoomCredential {
       role: _s(raw['role']),
       seat: _s(raw['seat']),
       savedAt: _i(raw['savedAt']),
+      nickname: _s(raw['nickname']),
       // ★ P20：旧 JSON（7 字段）缺这两键时由 _s / _i 回落 '' / 0，无损读取。
       mode: _s(raw['mode']),
       lastOkAt: _i(raw['lastOkAt']),
@@ -243,6 +251,7 @@ void saveRecentCredential({
   String deviceId = '',
   String role = '',
   String seat = '',
+  String nickname = '',
   int? savedAt,
   // ★ P20：写入点可记录成功模式 / 时刻；不传保持 '' / 0（旧调用零回归）。
   String mode = '',
@@ -265,6 +274,7 @@ void saveRecentCredential({
       deviceId: deviceId,
       role: role,
       seat: seat,
+      nickname: nickname,
       savedAt: savedAt ?? DateTime.now().millisecondsSinceEpoch,
       mode: mode,
       lastOkAt: lastOkAt,

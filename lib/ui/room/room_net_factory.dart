@@ -134,6 +134,8 @@ class RoomNetFactory {
     String userBase = '',
     List<String> presets = const <String>[],
     String role = RoomRole.player,
+    /// 玩家昵称：缺了它局域网成员列表只能显示座位名（p1/p2）。
+    String nickname = '',
     /// ★ P16 P-1(a)/P-1(b)：稳定设备标识。空串时由 LanClient 回退
     ///   `ensureCloudDeviceId()`；续玩重建连接时传入历史凭据里的原值，
     ///   让服务端按 cid 复用旧座。
@@ -160,6 +162,7 @@ class RoomNetFactory {
         code: code,
         role: role,
         cid: deviceId,
+        nickname: nickname,
       );
       final r = await client.connect();
       if (r.ok) {
@@ -172,6 +175,7 @@ class RoomNetFactory {
           deviceId: deviceId.isNotEmpty ? deviceId : ensureCloudDeviceId(),
           role: role,
           seat: client.seat,
+          nickname: nickname,
           mode: 'lan',
           lastOkAt: DateTime.now().millisecondsSinceEpoch,
         );

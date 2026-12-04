@@ -368,6 +368,39 @@ class CloudRoomHostLink {
   final Map<String, String> _seatOfCid = <String, String>{};
   final Map<String, String> _cidOfSeat = <String, String>{};
 
+  /// 上一次上报给中继的房间摘要签名 / 时刻。
+  /// 中继只在收到 `hub.meta` 时才更新房间目录的状态与 last_seen —— 旧实现
+  /// 一次都不发，于是房间永远显示「招募中」、last_seen 也不随活动刷新。
+  String _lastMetaSig = '';
+  int _lastMetaAt = 0;
+
+  /// 把房间状态（招募中 / 游戏中 / 已关闭、人数）同步给中继。
+  /// 签名变化立即发；否则最多每 60s 发一次（保活）。
+  void _publishMetaIfChanged({bool force = false}) {
+    if (!_started || _disposed) return;
+    final Map<String, Object?> meta = asMap(host.state['meta']);
+    final String status = jsStr(meta['status'] ?? '');
+    final String name = jsStr(meta['name'] ?? '');
+    final int members = asList(host.state['members'])
+        .where((Object? m) => jsStr(asMap(m)['role'] ?? '') != RoomRole.spectator)
+        .length;
+    final String sig = '$status|$name|$members';
+    final int now = DateTime.now().millisecondsSinceEpoch;
+    if (!force && sig == _lastMetaSig && now - _lastMetaAt < 60000) return;
+    _lastMetaSig = sig;
+    _lastMetaAt = now;
+    _send(<String, Object?>{
+      'k': 'hub.meta',
+      'meta': <String, Object?>{
+        'status': status,
+        'name': name,
+        'maxPlayers': meta['maxPlayers'],
+        'allowSpectate': meta['allowSpectate'],
+        'players': members,
+      },
+    });
+  }
+
   /// 建连等待器（`host.ok` 到达才算真的进去了）。
   Completer<CloudHostStart>? _ready;
 
@@ -466,12 +499,16 @@ class CloudRoomHostLink {
     );
     _ready = null;
     _started = ok.ok;
+    // ★ 连上之后立刻上报一次房间状态：中继只在收到 `hub.meta` 时才更新
+    //   目录里的 status / last_seen，否则房间会永远显示「招募中」。
+    if (ok.ok) _publishMetaIfChanged(force: true);
     return ok;
   }
 
   /// 权威端出站计划 → 中继。
   void pump(List<SendPlan> plans) {
     if (!_started || _disposed) return;
+    _publishMetaIfChanged();
     for (final SendPlan p in plans) {
       // ★ 红线：只发 SendPlan.toJson()（已按 vis/to 脱敏）
       final String text = jsonEncode(p.msg.toJson());
@@ -594,19 +631,40 @@ class CloudRoomHostLink {
     final String effective = added.seat.isNotEmpty ? added.seat : seat;
     _seatOfCid[cid] = effective;
     _cidOfSeat[effective] = cid;
-    onPlans?.call(added.out);
+    // ★ 先算再发：`onPlans?.call(host.attachPeer(...))` 在 onPlans 为 null 时
+    //   会把**参数也一起跳过** —— 权威端那就根本没落座（表现为「中继说有人
+    //   来了，花名册里却没有」）。入站处理必须与「有没有监听方」解耦。
+    _emitPlans(added.out);
+  }
+
+  /// 把计划交给监听方；**没监听方也不影响权威端状态**（参数已在调用处算好）。
+  void _emitPlans(List<SendPlan> plans) {
+    final void Function(List<SendPlan>)? h = onPlans;
+    if (h != null) h(plans);
   }
 
   void _onPeerClose(Map<String, Object?> msg) {
     final String seat = jsStr(msg['seat'] ?? '');
     final String cid = jsStr(msg['cid'] ?? '');
+    // ★ 重连接管（takeover）时中继先发新连接的 peer.open(newCid)，旧连接随后
+    //   才发 peer.close(oldCid)。若这里无条件按 cid 清映射，就会把**新**的
+    //   _cidOfSeat[seat] 删掉、并把刚回来的座位标成离线（表现为「重连后被踢」）。
+    //   所以只在「关掉的正是这个座位当前在用的 cid」时才摘除。
     if (cid.isNotEmpty) {
       final String? s = _seatOfCid.remove(cid);
-      if (s != null) _cidOfSeat.remove(s);
+      if (s != null) {
+        final String live = _cidOfSeat[s] ?? '';
+        if (live == cid || live.isEmpty) _cidOfSeat.remove(s);
+      }
     }
     if (seat.isEmpty) return;
+    final String current = _cidOfSeat[seat] ?? '';
+    if (current.isNotEmpty && current != cid) {
+      // 该座位已经换了新连接（或 cid 未知）：不能把人标成离线。
+      return;
+    }
     // 中继说这条连接没了：花名册只标记离线（他随时能重连回原座）。
-    onPlans?.call(host.detachPeer(seat));
+    _emitPlans(host.detachPeer(seat));
   }
 
   void _onPeerMsg(Map<String, Object?> msg) {
@@ -628,18 +686,19 @@ class CloudRoomHostLink {
         final d = frame.data ?? const <String, Object?>{};
         final op = jsStr(d['op'] ?? '');
         if (op.isEmpty) return;
-        onPlans?.call(host.intent(seat, <String, Object?>{
+        _emitPlans(host.intent(seat, <String, Object?>{
           'op': op,
           'p': asMap(d['p']),
         }));
         return;
       case RoomFrameKind.sync:
-        onPlans?.call(<SendPlan>[
+        // ★ 先算（syncFor 是只读纯计算），再交给监听方。
+        _emitPlans(<SendPlan>[
           SendPlan(seat, host.syncFor(seat)),
         ]);
         return;
       case RoomFrameKind.bye:
-        onPlans?.call(host.detachPeer(seat));
+        _emitPlans(host.detachPeer(seat));
         return;
       default:
         return;

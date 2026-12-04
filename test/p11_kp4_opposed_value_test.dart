@@ -95,7 +95,7 @@ void main() {
         'value': 1,
       });
       expect(t.contains(' 1）'), isTrue, reason: '防守值应为 1：$t');
-      expect(t.contains('KP 判定'), isFalse, reason: '$t');
+      expect(t.contains('KP 判定'), isFalse, reason: t);
     });
   });
 
@@ -196,8 +196,8 @@ void main() {
         );
         final t = _lastOpposedText(f);
         // 既没有合法 value 也没有合法 level → 应给出「1–100 对抗值 / 检定等级」提示。
-        expect(t.contains('KP 判定'), isFalse, reason: '$t');
-        expect(t.contains('${bad}'), isFalse,
+        expect(t.contains('KP 判定'), isFalse, reason: t);
+        expect(t.contains('$bad'), isFalse,
             reason: 'value=$bad 非法，不得被当成防守值播报：$t');
       });
     }

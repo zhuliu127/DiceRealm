@@ -60,4 +60,18 @@ class ApkInstaller {
       return false;
     }
   }
+
+  /// 在系统浏览器打开指定链接（用于失败时跳转发布页手动下载）。
+  static Future<bool> openUrl(String url) async {
+    try {
+      final res = await _channel.invokeMethod<bool>('openUrl', <String, Object?>{
+        'url': url,
+      });
+      return res ?? false;
+    } on MissingPluginException {
+      return false;
+    } on PlatformException {
+      return false;
+    }
+  }
 }

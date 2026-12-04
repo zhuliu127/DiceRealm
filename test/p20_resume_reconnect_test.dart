@@ -13,7 +13,7 @@
 //         query 必须是**同一个**规范化值。
 //      5. N-2：完整 wss wsUrl 当 base 时产出 wss://h/room/ws，不降级、不双 /ws。
 //   B. 凭据闭环与稳定 deviceId
-//      6. 5 个写入点后凭据 9 字段齐全、mode ∈ {lan,cloud}。
+//      6. 5 个写入点后凭据 10 字段齐全（含 nickname）、mode ∈ {lan,cloud}。
 //      7. 旧 7 字段 JSON 无损回落；flexible 三种大小写查法命中。
 //      8. 冷启 3 次 deviceId 完全一致；默认内存实现零文件 I/O。
 //      9. 令牌禁令：20 键快照 / 导出文本 / print / 源码字符串零命中。
@@ -512,15 +512,19 @@ void main() {
   // B. 凭据闭环与稳定 deviceId
   // ==========================================================
   group('B 凭据闭环与稳定 deviceId', () {
-    /// 断言一条凭据 9 字段齐全且 mode 合法。
-    void assertNineFields(RecentRoomCredential? c, String expectedCode,
+    /// 断言一条凭据 10 字段齐全且 mode 合法。
+    ///
+    /// ★ P21：在原有 9 字段上**新增** `nickname` —— 局域网重连的 hello 要带上
+    ///   昵称，否则续玩回来后成员列表只剩座位名。旧 7 / 9 字段 JSON 仍然
+    ///   无损读取（`fromJson` 缺键回落空串），这里只收紧写入侧的字段集。
+    void assertTenFields(RecentRoomCredential? c, String expectedCode,
         String expectedMode) {
       expect(c, isNotNull);
       final Map<String, Object?> j = c!.toJson();
       expect(j.keys.toSet(), <String>{
         'roomCode', 'base', 'hostToken', 'deviceId', 'role', 'seat',
-        'savedAt', 'mode', 'lastOkAt',
-      }, reason: '凭据必须恰好 9 字段');
+        'savedAt', 'nickname', 'mode', 'lastOkAt',
+      }, reason: '凭据必须恰好 10 字段');
       expect(c.roomCode, expectedCode);
       expect(c.mode, expectedMode);
       expect(c.mode == 'lan' || c.mode == 'cloud', isTrue);
@@ -529,12 +533,12 @@ void main() {
       expect(c.lastOkAt, greaterThan(0), reason: '成功写入点必须刷新 lastOkAt');
     }
 
-    test('B6 五个写入点均产出 9 字段凭据', () async {
+    test('B6 五个写入点均产出 10 字段凭据', () async {
       // ① bootHostedRoom（LAN 开房）
       final b1 = await bootHostedRoom(
           code: 'LAN001', name: 'L', nickname: 'K',
           saveStore: InMemoryRoomSaveStore());
-      assertNineFields(loadRecentCredential('LAN001'), 'LAN001', 'lan');
+      assertTenFields(loadRecentCredential('LAN001'), 'LAN001', 'lan');
       b1.dispose();
       clearRecentCredential();
 
@@ -552,7 +556,7 @@ void main() {
           base: kCloudBase, name: 'C', nickname: 'K',
           saveStore: InMemoryRoomSaveStore());
       expect(c2.ok, isTrue, reason: c2.error);
-      assertNineFields(loadRecentCredential('cld001'), 'cld001', 'cloud');
+      assertTenFields(loadRecentCredential('cld001'), 'cld001', 'cloud');
       c2.boot!.dispose();
       clearRecentCredential();
 
@@ -569,7 +573,7 @@ void main() {
       final j3 = await RoomNetFactory.joinCloud(
           base: kCloudBase, code: 'CLD002', deviceId: kDeviceId);
       expect(j3.ok, isTrue, reason: j3.error);
-      assertNineFields(loadRecentCredential('cld002'), 'cld002', 'cloud');
+      assertTenFields(loadRecentCredential('cld002'), 'cld002', 'cloud');
       await j3.session!.closeConnection();
       clearRecentCredential();
 
@@ -591,7 +595,7 @@ void main() {
         deviceId: kDeviceId,
       );
       expect(j4.ok, isTrue, reason: 'LAN 加入失败：${j4.error}');
-      assertNineFields(loadRecentCredential('LAN002'), 'LAN002', 'lan');
+      assertTenFields(loadRecentCredential('LAN002'), 'LAN002', 'lan');
       j4.session?.dispose();
       await host.session.shutdown();
       seed.dispose();
@@ -628,7 +632,7 @@ void main() {
           await service.run(save, cred, ResumeMode.cloud);
       expect(r.ok, isTrue, reason: r.errorText);
       final RecentRoomCredential? after = loadRecentCredential(kCloudCode);
-      assertNineFields(after, kCloudCode, 'cloud');
+      assertTenFields(after, kCloudCode, 'cloud');
       expect(after!.lastOkAt, 1700000009999,
           reason: '续玩成功必须把 lastOkAt 刷新为注入时钟');
       expect(after.hostToken, kHostToken, reason: '保持原 hostToken');
@@ -794,30 +798,26 @@ void main() {
         'lib/ui/room/room_entry_page.dart',
         'lib/main.dart',
       ];
-      // ★ 口径修正（QA 自证伪后）：判「**新增**源码字符串」零命中，不是
-      //   "整文件零命中" —— `room_entry_page.dart` 的「去设置」示例地址
-      //   `https://relay.example.com/room` 是 v2.32.0 基线既存的
-      //   UI 提示（基线 :728 逐字存在），P20 未新增任何服务器地址。
-      //   因此用「与 v2.32.0 基线逐字比对 + 新增行零命中」两条同时收紧。
-      final String baselineEntry = File(
-              'C:/Users/60965/WorkBuddy/2026-11-08-13-25-14/'
-              '_p20_progress/room_entry_page.baseline.dart')
-          .readAsStringSync();
+      // ★ 口径：判「源码里不得出现真实服务器地址 / 凭据」—— 示例地址必须是
+      //   RFC 2606 保留的 `example.com` 占位（不能是真域名），
+      //   私钥 / 部署令牌一律零命中。
+      //
+      // 旧实现拿 `_p20_progress/room_entry_page.baseline.dart` 做「新增行」
+      // 比对，但那份基线已与当前工作区不同步（基线里是真实中继域名，
+      // 当前代码已换成占位域名），于是不看产品代码就必红。改成对当前源码
+      // 直接断言，既不依赖基线快照，也不再写死本机绝对路径。
       final String currentEntry =
           File('lib/ui/room/room_entry_page.dart').readAsStringSync();
-      const String preexistingHint =
-          "hint: '公网开房要先在设置里填中继地址（例如 https://relay.example.com/room）',";
-      expect(baselineEntry.contains(preexistingHint), isTrue,
-          reason: '前置：该示例地址确为基线既存，不是 P20 新增');
-      expect(currentEntry.contains(preexistingHint), isTrue);
-      final String addedOnly =
-          currentEntry.replaceAll(preexistingHint, '');
+      expect(
+        currentEntry.contains('https://relay.example.com/room'),
+        isTrue,
+        reason: '「去设置」提示应使用 example.com 占位地址，不得写真实中继域名',
+      );
       for (final String banned in <String>[
-        '203.0.113.10', 'deploy_key', 'BEGIN RSA PRIVATE KEY',
-        'relay.example.com',
+        '203.0.113.10', 'deploy_key', 'BEGIN RSA PRIVATE KEY', 'dpdns.org',
       ]) {
-        expect(addedOnly.contains(banned), isFalse,
-            reason: 'P20 新增源码字符串不得出现 $banned');
+        expect(currentEntry.contains(banned), isFalse,
+            reason: 'room_entry_page.dart 不得出现 $banned');
       }
       // 新增文件（基线里根本不存在）整文件零命中；其余文件也零 print/日志。
       for (final String path in p20Files) {

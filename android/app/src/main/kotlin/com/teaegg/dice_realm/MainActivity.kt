@@ -1,23 +1,24 @@
 package com.teaegg.dice_realm
 
 import android.content.Context
+import android.content.Intent
+import android.net.Uri
 import android.net.wifi.WifiManager
+import android.os.Build
+import android.provider.Settings
+import androidx.core.content.FileProvider
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
+import java.io.File
 
 /**
- * MainActivity —— 只干一件事：提供 Android 多播锁。
+ * MainActivity —— 提供 Android 多播锁与应用内更新安装通道。
  *
- * 为什么需要：Android 的 WiFi 省电模式会丢弃广播与多播包。不做这一步，
- * 两台真机连同一个 WiFi 时「界面都说局域网已开，但互相搜不到房间」，
- * 而模拟器与桌面环境永远暴露不出这个问题（它们的网络栈不省电）。
- *
- * Dart 侧见 `lib/net/multicast_lock.dart`（带引用计数，广播器与扫描器
- * 各持一层、严格配对释放）。
- *
- * 注意：这里的锁**不做引用计数**（`setReferenceCounted(false)`），
- * 因为 Dart 侧已经数过层了 —— 两边都数会互相打架，谁先释放谁出错。
+ * 1. `dice_realm/multicast`：Android WiFi 省电模式会丢弃广播/多播包，需借由
+ *    MulticastLock（不做引用计数，Dart 侧已管理层级）保证局域网搜房正常。
+ * 2. `dice_realm/app_update`：为 `lib/net/apk_installer.dart` 提供系统安装器
+ *    调起、未知来源安装权限检查与设置页/网页跳转能力。
  */
 class MainActivity : FlutterActivity() {
 
@@ -32,6 +33,22 @@ class MainActivity : FlutterActivity() {
                     "release" -> {
                         releaseLock()
                         result.success(null)
+                    }
+                    else -> result.notImplemented()
+                }
+            }
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, UPDATE_CHANNEL)
+            .setMethodCallHandler { call, result ->
+                when (call.method) {
+                    "canRequestInstall" -> result.success(canRequestInstall())
+                    "installApk" -> {
+                        val path = call.argument<String>("path")
+                        result.success(if (path.isNullOrBlank()) false else installApk(path))
+                    }
+                    "openUnknownSourcesSettings" -> result.success(openUnknownSourcesSettings())
+                    "openUrl" -> {
+                        val url = call.argument<String>("url")
+                        result.success(if (url.isNullOrBlank()) false else openUrl(url))
                     }
                     else -> result.notImplemented()
                 }
@@ -72,8 +89,78 @@ class MainActivity : FlutterActivity() {
         multicastLock = null
     }
 
+    private fun canRequestInstall(): Boolean {
+        return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            packageManager.canRequestPackageInstalls()
+        } else {
+            true
+        }
+    }
+
+    private fun installApk(filePath: String): Boolean {
+        return try {
+            val src = File(filePath)
+            if (!src.exists() || !src.isFile) return false
+            if (!canRequestInstall()) return false
+
+            val authority = "$packageName.fileprovider"
+            val uri = try {
+                FileProvider.getUriForFile(this, authority, src)
+            } catch (_: IllegalArgumentException) {
+                // 若 Dart 临时目录落在 FileProvider 配置路径之外，复制到 cacheDir/updates 再暴露
+                val updatesDir = File(cacheDir, "updates").apply { mkdirs() }
+                val safeName = src.name.ifBlank { "update.apk" }
+                val target = File(updatesDir, safeName)
+                src.copyTo(target, overwrite = true)
+                FileProvider.getUriForFile(this, authority, target)
+            }
+
+            val intent = Intent(Intent.ACTION_VIEW).apply {
+                setDataAndType(uri, "application/vnd.android.package-archive")
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            }
+            startActivity(intent)
+            true
+        } catch (_: Exception) {
+            false
+        }
+    }
+
+    private fun openUnknownSourcesSettings(): Boolean {
+        return try {
+            val intent = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                Intent(
+                    Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
+                    Uri.parse("package:$packageName")
+                )
+            } else {
+                Intent(Settings.ACTION_SECURITY_SETTINGS)
+            }.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            startActivity(intent)
+            true
+        } catch (_: Exception) {
+            false
+        }
+    }
+
+    private fun openUrl(rawUrl: String): Boolean {
+        return try {
+            val uri = Uri.parse(rawUrl)
+            val scheme = uri.scheme?.lowercase()
+            if (scheme != "http" && scheme != "https") return false
+            val intent = Intent(Intent.ACTION_VIEW, uri)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            startActivity(intent)
+            true
+        } catch (_: Exception) {
+            false
+        }
+    }
+
     companion object {
         private const val CHANNEL = "dice_realm/multicast"
+        private const val UPDATE_CHANNEL = "dice_realm/app_update"
         private const val LOCK_TAG = "dice_realm_lan"
     }
 }

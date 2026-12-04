@@ -15,6 +15,7 @@
 import 'dart:io';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import '../app_version.dart';
 import '../domain/app_update.dart';
@@ -103,6 +104,7 @@ class _UpdateSheetState extends State<UpdateSheet> {
     }
     setState(() {
       _phase = _Phase.downloading;
+      _error = '';
       _progress = 0;
       _progressLabel = '准备下载…';
     });
@@ -124,7 +126,10 @@ class _UpdateSheetState extends State<UpdateSheet> {
       final canInstall = await apkInstaller.canRequestInstall();
       if (!mounted) return;
       if (!canInstall) {
-        setState(() => _phase = _Phase.ready);
+        setState(() {
+          _phase = _Phase.ready;
+          _error = '尚未开启「安装未知应用」权限，请先点击下方按钮前往系统设置开启后再试。';
+        });
         return;
       }
       await _launchInstaller(file);
@@ -147,7 +152,10 @@ class _UpdateSheetState extends State<UpdateSheet> {
     final ok = await apkInstaller.installApk(file.path);
     if (!mounted) return;
     if (ok) {
-      setState(() => _phase = _Phase.ready);
+      setState(() {
+        _phase = _Phase.ready;
+        _error = '';
+      });
     } else {
       setState(() {
         _phase = _Phase.ready;
@@ -158,6 +166,17 @@ class _UpdateSheetState extends State<UpdateSheet> {
 
   Future<void> _openUnknownSources() async {
     await apkInstaller.openUnknownSourcesSettings();
+  }
+
+  Future<void> _openReleasePage(String url) async {
+    final opened = await ApkInstaller.openUrl(url);
+    if (!opened) {
+      await Clipboard.setData(ClipboardData(text: url));
+      if (!mounted) return;
+      setState(() {
+        _error = '未能直接打开浏览器，已复制下载页链接：$url';
+      });
+    }
   }
 
   @override
@@ -265,8 +284,8 @@ class _UpdateSheetState extends State<UpdateSheet> {
                   Expanded(
                     child: FilledButton.tonal(
                       key: const Key('update_open_page'),
-                      onPressed: () => _openUnknownSources(),
-                      child: const Text('去设置'),
+                      onPressed: () => _openReleasePage(_info!.htmlUrl),
+                      child: const Text('打开下载页'),
                     ),
                   ),
                 ],

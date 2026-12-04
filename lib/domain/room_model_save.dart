@@ -349,7 +349,13 @@ CardWriteResult resolveRoomCardPatch(
   final mental = patch.patch['mental'];
   if (mental is List) st['mental'] = roomClone(mental);
   if (patch.patch.containsKey('sanLoss')) {
-    st['sanLoss'] = patch.patch['sanLoss'];
+    // ⚠️ `sanLoss` 是**顶层**字段（见 character.dart / engine.recalc），
+    //    status 里那份只是给界面读的镜像。旧实现只写 st['sanLoss']，
+    //    随后 CharacterRepo.save → recalc 会用顶层旧值（0）把它覆盖掉，
+    //    跑团里累积的永久 SAN 减损就丢了。
+    final v = jsNum(patch.patch['sanLoss']).clamp(0, 99);
+    card['sanLoss'] = v;
+    st['sanLoss'] = v;
   }
 
   return CardWriteResult(

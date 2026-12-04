@@ -18,7 +18,6 @@ import 'package:dice_realm/ui/room/widgets/gp_scene_check_kp.dart'
 import 'package:dice_realm/ui/room/widgets/room_panel_kit.dart' show RoomTap;
 import 'package:flutter/gestures.dart' show HitTestEntry, HitTestResult;
 import 'package:flutter/material.dart';
-import 'package:flutter/rendering.dart' show RenderBox, RenderObject;
 import 'package:flutter_test/flutter_test.dart';
 
 import 'support/room_ui_harness.dart' show RoomUiFixture, useRoomScreen;
@@ -115,7 +114,7 @@ void main() {
     // 且**不得**是收起后的玩家信息栏 RenderBox（改前 SectionBox 的 Card
     // 会 hitTestSelf==true 吸收整格 pointer）。
     final bool hitSceneSubtree = hit.path.any((HitTestEntry e) {
-      final Object? t = e.target;
+      final Object t = e.target;
       if (t is! RenderObject) return false;
       return _within(t, sceneBox) ||
           _within(sceneBox, t) ||

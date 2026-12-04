@@ -292,22 +292,27 @@ class LanServer {
         if (seat == null) return; // 还没加入，除 hello 外一律不理
         _onFrame(seat!, frame);
       },
-      onDone: () {
-        final s = seat;
-        if (s != null) {
-          _peers.remove(s);
-          _seatOf.remove(ws);
-        }
-      },
-      onError: (Object _) {
-        final s = seat;
-        if (s != null) {
-          _peers.remove(s);
-          _seatOf.remove(ws);
-        }
-      },
+      onDone: () => _onSocketGone(ws, seat),
+      onError: (Object _) => _onSocketGone(ws, seat),
       cancelOnError: true,
     );
+  }
+
+  /// 连接意外断开（未发 bye）：必须让权威端把人标成离线。
+  ///
+  /// ★ 两个老 bug 都出在这里：
+  ///   ① 旧实现只 `_peers.remove(s)`，不调 `detachPeer` → 成员一直 `online: true`，
+  ///      KP 看到幽灵玩家，`_seatCandidates` 也不会回收该座；
+  ///   ② 同座重连顶号时 `old.close(...)` 的 onDone 是**异步**的，往往晚于
+  ///     `_peers[wantSeat] = ws` 才执行，无条件 remove 会把**新**连接删掉。
+  ///   所以只在「这个座位当前用的仍是本 socket」时才收尾。
+  void _onSocketGone(WebSocket ws, String? seat) {
+    _seatOf.remove(ws);
+    final s = seat;
+    if (s == null) return;
+    if (!identical(_peers[s], ws)) return; // 已被新连接接管，不是真的离线
+    _peers.remove(s);
+    _dispatchHostPlans(host.detachPeer(s));
   }
 
   RoomFrame? _decode(Object? raw) {
@@ -521,11 +526,23 @@ class LanServer {
   ///     坐过的，再分配给他等于「踢不掉」。跳过之后踢人仍然有效，而被踢的人
   ///     换个座位可以回来（用户要的是「不能永久卡死」）。
   List<String> _seatCandidates(String role) {
+    // 人数上限与「是否允许旁观」以房间 meta 为准（旧实现写死 6 名玩家 / 4 名旁观，
+    // 于是 KP 建房时把上限调成 3 人或关掉旁观都不生效）。
+    final Map<String, Object?> meta = asMap(host.state['meta']);
+    final int rawMax = (meta['maxPlayers'] is num)
+        ? (meta['maxPlayers'] as num).toInt()
+        : 6;
+    final int maxPlayers = rawMax.clamp(1, 12);
+    final bool allowSpectate = meta['allowSpectate'] != false;
+    if (role == RoomRole.spectator && !allowSpectate) return const <String>[];
+    final int spectators = (meta['maxSpectators'] is num)
+        ? (meta['maxSpectators'] as num).toInt().clamp(2, 8)
+        : 4;
     final List<String> order = <String>[
       if (role == RoomRole.spectator)
-        for (var i = 1; i <= 4; i++) 'sp$i'
+        for (var i = 1; i <= spectators; i++) 'sp$i'
       else
-        for (var i = 1; i <= 6; i++) 'p$i',
+        for (var i = 1; i <= maxPlayers; i++) 'p$i',
     ];
     final Set<String> kicked = host.roster.kicked;
     final Map<String, bool> online = <String, bool>{

@@ -55,6 +55,9 @@ class AvatarStore {
     _base = null;
   }
 
+  /// 当前测试注入值（生产为 null）；测试用完据此还原。
+  String? get rootOverride => _baseOverride;
+
   /// 已解析的根目录（尚未解析时为 null）。
   String? get resolvedBasePath => _base?.path;
 
@@ -122,6 +125,25 @@ class AvatarStore {
   /// 失败（不是图片 / 解码失败 / 写不进去）返回 null —— 调用方据此提示，
   /// 绝不把一张坏图写成一个「有头像」的假状态。
   Future<String?> importBytes(Uint8List bytes, String cardId) async {
+    return _writePng(bytes, cardId, null);
+  }
+
+  /// 写入一个**带变体后缀**的新文件（`avatars/<cardId>_<token>.png`）。
+  ///
+  /// 为什么编辑态要用它：`importBytes` 永远写同一个文件名，换图就会把旧图
+  /// 直接覆盖 —— 用户在详情页里换了头像却点「取消」，原卡还指向这个路径，
+  /// 但磁盘上的图已经是新图（等于取消没生效）。带变体后旧文件原封不动，
+  /// 只有保存时才会用 [pruneExcept] 清掉不再被引用的那些。
+  Future<String?> importBytesStaged(Uint8List bytes, String cardId) async {
+    final token = DateTime.now().microsecondsSinceEpoch.toRadixString(36);
+    return _writePng(bytes, cardId, token);
+  }
+
+  Future<String?> _writePng(
+    Uint8List bytes,
+    String cardId,
+    String? variant,
+  ) async {
     if (bytes.isEmpty) return null;
     final png = await scaleToPng(bytes);
     if (png == null || png.isEmpty) return null;
@@ -129,13 +151,48 @@ class AvatarStore {
       final base = await baseDir();
       final dir = Directory('${base.path}${Platform.pathSeparator}$relativeDir');
       if (!await dir.exists()) await dir.create(recursive: true);
-      final name = '${safeName(cardId)}.png';
+      final safe = safeName(cardId);
+      final name = variant == null || variant.isEmpty
+          ? '$safe.png'
+          : '${safe}_$variant.png';
       final file = File('${dir.path}${Platform.pathSeparator}$name');
       await file.writeAsBytes(png, flush: true);
       return '$relativeDir/$name';
     } catch (_) {
       return null;
     }
+  }
+
+  /// 删掉这张卡名下**没有被引用**的头像文件（`<cardId>.png` 与
+  /// `<cardId>_*.png` 中除 [keepRel] 外的全部）。
+  ///
+  /// 调用时机：编辑开始时（清理上一次取消编辑留下的残图）与保存成功后
+  /// （旧图已经没人引用了）。删除前后都不影响 [keepRel] 指向的那份。
+  /// 返回被删掉的数量（测试可断言）。
+  Future<int> pruneExcept(String cardId, String? keepRel) async {
+    final keep = localAvatarRel(keepRel) ?? '';
+    final safe = safeName(cardId);
+    final pat = RegExp('^${RegExp.escape(safe)}(_[A-Za-z0-9]+)?\\.png\$');
+    var removed = 0;
+    try {
+      final base = await baseDir();
+      final dir = Directory('${base.path}${Platform.pathSeparator}$relativeDir');
+      if (!await dir.exists()) return 0;
+      await for (final ent in dir.list(followLinks: false)) {
+        if (ent is! File) continue;
+        final name = ent.uri.pathSegments.isEmpty
+            ? ''
+            : ent.uri.pathSegments.last;
+        if (!pat.hasMatch(name)) continue;
+        final rel = '$relativeDir/$name';
+        if (keep.isNotEmpty && rel == keep) continue;
+        try {
+          await ent.delete();
+          removed += 1;
+        } catch (_) {}
+      }
+    } catch (_) {}
+    return removed;
   }
 
   /// 从本地文件导入（测试 / 桌面拖进来的路径都走这条）。
@@ -248,8 +305,14 @@ class AvatarStore {
 AvatarStore avatarStore = AvatarStore();
 
 /// 「选完图 → 落盘」的默认实现（widget 测试里换成同步假实现）。
+///
+/// ★ 默认走**带变体后缀**的写入（`avatars/<id>_<token>.png`），而不是固定
+///   文件名：编辑已有卡时固定名会直接覆盖原图，用户点「取消」后原卡还是
+///   指着这个路径，但图已经变了 —— 等于取消没生效。变体名让旧图原封不动，
+///   真正不再被引用时再由 `AvatarStore.pruneExcept` 清掉。
 AvatarImageImporter avatarImageImporter =
-    (Uint8List bytes, String cardId) => avatarStore.importBytes(bytes, cardId);
+    (Uint8List bytes, String cardId) =>
+        avatarStore.importBytesStaged(bytes, cardId);
 
 /// 把卡片 / 成员字段里的值判成「本机头像文件的相对路径」。
 ///

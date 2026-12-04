@@ -232,7 +232,13 @@ Map<String, Object?> _resolveAttack(Map<String, Object?> o) {
       ? '0'
       : jsStr(exprRaw);
   final db = dmgSpec['db'];
-  final armorRaw = asMap(o['armor'])['value'];
+  // ⚠️ 护甲归属：`o['armor']` 是**被打中那一方**的护甲（KP 按防守方填）。
+  //   反击成功时伤害反过来打在攻击方身上，绝不能再用防守方的护甲去减 ——
+  //   否则「护甲越高，反击伤害越低」，反向而且错人。攻击方护甲只能从
+  //   可选的 `attackerArmor` 传入（没传就按无甲结算，不猜）。
+  final armorRaw = defenderDeals
+      ? asMap(o['attackerArmor'])['value']
+      : asMap(o['armor'])['value'];
   final armorValue = _num(armorRaw) < 0 ? 0 : _num(armorRaw);
   final attackLevel = _num(attack['level']);
   final impaleApplies = attackerDeals &&

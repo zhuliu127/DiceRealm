@@ -74,7 +74,7 @@ Widget _host(
           child: Stack(
             fit: StackFit.expand,
             children: <Widget>[
-              if (under != null) under,
+              ?under,
               if (withWatcher) const RoomEventBannerWatcher(),
               const Positioned.fill(child: RoomNoticeOverlay()),
             ],

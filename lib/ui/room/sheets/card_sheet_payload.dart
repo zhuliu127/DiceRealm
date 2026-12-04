@@ -26,11 +26,15 @@ num _num(Object? a, [Object? b]) {
   return 0;
 }
 
-/// 职业名：车卡里有两个来源（`raw.occupationName` 是车卡器写下的快照，
-/// `basicInfo.occupation` 是玩家手填的），谁有值用谁，都没有就空串。
+/// 职业名：车卡里有三个来源 ——
+/// `raw.occupationName`（车卡器写下的快照）、`basicInfo.occupationName`
+/// （基础信息编辑器实际写入的键，见 basics_editor.dart），以及
+/// `basicInfo.occupation`（老卡 / 手填）。谁有值用谁，都没有就空串。
 String _occupationName(Character card) {
   final a = card.raw['occupationName'];
   if (a is String && a.trim().isNotEmpty) return a;
+  final c = card.basicInfo['occupationName'];
+  if (c is String && c.trim().isNotEmpty) return c;
   final b = card.basicInfo['occupation'];
   if (b is String && b.trim().isNotEmpty) return b;
   return '';

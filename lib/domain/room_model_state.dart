@@ -55,7 +55,9 @@ Map<String, Object?> emptyRoomState([Map<String, Object?>? meta]) {
       'kpName': jsTruthy(m['kpName']) ? m['kpName'] : '',
       // `(meta && meta.maxPlayers) || 4`：0 / '' 也会退回默认值
       'maxPlayers': jsTruthy(m['maxPlayers']) ? m['maxPlayers'] : 4,
-      // 只有「给了 meta」才读 allowSpectate；meta 为 null 时默认允许旁观
+      // 只有「给了 meta」才读 allowSpectate；meta 为 null 时默认允许旁观。
+      // ⚠️ 缺键 = false（JS 基线 `!!m.allowSpectate` 同口径，oracle 逐字钉死）。
+      //   调用方想要「允许旁观」必须显式写 true。
       'allowSpectate': meta == null ? true : jsTruthy(m['allowSpectate']),
       'status': jsTruthy(m['status']) ? m['status'] : RoomStatus.recruiting,
       'mode': jsTruthy(m['mode']) ? m['mode'] : RoomMode.exploration,

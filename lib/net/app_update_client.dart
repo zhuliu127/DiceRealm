@@ -115,11 +115,14 @@ class HttpAppUpdateClient implements AppUpdateClient {
       throw AppUpdateException('这个 Release 没有附带 apk 安装包');
     }
     final dir = await Directory.systemTemp.createTemp('dice_update_');
-    final safeName = info.apkUrl.split('/').last;
+    final rawName = info.apkUrl.split('/').last.split('?').first.trim();
+    final safeName = rawName.replaceAll(RegExp(r'[^A-Za-z0-9._-]'), '_');
     final out = File('${dir.path}${Platform.pathSeparator}'
         '${safeName.isEmpty ? 'dice-realm-update.apk' : safeName}');
 
     final client = HttpClient()..connectionTimeout = timeout;
+    IOSink? sink;
+    var ok = false;
     try {
       final req = await client
           .getUrl(Uri.parse(info.apkUrl))
@@ -132,7 +135,7 @@ class HttpAppUpdateClient implements AppUpdateClient {
         throw AppUpdateException('下载失败：HTTP ${res.statusCode}');
       }
       final total = res.contentLength;
-      final sink = out.openWrite();
+      sink = out.openWrite();
       var received = 0;
       await for (final chunk in res.timeout(downloadTimeout)) {
         sink.add(chunk);
@@ -141,12 +144,37 @@ class HttpAppUpdateClient implements AppUpdateClient {
       }
       await sink.flush();
       await sink.close();
+      sink = null;
+      if (received <= 0) {
+        throw AppUpdateException('下载内容为空，请重试');
+      }
+      if (info.apkSize > 0 && received != info.apkSize) {
+        throw AppUpdateException(
+          '安装包大小校验失败（实际 $received 字节，预期 ${info.apkSize} 字节）',
+        );
+      }
+      if (total > 0 && received != total) {
+        throw AppUpdateException(
+          '安装包下载不完整（实际 $received 字节，预期 $total 字节）',
+        );
+      }
+      ok = true;
       return out;
     } on TimeoutException {
       throw AppUpdateException('下载超时（网络较慢的话多试一次）');
     } on SocketException catch (e) {
       throw AppUpdateException('下载中断：${e.message.isEmpty ? e : e.message}');
     } finally {
+      if (sink != null) {
+        try {
+          await sink.close();
+        } catch (_) {}
+      }
+      if (!ok) {
+        try {
+          if (await dir.exists()) await dir.delete(recursive: true);
+        } catch (_) {}
+      }
       client.close(force: true);
     }
   }

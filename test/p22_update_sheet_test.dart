@@ -177,6 +177,11 @@ void main() {
     expect(find.text('下载完成'), findsOneWidget);
     expect(find.byKey(const Key('update_open_settings')), findsOneWidget);
 
+    // 未授权时必须明说「还没开启权限」，不能继续声称「请在弹出的系统界面点安装」
+    expect(find.textContaining('尚未开启「安装未知应用」权限'), findsOneWidget,
+        reason: '没拉起安装器就要如实提示，不能让人等一个永远不会出现的系统弹窗');
+    expect(find.textContaining('请在弹出的系统界面点「安装」'), findsNothing);
+
     await tester.tap(find.byKey(const Key('update_open_settings')));
     await tester.pumpAndSettle();
     expect(installer.openSettingsCalls, 1);
@@ -216,6 +221,22 @@ void main() {
 
     expect(find.text('检查更新失败'), findsOneWidget);
     expect(find.textContaining('连接被重置'), findsOneWidget);
+  });
+
+  testWidgets('安装器没拉起时给出可操作提示（不谎称已弹窗）', (WidgetTester tester) async {
+    appUpdateClient = _FakeClient(info: _info('99.0.0'));
+    final installer = _FakeInstaller(canInstall: true, installOk: false);
+    apkInstaller = installer;
+    await _pumpSheet(tester);
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byKey(const Key('update_download')));
+    await tester.pumpAndSettle();
+
+    expect(installer.installCalls, 1);
+    expect(find.textContaining('没能拉起安装器'), findsOneWidget);
+    expect(find.byKey(const Key('update_install_again')), findsOneWidget,
+        reason: '失败后必须能直接重试，而不是让用户退回重下');
   });
 
   testWidgets('没有apk资源时下载报错', (WidgetTester tester) async {
