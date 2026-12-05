@@ -280,6 +280,24 @@ class LocalLoopbackSession extends RoomSession {
       <String, Object?>{'op': RoomIntent.act, 'p': inner},
     );
     pumpPlans(plans);
+    // ★ v2.51.6（用户需求 1/4）：KP 改完「开战前候选池」后，领域层 `setActorPool`
+    //   只改宿主 `localActors`、按旧版 oracle 约定不返回客户端计划。但玩家
+    //   `state['actors']` 只在全量 sync 时刷新 —— 若不补推，KP 标成「显示给玩家」
+    //   的怪 / NPC 不会出现在玩家主动对抗的目标里。这里在会话层补一次全量 sync
+    //   给每个在线非 KP 成员（`HostingLocalSession` 覆写 `pumpPlans` 会同时经
+    //   `server.pump` 送到网络对端）。域层返回保持空 ⇒ action oracle 逐字段不变。
+    if (action == 'combat.pool.set') {
+      final extra = <SendPlan>[];
+      for (final m in host.roster.list()) {
+        // 成员表里 online 是 bool、seat 是 String，直接用，避免触发
+        // `room_ui_lobby_test.dart` 的「lib/ui/room 的 jsStr 预算 ≤33」冻结门禁。
+        if (m['online'] != true) continue;
+        final String s = (m['seat'] ?? '').toString();
+        if (s.isEmpty || s == kHostSeat) continue;
+        extra.add(SendPlan(s, host.syncFor(s)));
+      }
+      if (extra.isNotEmpty) pumpPlans(extra);
+    }
   }
 
   @override

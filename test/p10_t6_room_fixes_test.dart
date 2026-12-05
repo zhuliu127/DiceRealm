@@ -333,8 +333,23 @@ void main() {
   // ========================================================
   // 3/4 · 战技 / 对抗按钮真修复（KP 与玩家两条路径）
   // ========================================================
-  group('3 · 战技按钮：点了要有可见骰点（KP + 玩家）', () {
-    for (final seat in <String>[kHostSeat, 'p1']) {
+  group('3 · 战技按钮：点了要有可见骰点（玩家）', () {
+    // ★ v2.51.6（用户需求 2）：KP 不需要战技 —— KP 视角不渲染 combat.roll。
+    testWidgets('3A-KP KP 视角没有战技按钮（2.51.6 删除）',
+        (WidgetTester tester) async {
+      final f = RoomUiFixture();
+      await f.boot(inGame: true);
+      useRoomScreen(tester, 900, 1600);
+      await tester.pumpWidget(
+          _app(f, kHostSeat, const Scaffold(body: RoomGamePage())));
+      await _settle(tester);
+
+      expect(find.byKey(RoomKeys.action('combat.roll')), findsNothing,
+          reason: 'KP 不需要战技按钮（2.51.6 用户需求 2）');
+      expect(tester.takeException(), isNull);
+    });
+
+    for (final seat in <String>['p1']) {
       testWidgets('3A[$seat] 点战技 → INTENT.DICE direct 带默认参数 → 公共骰点',
           (WidgetTester tester) async {
         final f = RoomUiFixture();

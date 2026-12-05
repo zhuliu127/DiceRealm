@@ -332,6 +332,9 @@ void main() {
           reason: 'P17 P-4：360 档工具栏不渲染恒灰的下一轮入口');
       expect(find.byKey(RoomKeys.action('scene.mode')), findsNothing,
           reason: 'P17 P-4：360 档工具栏不渲染恒灰的转战斗入口');
+      // ★ v2.51.6（用户需求 2）：KP 视角骰子条不再渲染「战技」按钮。
+      expect(find.byKey(RoomKeys.action('combat.roll')), findsNothing,
+          reason: '2.51.6：KP 视角没有战技按钮');
       for (final Key key in <Key>[
         GpToolbarKeys.zoomPercent,
         RoomKeys.gpZoomReset,
@@ -339,7 +342,6 @@ void main() {
         GpDiceBarKeys.bonus,
         GpDiceBarKeys.customExpr,
         GpDiceBarKeys.dark,
-        RoomKeys.action('combat.roll'),
         RoomGamePage.kpPanelKey,
       ]) {
         final r = tester.getRect(find.byKey(key));

@@ -251,6 +251,11 @@ class RoomButtonSkin extends StatelessWidget {
       child: plate == null
           ? child
           : Stack(
+              // ★ v2.51.6（用户需求 3）：passthrough 把父级原始约束原样交给
+              //   非定位的 [child]。此前默认 loose 约束会让 child 按内容收缩，
+              //   主题皮肤下 UnitPickerField 之类整行控件只有文字那一小块能点；
+              //   passthrough 后与 classic（无 Stack 时走紧约束）逐像素一致。
+              fit: StackFit.passthrough,
               children: <Widget>[
                 Positioned.fill(
                   child: IgnorePointer(child: CustomPaint(painter: plate)),

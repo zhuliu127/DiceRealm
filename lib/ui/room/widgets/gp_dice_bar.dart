@@ -403,7 +403,10 @@ class _GpDiceBarState extends State<GpDiceBar> {
       //   见文件头「T-30 的 P17 修订」；探针口径由波4 同步改）。
       //   结构门控（`if (gate.can(...))`）一字不动：锁定时是**禁用**而不是
       //   「结构上消失」，否则锁定态与无权限态在 UI 上无法区分。
-      if (gate.can('combat.roll'))
+      // ★ v2.51.6（用户需求 2）：KP 不需要「战技」，只对玩家/非 KP 视角渲染。
+      //   `enabled` 口径不变（仍是 gate.can('combat.roll') && !locked），
+      //   只是把 isKp 叠到**渲染条件**上（与下方「治疗」「对抗」同一种分流口径）。
+      if (!isKp && gate.can('combat.roll'))
         RoomTap(
           key: RoomKeys.action('combat.roll'),
           icon: Icons.gavel,

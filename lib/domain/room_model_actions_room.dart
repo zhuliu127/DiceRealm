@@ -1185,6 +1185,12 @@ extension RoomHostActionsRoom on RoomHost {
   }
 
   /// 整体替换「开战前候选池」：纯本地状态，不产生事件（旧版 :3914-3932）。
+  /// ★ v2.51.6：仍返回空（与旧版 action oracle 逐字段等价 —— 候选池不改
+  ///   事件流）。让玩家看到「显示给玩家」怪物的全量 sync，由 UI 会话层
+  ///   `room_session_local.dart` 的 `hostAction` 在 `combat.pool.set` 后补推。
+  ///   （候选池一旦写进宿主 `localActors`，`findActorSlot` 即可解析 `la*`，
+  ///   修好「找不到对抗单位「la1」」；玩家侧 `state['actors']` 的刷新则靠
+  ///   那次补推的 sync —— `_visibleActorsView` 会下发 visibleToPlayers 记录。）
   List<SendPlan> setActorPool(Map<String, Object?> p) {
     final list = asList(p['actors']);
     final seen = <String>{};

@@ -270,6 +270,8 @@ void main() {
       //   的 op（`gp_dice_bar.dart` 渲染条件 `if (isKp && gate.can(...))`）。
       //   因此把旧假设「有权限 ⇒ 必渲染」拆成两层：结构渲染 vs 权限。
       const Set<String> structuralKpOnly = <String>{'check.opposed'};
+      // ★ v2.51.6（用户需求 2）：`combat.roll`（战技）从 KP 移除，改为玩家专属渲染。
+      const Set<String> structuralPlayerOnly = <String>{'combat.roll'};
       for (final entry in <String, String>{
         kHostSeat: RoomRole.kp,
         'p1': RoomRole.player,
@@ -281,7 +283,10 @@ void main() {
           final Finder finder = find.byKey(RoomKeys.action(op));
           final bool allowed = RoomGate(entry.value).can(op);
           final bool kp = entry.value == RoomRole.kp;
-          final bool renders = allowed && (!structuralKpOnly.contains(op) || kp);
+          final bool renders = allowed &&
+              (structuralKpOnly.contains(op)
+                  ? kp
+                  : (structuralPlayerOnly.contains(op) ? !kp : true));
           if (!renders) {
             expect(finder, findsNothing,
                 reason: '${entry.value} / $op → 结构上不渲染');
@@ -290,6 +295,11 @@ void main() {
             if (op == 'check.opposed' && entry.value == RoomRole.player) {
               expect(allowed, isTrue,
                   reason: 'PV-1b：玩家确有该权限，只是骰子条入口 KP-only');
+            }
+            // ★ v2.51.6：KP 对 combat.roll 有权限但不渲染（战技删除）。
+            if (op == 'combat.roll' && entry.value == RoomRole.kp) {
+              expect(allowed, isTrue,
+                  reason: '2.51.6：KP 仍有 combat.roll 权限，只是骰子条不再渲染战技');
             }
             continue;
           }

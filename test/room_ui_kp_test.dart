@@ -556,15 +556,29 @@ void main() {
       // KP-8：弹层默认护甲 0 也要落进候选记录。
       expect(local.pendingActors.first['armor'], 0,
           reason: 'KP-8：默认护甲 0');
+      // ★ v2.51.6（用户需求 4）：加怪后必须把本地候选**同步进权威端候选池**
+      //   （combat.pool.set），否则 KP 对抗 / 玩家主动对抗都解析不到 la*。
+      //   但仍**不进事件流**：combat.actor / combat.start / map.mark 不出现。
+      final poolSets = f.sent
+          .where((Map<String, Object?> e) => jsStr(e['op']) == 'combat.pool.set')
+          .toList();
+      expect(poolSets, isNotEmpty,
+          reason: '2.51.6：加怪须把候选池同步给权威端（combat.pool.set）');
+      final poolActors =
+          asList(asMap(poolSets.last['p'])['actors']);
+      expect(
+        poolActors.map((Object? a) => jsStr(asMap(a)['id'])).contains('la1'),
+        isTrue,
+        reason: '2.51.6：候选池必须含刚加的 la1',
+      );
       expect(
         f.sent.where((Map<String, Object?> e) => <String>[
           'combat.actor',
-          'combat.pool.set',
           'combat.start',
           'map.mark',
         ].contains(jsStr(e['op']))),
         isEmpty,
-        reason: '本地候选不进事件流',
+        reason: '本地候选不进事件流（只同步候选池，未开战）',
       );
       expect(tester.takeException(), isNull);
     });

@@ -132,6 +132,33 @@ class _GpKpLeftState extends State<GpKpLeft> {
     );
   }
 
+  /// ★ v2.51.6（用户需求 1/4）：把 KP 本地候选池同步进权威端候选池
+  /// （`combat.pool.set`，仅 KP 可发）。合并顺序：pendingActors 优先
+  /// （含 `visibleToPlayers` 标记），再补宿主已有的、本地没有的记录，
+  /// 避免把之前已落库的单位冲掉。加怪 / 切显示 / 移除 三处都要调它：
+  /// 否则玩家看不到「显示给玩家」的怪、对抗也解析不到 `la*` 单位
+  /// （会报「找不到对抗单位」）。
+  void _publishPool(RoomScope scope, RoomUiLocal local) {
+    final seen = <String>{};
+    final actors = <Map<String, Object?>>[];
+    for (final a in local.pendingActors) {
+      final id = roomText(a['id']);
+      if (id.isEmpty || !seen.add(id)) continue;
+      actors.add(Map<String, Object?>.from(a));
+    }
+    final hostRead = scope.session.hostRead;
+    if (hostRead != null) {
+      for (final a in hostRead.localActors) {
+        final id = roomText(a['id']);
+        if (id.isEmpty || !seen.add(id)) continue;
+        actors.add(Map<String, Object?>.from(a));
+      }
+    }
+    scope.controller.hostAction('combat.pool.set', <String, Object?>{
+      'actors': actors,
+    });
+  }
+
   /// NPC tab：本地候选池（不进事件流，随开战送出）。
   Widget _npcTab(
     BuildContext context,
@@ -172,6 +199,8 @@ class _GpKpLeftState extends State<GpKpLeft> {
                 // ★ P12 PL-1a：加怪弹层第 7 字段，默认不勾（防泄露）。
                 visibleToPlayers: m['visibleToPlayers'] == true,
               );
+              // ★ v2.51.6：加怪后立即把候选池同步进权威端（修 #4/#1）。
+              _publishPool(scope, local);
             },
           ),
         ),
@@ -204,6 +233,8 @@ class _GpKpLeftState extends State<GpKpLeft> {
                     rec['visibleToPlayers'] =
                         !(rec['visibleToPlayers'] == true);
                     local.setTool(local.toolMode);
+                    // ★ v2.51.6：切「显示给玩家」后同步权威端，玩家才能收到。
+                    _publishPool(scope, local);
                   },
                 ),
               ),
@@ -216,6 +247,8 @@ class _GpKpLeftState extends State<GpKpLeft> {
                 onTap: () {
                   local.pendingActors.removeAt(i);
                   local.setTool(local.toolMode);
+                  // ★ v2.51.6：移除后同步权威端，撤下玩家可见与对抗可选项。
+                  _publishPool(scope, local);
                 },
               ),
             ],
