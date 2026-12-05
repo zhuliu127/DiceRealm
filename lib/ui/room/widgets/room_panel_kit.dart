@@ -14,7 +14,10 @@ import 'dart:ui' as ui;
 import 'package:flutter/material.dart';
 
 import '../../../theme.dart' show Palette, Radii;
+import '../../../skin.dart' show AppSkin, SkinRuntime;
 import '../../art.dart';
+import '../../skin_geom.dart';
+import '../room_skin.dart';
 import '../room_theme.dart';
 
 // ------------------------------------------------------------
@@ -121,6 +124,15 @@ class SectionBox extends StatelessWidget {
                 //   都不会压到标题/输入框/按钮。lineColor 取主题金，暗亮自动。
                 final ThemeData th = Theme.of(ctx);
                 final Color gold = Art.frameLineColorFor(th.brightness);
+                // ★ 2.51.4：非默认皮肤不再贴经典位图（黄铜金线与克苏鲁的青黑 /
+                //   龙与地下城的羊皮纸打架），改画同色板的矢量边框；经典皮肤
+                //   逐像素不变。
+                if (SkinRuntime.skin != AppSkin.classic) {
+                  return const RoomPanelFrame(
+                    insidePadding: 10,
+                    radius: RoomTheme.panelRadius,
+                  );
+                }
                 return _NineSliceFrame(
                   asset: Art.panelFrameFor(th.brightness),
                   slice: 0,
@@ -194,22 +206,29 @@ class RoomButtonSkin extends StatelessWidget {
   ///   `minSize` 口径一字不动。`color` 仍为 `surface2`（既有底色断言不变），
   ///   纹理按其自身 `opacity` 叠在上面 —— 可用态 0.92、禁用态 0.30（更淡，
   ///   一眼看出不可点，且与 `color.a=0.45` 叠加后整体更灰）。
-  static BoxDecoration decorationFor(bool enabled) => BoxDecoration(
-        color: enabled
-            ? Palette.surface2
-            : Palette.surface2.withValues(alpha: 0.45),
-        borderRadius: BorderRadius.circular(Radii.md),
-        image: DecorationImage(
-          image: AssetImage(Art.btnPlateFor(
-              Palette.isDark ? Brightness.dark : Brightness.light)),
-          fit: BoxFit.fill,
-          // ★ P18b：按钮底板是「细金描边圆角框 + 顶部轻高光」，描边本就极薄且
-          //   贴着边缘，直接 `BoxFit.fill` 拉伸即可（圆角在极宽按钮上略有透视，
-          //   但按钮高度都很小、观感不影响）；不再用 `centerSlice`，避免窄按钮
-          //   （<2×inset）时的负边绘制风险。
-          opacity: enabled ? 0.92 : 0.28,
-        ),
-      );
+  static BoxDecoration decorationFor(bool enabled) {
+    final bool classic = SkinRuntime.skin == AppSkin.classic;
+    return BoxDecoration(
+      color: enabled
+          ? Palette.surface2
+          : Palette.surface2.withValues(alpha: 0.45),
+      borderRadius: BorderRadius.circular(Radii.md),
+      // ★ 2.51.4：主题皮肤不贴经典底板位图（细金描边与主题色打架），改由
+      //   `build` 里的矢量画师画同色板的内圈细线；经典皮肤逐字不变。
+      image: classic
+          ? DecorationImage(
+              image: AssetImage(Art.btnPlateFor(
+                  Palette.isDark ? Brightness.dark : Brightness.light)),
+              fit: BoxFit.fill,
+              // ★ P18b：按钮底板是「细金描边圆角框 + 顶部轻高光」，描边本就极薄且
+              //   贴着边缘，直接 `BoxFit.fill` 拉伸即可（圆角在极宽按钮上略有透视，
+              //   但按钮高度都很小、观感不影响）；不再用 `centerSlice`，避免窄按钮
+              //   （<2×inset）时的负边绘制风险。
+              opacity: enabled ? 0.92 : 0.28,
+            )
+          : null,
+    );
+  }
 
   /// ★ P12：描边走 `foregroundDecoration`。`BoxDecoration.border` 会**参与布局**
   ///   —— 1dp 边框让每个 RoomTap 从 48×48 撑成 50×50，工具栏一行就放不下，
@@ -222,10 +241,23 @@ class RoomButtonSkin extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final CustomPainter? plate = roomButtonPlatePainter(enabled: enabled);
     return Container(
       decoration: decorationFor(enabled),
       foregroundDecoration: borderFor(),
-      child: child,
+      // ★ 2.51.4：主题皮肤的按钮底纹是矢量画师 —— `Stack` 以非定位的 [child]
+      //   定尺寸，`Positioned.fill` 只绘制，**零布局影响**（140+ 个可点件的
+      //   48×48 热区与 minSize 口径一字不动）。
+      child: plate == null
+          ? child
+          : Stack(
+              children: <Widget>[
+                Positioned.fill(
+                  child: IgnorePointer(child: CustomPaint(painter: plate)),
+                ),
+                child,
+              ],
+            ),
     );
   }
 }
@@ -653,12 +685,13 @@ class RoomSheet extends StatelessWidget {
             children: <Widget>[
               // 头部：一张金色魔法阵微光图垫底，标题直接叠在上面。
               // 18 个弹层共用这一处，所以只出一张图就够（清单 F1）。
-              DecoratedBox(
-                decoration: BoxDecoration(
-                  image: artDecoration(Art.sheetHeaderFor(Palette.brightness),
-                      fit: BoxFit.cover, opacity: 0.55),
-                  borderRadius: BorderRadius.circular(10),
-                ),
+              // ★ 2.51.4：主题皮肤改画同色板的矢量头（`RoomTexture`），经典皮肤
+              //   仍走 `artDecoration`（逐字不变）。
+              RoomTexture(
+                asset: Art.sheetHeaderFor(Palette.brightness),
+                opacity: 0.55,
+                kind: RoomBarKind.sheet,
+                borderRadius: BorderRadius.circular(10),
                 child: Padding(
                   padding: const EdgeInsets.fromLTRB(10, 8, 10, 8),
                   child: Row(
@@ -927,27 +960,16 @@ class _NineSlicePainter extends CustomPainter {
     corner(sw - cs, sh - cs, size.width - m - cornerSize,
         size.height - m - cornerSize); // BR
 
-    // L 形金角括号：每角两条短线（贴外线内侧），清晰明确、尺寸固定 ~7px。
+    // 四角加粗：沿外线的圆角走（每角一段圆弧 + 两端各 ~7px 直线）。
+    // ★ 2.51.5：以前这里是直角 L 形角括号，叠在圆角 Card 上时同一个角会同时
+    //   出现「圆弧 + 直角」两套轮廓（用户 2026-12-05 真机反馈）。
     final Paint bracketPaint = Paint()
       ..style = PaintingStyle.stroke
       ..color = lineColor
       ..strokeWidth = 1.6
       ..strokeCap = StrokeCap.round
       ..isAntiAlias = true;
-    final double arm = 7.0; // 每条臂长
-    final double e = outerInset + 1.0; // 括号到卡边的距离（落在外线内）
-    final double w = size.width;
-    final double h = size.height;
-    void bracket(double cx, double cy, double sx, double sy) {
-      // 角点 (cx,cy)，sx/sy=±1 指示往内延伸方向
-      canvas.drawLine(Offset(cx, cy), Offset(cx + sx * arm, cy), bracketPaint);
-      canvas.drawLine(Offset(cx, cy), Offset(cx, cy + sy * arm), bracketPaint);
-    }
-
-    bracket(e, e, 1, 1); // TL
-    bracket(w - e, e, -1, 1); // TR
-    bracket(e, h - e, 1, -1); // BL
-    bracket(w - e, h - e, -1, -1); // BR
+    drawRoundedCornerAccents(canvas, outerR, 7.0, bracketPaint);
   }
 
   @override

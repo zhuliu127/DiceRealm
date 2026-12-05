@@ -416,9 +416,10 @@ class _RosterEntry extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: <Widget>[
+          /* 用户要求：分区头右侧的「已保存 n 张 · 长眠 m 位」连带那圈小标签
+             框一起去掉（所有主题一致）。计数改由下面两张入口图的副标题承担。 */
           SectionBanner(
             title: '角色档案',
-            hint: '已保存 ${alive.length} 张 · 长眠 ${fallen.length} 位',
             art: Art.sectionArchiveFor(Palette.brightness),
           ),
           /* `home_roster_entry` 是 P8 起老用例按名依赖的入口 Key（点它进名册）。

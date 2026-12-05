@@ -29,9 +29,9 @@
 import 'package:flutter/material.dart';
 
 import '../../../domain/room_types.dart';
-import '../../../theme.dart' show Palette;
 import '../../art.dart';
 import '../room_scope.dart';
+import '../room_skin.dart';
 import '../room_session.dart' show RoomLinkState;
 import '../view/room_view.dart';
 import '../view/scene_view.dart' show sceneOf;
@@ -90,63 +90,6 @@ Color roomLinkColor(RoomLinkState value, ColorScheme scheme) {
 
 /// 顶栏胶囊的亮暗两套取色（唯一取色处，避免每处手写 rgba 跑偏）。
 @immutable
-class _TopbarInk {
-  const _TopbarInk._({
-    required this.scrim,
-    required this.chip,
-    required this.chipEdge,
-    required this.ink,
-    required this.emphasis,
-    required this.shade,
-    required this.imageOpacity,
-  });
-
-  /// 头图下面那层半透明底衬（把 4×1 纹样压成背景而不是前景）。
-  final Color scrim;
-
-  /// 单条信息的胶囊底色 / 描边色。
-  final Color chip;
-  final Color chipEdge;
-
-  /// 正文色 / 强调色（房间名）。
-  final Color ink;
-  final Color emphasis;
-
-  /// 文字阴影色（做「描边」观感，不与头图纹样糊在一起）。
-  final Color shade;
-
-  final double imageOpacity;
-
-  factory _TopbarInk.of(bool dark) {
-    if (dark) {
-      return const _TopbarInk._(
-        scrim: Color(0xCC0B1119),
-        chip: Color(0xE6101420),
-        chipEdge: Color(0x59D4A94A),
-        ink: Color(0xFFE8EEF7),
-        emphasis: Color(0xFFF0C96A),
-        shade: Color(0xFF000000),
-        imageOpacity: 0.20,
-      );
-    }
-    return const _TopbarInk._(
-      scrim: Color(0xCCFFFCF5),
-      chip: Color(0xE6FFFDF7),
-      chipEdge: Color(0x806B5836),
-      ink: Color(0xFF2C2240),
-      emphasis: Color(0xFF8A6116),
-      shade: Color(0xFFFFFFFF),
-      imageOpacity: 0.14,
-    );
-  }
-
-  /// 描边感：亮色皮肤用浅色外发光，暗色皮肤用深色外发光。
-  List<Shadow> get shadows => <Shadow>[
-        Shadow(offset: const Offset(0.5, 0.5), blurRadius: 1.2, color: shade),
-        Shadow(offset: const Offset(-0.4, -0.4), blurRadius: 0.8, color: shade),
-      ];
-}
-
 /// 一帧顶栏所需的全部纯数据（从 session / view 层取好后一次传下去）。
 @immutable
 class _TopbarData {
@@ -214,21 +157,19 @@ class GpTopbar extends StatelessWidget {
       link: session.link,
       isKp: isKp,
     );
-    final ink = _TopbarInk.of(Palette.isDark);
+    final RoomChrome ink = RoomChrome.of();
 
     return Material(
       color: scheme.surfaceContainerHighest,
       // 顶栏底纹（E6）：先垫半透明底色，再叠低透明度 4×1 头图 ——
       // 文字胶囊压在「底色 + 淡纹样」上，而不是压在装饰线条上。
-      child: DecoratedBox(
-        decoration: BoxDecoration(
-          color: ink.scrim,
-          image: DecorationImage(
-            image: AssetImage(Art.topbar),
-            fit: BoxFit.cover,
-            opacity: ink.imageOpacity,
-          ),
-        ),
+      // ★ 2.51.4：主题皮肤改画同色板的矢量底纹（`RoomTexture`），经典皮肤
+      //   仍贴 `Art.topbar`（逐字不变）。
+      child: RoomTexture(
+        asset: Art.topbar,
+        opacity: ink.imageOpacity,
+        kind: RoomBarKind.topbar,
+        color: ink.scrim,
         child: Padding(
           padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 3),
           child: LayoutBuilder(
@@ -245,7 +186,7 @@ class GpTopbar extends StatelessWidget {
   }
 
   /// 宽档：全部信息一行（服务地址是行末的可省略胶囊）。
-  Widget _oneLine(BuildContext context, _TopbarData d, _TopbarInk ink) {
+  Widget _oneLine(BuildContext context, _TopbarData d, RoomChrome ink) {
     return Row(
       crossAxisAlignment: CrossAxisAlignment.center,
       children: <Widget>[
@@ -271,7 +212,7 @@ class GpTopbar extends StatelessWidget {
   }
 
   /// 窄档：两行 —— 房间标识行 + 状态行；不再出现第三行。
-  Widget _twoLine(BuildContext context, _TopbarData d, _TopbarInk ink) {
+  Widget _twoLine(BuildContext context, _TopbarData d, RoomChrome ink) {
     final body = _bodyStyle(context, ink);
     return Column(
       mainAxisSize: MainAxisSize.min,
@@ -320,7 +261,7 @@ class GpTopbar extends StatelessWidget {
       );
 
   /// 连接态徽标：文案 + 圆点，三档 + 连接中；语义色不变，只加胶囊底衬。
-  Widget _linkBadge(BuildContext context, RoomLinkState link, _TopbarInk ink) {
+  Widget _linkBadge(BuildContext context, RoomLinkState link, RoomChrome ink) {
     final scheme = Theme.of(context).colorScheme;
     final color = roomLinkColor(link, scheme);
     return Container(
@@ -365,7 +306,7 @@ class GpTopbar extends StatelessWidget {
     Key key,
     String text,
     TextStyle style,
-    _TopbarInk ink,
+    RoomChrome ink,
     int flex,
   ) {
     return Flexible(
@@ -384,7 +325,7 @@ class GpTopbar extends StatelessWidget {
   }
 
   /// 胶囊外壳：半透明底 + 不占尺寸的描边 + 紧凑内边距。
-  Widget _chipBox(_TopbarInk ink, Widget label) {
+  Widget _chipBox(RoomChrome ink, Widget label) {
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
       decoration: BoxDecoration(
@@ -399,7 +340,7 @@ class GpTopbar extends StatelessWidget {
     );
   }
 
-  TextStyle _bodyStyle(BuildContext context, _TopbarInk ink) =>
+  TextStyle _bodyStyle(BuildContext context, RoomChrome ink) =>
       (Theme.of(context).textTheme.bodySmall ?? const TextStyle(fontSize: 11))
           .copyWith(
         fontSize: 11,
@@ -409,7 +350,7 @@ class GpTopbar extends StatelessWidget {
         shadows: ink.shadows,
       );
 
-  TextStyle _titleStyle(BuildContext context, _TopbarInk ink) =>
+  TextStyle _titleStyle(BuildContext context, RoomChrome ink) =>
       (Theme.of(context).textTheme.titleSmall ?? const TextStyle(fontSize: 13))
           .copyWith(
         fontSize: 13,

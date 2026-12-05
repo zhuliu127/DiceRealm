@@ -50,6 +50,7 @@ import '../room_scope.dart';
 import '../room_ui_local.dart';
 import '../room_keys.dart';
 import '../../art.dart';
+import '../room_skin.dart';
 import '../../../theme.dart' show Palette;
 import 'room_button_size.dart'
     show RoomBtnSize, RoomTapTile, clampBtnText;
@@ -136,11 +137,8 @@ class GpToolbar extends StatelessWidget {
       // 工具栏底纹（E16）：纯背景，不动按钮结构与任何 Key
       child: DecoratedBox(
         decoration: BoxDecoration(
-          image: DecorationImage(
-            image: AssetImage(Art.toolbar),
-            fit: BoxFit.cover,
-            opacity: Palette.isDark ? 0.32 : 0.16,
-          ),
+          // ★ 2.51.4：主题皮肤改画矢量底纹，经典皮肤仍贴原图。
+          image: roomClassicImage(Art.toolbar, Palette.isDark ? 0.32 : 0.16),
         ),
         // ★ 没有固定高度：高度由内容撑开，按钮全部直接铺出来（无横向滚动）。
         //   竖向滚动只是**极端兜底**：极矮屏（如 320dp 高的手机横屏）上页面

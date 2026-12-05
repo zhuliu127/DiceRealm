@@ -417,6 +417,56 @@ class Art {
   static const String e18BannerRipped =
       'assets/images/e_game/e18_banner_ripped_16x9.webp';
 
+  // ---- 2.51.4：5 类关键事件横幅的主题版（16:9，与经典版同构图口径：
+  //   中央留暗给文字、上下左右有戏）----
+  static const String cocBannerCombat =
+      'assets/images/coc/coc_event_combat_16x9.webp';
+  static const String cocBannerCombatEnd =
+      'assets/images/coc/coc_event_combat_end_16x9.webp';
+  static const String cocBannerDeath =
+      'assets/images/coc/coc_event_death_16x9.webp';
+  static const String cocBannerMadness =
+      'assets/images/coc/coc_event_madness_16x9.webp';
+  static const String cocBannerRipped =
+      'assets/images/coc/coc_event_ripped_16x9.webp';
+
+  static const String dndBannerCombat =
+      'assets/images/dnd/dnd_event_combat_16x9.webp';
+  static const String dndBannerCombatEnd =
+      'assets/images/dnd/dnd_event_combat_end_16x9.webp';
+  static const String dndBannerDeath =
+      'assets/images/dnd/dnd_event_death_16x9.webp';
+  static const String dndBannerMadness =
+      'assets/images/dnd/dnd_event_madness_16x9.webp';
+  static const String dndBannerRipped =
+      'assets/images/dnd/dnd_event_ripped_16x9.webp';
+
+  /// 事件横幅按皮肤取图。
+  ///
+  /// ★ 传入的是**经典**路径（`Art.e18Banner*`，也可能是纯 Dart 的
+  ///   `critical_event_tracker.dart` 里那份逐字镜像），按路径等值判断换成
+  ///   主题图；未知路径原样返回（默认皮肤因此逐字不变）。
+  static String eventBannerFor(String classicAsset) {
+    if (SkinRuntime.skin == AppSkin.classic) return classicAsset;
+    final bool coc = SkinRuntime.skin == AppSkin.coc;
+    if (classicAsset == e18BannerCombat) {
+      return coc ? cocBannerCombat : dndBannerCombat;
+    }
+    if (classicAsset == e18BannerCombatEnd) {
+      return coc ? cocBannerCombatEnd : dndBannerCombatEnd;
+    }
+    if (classicAsset == e18BannerDeath) {
+      return coc ? cocBannerDeath : dndBannerDeath;
+    }
+    if (classicAsset == e18BannerRipped) {
+      return coc ? cocBannerRipped : dndBannerRipped;
+    }
+    if (classicAsset == e18BannerMadness) {
+      return coc ? cocBannerMadness : dndBannerMadness;
+    }
+    return classicAsset;
+  }
+
   // ---------- F 通用 ----------
   static const String sheetHeader = 'assets/images/f_common/f1_sheet_header_16x9.webp';
   static const String sheetHeaderLight =

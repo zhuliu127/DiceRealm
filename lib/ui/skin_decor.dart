@@ -19,6 +19,7 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 
 import '../skin.dart';
+import 'skin_geom.dart';
 
 /// 装饰槽位的矢量替代品：与 ArtImage 一样的外部尺寸语义。
 class SkinDecorBox extends StatelessWidget {
@@ -282,7 +283,13 @@ class _SkinDecorPainter extends CustomPainter {
   void _paintTiny(Canvas canvas, Size size, Color line, Color dot) {
     final double w = size.width;
     final double h = size.height;
-    canvas.drawRect(Rect.fromLTWH(0.5, 0.5, w - 1, h - 1), _stroke(line, 1));
+    final double rad =
+        math.min(SkinShape.of(skin).radiusSm, math.min(w, h) * 0.18);
+    canvas.drawRRect(
+      RRect.fromRectAndRadius(
+          Rect.fromLTWH(0.5, 0.5, w - 1, h - 1), Radius.circular(rad)),
+      _stroke(line, 1),
+    );
     final _Lcg r = _Lcg(seed);
     final Paint p = Paint()..color = dot;
     for (int i = 0; i < 3; i++) {
@@ -298,8 +305,12 @@ class _SkinDecorPainter extends CustomPainter {
     }
     _fillGradient(canvas, size, palette.bgGradA, palette.bgGradB);
     final double inset = (math.min(size.width, size.height) * 0.05).clamp(3.0, 6.0);
-    canvas.drawRect(
-      Rect.fromLTRB(inset, inset, size.width - inset, size.height - inset),
+    canvas.drawRRect(
+      RRect.fromRectAndRadius(
+        Rect.fromLTRB(inset, inset, size.width - inset, size.height - inset),
+        Radius.circular(
+            math.min(SkinShape.of(skin).radiusSm, size.shortestSide * 0.18)),
+      ),
       _stroke(palette.gold.withValues(alpha: 0.4), 1),
     );
   }
@@ -332,17 +343,25 @@ class _SkinDecorPainter extends CustomPainter {
     }
 
     // 1. 双线黄铜内框（做旧金属框，两道细线相距 2.5px）。
+    //    ★ 2.51.5：框线改圆角 —— 槽位多在圆角卡片里，方框会与卡片圆角打架。
     final double inset = (short * 0.05).clamp(3.0, 7.0);
     final Rect frame = Rect.fromLTRB(inset, inset, w - inset, h - inset);
-    canvas.drawRect(frame, _stroke(brass.withValues(alpha: 0.36), 1));
+    final double rad = math.min(SkinShape.of(skin).radiusSm, short * 0.18);
+    final RRect frameRr =
+        RRect.fromRectAndRadius(frame, Radius.circular(rad));
+    canvas.drawRRect(frameRr, _stroke(brass.withValues(alpha: 0.36), 1));
     final Rect inner = frame.deflate(2.5);
     if (inner.width > 10 && inner.height > 10) {
-      canvas.drawRect(inner, _stroke(brass.withValues(alpha: 0.16), 1));
+      canvas.drawRRect(
+        RRect.fromRectAndRadius(
+            inner, Radius.circular(math.max(1.0, rad - 2.5))),
+        _stroke(brass.withValues(alpha: 0.16), 1),
+      );
     }
 
-    // 2. 四角黄铜包角（L 形短线 + 一颗铆钉）。
-    _cornerBrackets(canvas, frame, (short * 0.12).clamp(6.0, 22.0),
-        brass.withValues(alpha: 0.5));
+    // 2. 四角加粗：沿圆角走（2.51.5 起不再画直角 L 形包角 / 铆钉）。
+    drawRoundedCornerAccents(canvas, frameRr, (short * 0.12).clamp(6.0, 22.0),
+        _stroke(brass.withValues(alpha: 0.5), 1.3));
 
     // 3. 偏心「眼」纹：两层戒环 + 一颗瞳孔点，落在重心一侧（避开左侧叠的标题）。
     final Offset c = _corner;
@@ -363,26 +382,6 @@ class _SkinDecorPainter extends CustomPainter {
         Offset(frame.right - 10 - r.span(0, 8), y + r.span(-1.2, 1.2)),
         _stroke(palette.teal.withValues(alpha: 0.14), 1),
       );
-    }
-  }
-
-  /// 四角包角：L 形短线（外角对齐 frame）+ 一颗铆钉。所有皮肤共用。
-  void _cornerBrackets(Canvas canvas, Rect frame, double len, Color color,
-      {bool rivets = true}) {
-    final Paint p = _stroke(color, 1.2);
-    final Paint dot = Paint()..color = color.withValues(alpha: 0.75);
-    for (int i = 0; i < 4; i++) {
-      final Offset o = Offset(
-        i.isEven ? frame.left : frame.right,
-        i < 2 ? frame.top : frame.bottom,
-      );
-      final double sx = i.isEven ? len : -len;
-      final double sy = i < 2 ? len : -len;
-      canvas.drawLine(o, o + Offset(sx, 0), p);
-      canvas.drawLine(o, o + Offset(0, sy), p);
-      if (rivets && len > 9) {
-        canvas.drawCircle(o + Offset(sx * 0.62, sy * 0.62), 1.3, dot);
-      }
     }
   }
 
@@ -479,9 +478,15 @@ class _SkinDecorPainter extends CustomPainter {
       );
     }
 
-    // 2. 四角金包角（鲁特琴状的短 L 线，不带铆钉 —— 羊皮纸不钉钉）。
-    _cornerBrackets(canvas, frame.deflate(5), (short * 0.1).clamp(5.0, 16.0),
-        gold.withValues(alpha: 0.55), rivets: false);
+    // 2. 四角金包角：沿圆角加粗（2.51.5 起不再画直角短 L 线 —— 羊皮纸不钉钉，
+    //    也不画直角）。
+    drawRoundedCornerAccents(
+      canvas,
+      RRect.fromRectAndRadius(
+          frame.deflate(5), Radius.circular(math.max(1.0, rad - 5))),
+      (short * 0.1).clamp(5.0, 16.0),
+      _stroke(gold.withValues(alpha: 0.55), 1.2),
+    );
 
     // 3. 底部龙鳞纹带：一排向上拱的鳞片弧。
     final double bandH = (short * 0.1).clamp(5.0, 18.0);

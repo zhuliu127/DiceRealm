@@ -69,6 +69,8 @@ import 'package:flutter/material.dart';
 
 import '../../art.dart' show ArtImage;
 import '../../../theme.dart' show Palette;
+import '../../../skin.dart' show AppSkin, SkinRuntime;
+import '../room_skin.dart' show roomBannerArt;
 
 /// 一条横幅默认显示多久（P21 需求 3：4 秒）。
 ///
@@ -248,13 +250,13 @@ class RoomEventBanner extends StatelessWidget {
         Positioned.fill(
           child: ColoredBox(
             key: RoomEventBannerKeys.mask(id),
-            color: mask,
+            color: _maskColor,
           ),
         ),
         // ---- ② 氛围层：把遮罩「补满」，不承载构图 ----
         Positioned.fill(
           child: ArtImage(
-            banner.art,
+            roomBannerArt(banner.art),
             key: RoomEventBannerKeys.ambientArt(id),
             fit: BoxFit.cover,
             opacity: ambientOpacity,
@@ -272,7 +274,7 @@ class RoomEventBanner extends StatelessWidget {
           child: AspectRatio(
             aspectRatio: 16 / 9,
             child: ArtImage(
-              banner.art,
+              roomBannerArt(banner.art),
               key: RoomEventBannerKeys.art(id),
               fit: BoxFit.contain,
               opacity: artOpacity,
@@ -281,9 +283,9 @@ class RoomEventBanner extends StatelessWidget {
           ),
         ),
         // ---- ④ 上下压暗渐变：图案不被压死，文字落在最暗的中央 ----
-        const Positioned.fill(
+        Positioned.fill(
           child: DecoratedBox(
-            decoration: BoxDecoration(gradient: _edgeScrim),
+            decoration: BoxDecoration(gradient: _scrim),
           ),
         ),
         // ---- ⑤ 标题 / 副标题 ----
@@ -322,11 +324,11 @@ class RoomEventBanner extends StatelessWidget {
       constraints: const BoxConstraints(maxWidth: maxTextWidth),
       padding: const EdgeInsets.fromLTRB(28, 18, 28, 20),
       decoration: BoxDecoration(
-        color: textBackdrop,
+        color: _plateColor,
         borderRadius: BorderRadius.circular(16),
         border: Border.all(
           // ★ 不能是 const：`Palette.goldStr` 是跟随皮肤的静态 getter。
-          color: Palette.goldStr.withValues(alpha: 0.30),
+          color: Palette.goldStr.withValues(alpha: _plateEdgeAlpha),
         ),
       ),
       child: Semantics(
@@ -376,8 +378,8 @@ class RoomEventBanner extends StatelessWidget {
                 textAlign: TextAlign.center,
                 maxLines: 3,
                 overflow: TextOverflow.ellipsis,
-                style: const TextStyle(
-                  color: bodyText,
+                style: TextStyle(
+                  color: _bodyTextColor,
                   fontSize: 15,
                   fontWeight: FontWeight.w500,
                   height: 1.3,
@@ -388,6 +390,73 @@ class RoomEventBanner extends StatelessWidget {
           ],
         ),
       ),
+    );
+  }
+
+  // ------------------------------------------------------------
+  // ★ 2.51.4：主题皮肤下的取色（经典皮肤逐值不变）
+  // ------------------------------------------------------------
+  //
+  // 事件遮罩本身是「深色舞台」，所以：
+  //   · 克苏鲁（固定暗色）→ 遮罩/底衬都用 `Palette.bg`（青黑），标题金色亮；
+  //   · 龙与地下城（固定亮色）→ 遮罩保持深皮革色（否则压不住暖色插画），
+  //     但**文字底衬换成羊皮纸**：深金标题（`Palette.goldStr` #7E5218）
+  //     在浅底上才读得清（对比度 6.1），在原来的深底衬上会糊成一片。
+  //   · 默认皮肤（暗 / 亮）→ 一律用上面那些常量，一个字节都不改。
+
+  bool get _themed => SkinRuntime.skin != AppSkin.classic;
+
+  Color get _maskColor {
+    switch (SkinRuntime.skin) {
+      case AppSkin.classic:
+        return mask;
+      case AppSkin.coc:
+        return Palette.bg.withValues(alpha: 0.80);
+      case AppSkin.dnd:
+        return const Color(0xA62A1A12);
+    }
+  }
+
+  Color get _plateColor {
+    switch (SkinRuntime.skin) {
+      case AppSkin.classic:
+        return textBackdrop;
+      case AppSkin.coc:
+        return Palette.bg.withValues(alpha: 0.88);
+      case AppSkin.dnd:
+        return Palette.surface.withValues(alpha: 0.94);
+    }
+  }
+
+  double get _plateEdgeAlpha => _themed ? 0.55 : 0.30;
+
+  Color get _bodyTextColor {
+    switch (SkinRuntime.skin) {
+      case AppSkin.classic:
+        return bodyText;
+      case AppSkin.coc:
+        return Palette.text;
+      case AppSkin.dnd:
+        return Palette.textDim;
+    }
+  }
+
+  /// ④ 的渐变：经典皮肤用常量 `_edgeScrim`，主题皮肤只换边缘色。
+  LinearGradient get _scrim {
+    if (!_themed) return _edgeScrim;
+    final Color edge = SkinRuntime.skin == AppSkin.coc
+        ? Palette.bg.withValues(alpha: 0.55)
+        : const Color(0x8C2A1A12);
+    return LinearGradient(
+      begin: Alignment.topCenter,
+      end: Alignment.bottomCenter,
+      colors: <Color>[
+        edge,
+        const Color(0x00000000),
+        const Color(0x00000000),
+        edge,
+      ],
+      stops: const <double>[0.0, 0.26, 0.74, 1.0],
     );
   }
 

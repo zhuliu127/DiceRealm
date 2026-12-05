@@ -64,6 +64,23 @@ echo "[2/4] 构建 release APK（native-assets 保持开启；--no-pub 不重解
 rm -f "$APK"
 flutter build apk --release --no-pub
 
+# ★ 2026-12-05 修订（R-2 好包被误判）：本机 PATH 里**没有 unzip**，
+#   原实现 `unzip -l | grep libapp.so` 永远失败，会把**好包**判成
+#   「缺 libapp.so」打回（本轮实测：73.9MB、三 ABI 都带 libapp.so 的好包被判失败）。
+#   改为依次尝试 unzip → jar（JDK 自带，Gradle 构建必然存在）→ python3/python zipfile；
+#   一个工具都没有时**明确报「无法校验」**，不再伪装成「构建静默失败」。
+apk_libapp_entries() {
+  if command -v unzip >/dev/null 2>&1; then
+    unzip -l "$1" 2>/dev/null | grep "libapp\.so"
+  elif command -v jar >/dev/null 2>&1; then
+    jar tf "$1" 2>/dev/null | grep "libapp\.so"
+  else
+    py="$(command -v python3 || command -v python || true)"
+    [ -n "$py" ] || return 2
+    "$py" -c "import sys,zipfile;print('\n'.join(n for n in zipfile.ZipFile(sys.argv[1]).namelist() if 'libapp.so' in n))" "$1" 2>/dev/null
+  fi
+}
+
 echo "[3/4] 校验 AOT 产物"
 if [ ! -f "$APK" ]; then
   echo "✗ 没有产出 APK" >&2
@@ -73,19 +90,32 @@ fi
 #   Gradle / 杀毒软件锁着，`unzip -l` 会直接失败 —— 那样会把**好包**
 #   误判成坏包（本机真踩过：57.5MB 的好包被判「缺 libapp.so」）。
 ok=0
+tool_missing=0
+out=""
 for i in 1 2 3 4 5; do
-  if unzip -l "$APK" 2>/dev/null | grep -q "libapp\.so"; then
+  rc=0
+  out="$(apk_libapp_entries "$APK")" || rc=$?
+  if [ "$rc" -eq 2 ]; then
+    tool_missing=1
+    break
+  fi
+  if [ -n "$out" ]; then
     ok=1
     break
   fi
   sleep 1
 done
+if [ "$tool_missing" -eq 1 ]; then
+  echo "✗ 没有可用的 APK 列表工具（unzip / jar / python3 都找不到），无法校验 libapp.so。" >&2
+  echo "  把 JDK 的 bin（含 jar）或 unzip 加进 PATH 后重跑本脚本。" >&2
+  exit 1
+fi
 if [ "$ok" -ne 1 ]; then
   echo "✗ APK 缺 libapp.so —— 构建静默失败（增量缓存不一致）。" >&2
   echo "  修复：删掉 .dart_tool/flutter_build 与 build/app/intermediates/flutter 后重跑本脚本。" >&2
   exit 1
 fi
-unzip -l "$APK" | grep "libapp\.so"
+echo "$out"
 
 echo "[4/4] 出包后复核依赖锁（--no-pub 下不应有任何改写）"
 if [ -f pubspec.lock.t7bak ]; then

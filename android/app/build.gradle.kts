@@ -47,3 +47,8 @@ kotlin {
 flutter {
     source = "../.."
 }
+
+dependencies {
+    // 检查更新：FileProvider 把下载的 apk 通过 content:// 交给系统安装器
+    implementation("androidx.core:core:1.13.1")
+}

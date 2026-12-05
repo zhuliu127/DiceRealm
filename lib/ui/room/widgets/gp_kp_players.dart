@@ -15,8 +15,9 @@
 import 'package:flutter/material.dart';
 
 import '../../../domain/js_compat.dart' show asList, asMap;
-import '../../../theme.dart' show Palette;
+import '../../../theme.dart' show Palette, Radii;
 import '../../art.dart';
+import '../room_skin.dart';
 import '../../widgets/avatar_picker.dart' show AvatarThumb, memberAvatarValue;
 import '../painter/stroke_painter.dart' show BoardPainter;
 import '../room_scope.dart';
@@ -219,13 +220,14 @@ class GpKpPlayers extends StatelessWidget {
       clipBehavior: Clip.antiAlias,
       child: DecoratedBox(
         decoration: BoxDecoration(
-          image: DecorationImage(
-            image: AssetImage(Art.seatCard),
-            fit: BoxFit.cover,
-            opacity: Palette.isDark ? 0.30 : 0.15,
-          ),
+          // ★ 2.51.4：主题皮肤改画矢量底纹，经典皮肤仍贴原图。
+          image: roomClassicImage(Art.seatCard, Palette.isDark ? 0.30 : 0.15),
         ),
-        child: Padding(
+        child: roomThemedTexture(
+          RoomBarKind.seat,
+          // ★ 2.51.5：席位卡的 Card 圆角 = Radii.md，纹样要收在圆角以内。
+          borderRadius: BorderRadius.circular(Radii.md),
+          Padding(
           padding: const EdgeInsets.all(8),
           child: Column(
             mainAxisSize: MainAxisSize.min,
@@ -348,6 +350,7 @@ class GpKpPlayers extends StatelessWidget {
             ],
           ),
         ),
+      ),
       ),
     );
   }

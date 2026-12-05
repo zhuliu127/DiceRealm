@@ -60,6 +60,7 @@
 import 'package:flutter/material.dart';
 
 import '../../art.dart';
+import '../room_skin.dart';
 import '../../../theme.dart' show Palette, Radii;
 
 import '../../../domain/room_types.dart';
@@ -481,11 +482,8 @@ class _GpDiceBarState extends State<GpDiceBar> {
           decoration: BoxDecoration(
             borderRadius: BorderRadius.circular(8),
             // 掷骰条底纹（E8）：纯背景，不动任何按钮结构
-            image: DecorationImage(
-              image: AssetImage(Art.diceBar),
-              fit: BoxFit.cover,
-              opacity: Palette.isDark ? 0.38 : 0.20,
-            ),
+            // ★ 2.51.4：主题皮肤改画矢量底纹，经典皮肤仍贴原图。
+            image: roomClassicImage(Art.diceBar, Palette.isDark ? 0.38 : 0.20),
           ),
           // ★ P12 口径：描边走 foregroundDecoration（只绘制、不参与布局），
           //   不把 48×48 热区撑成 50×50 挤出一行。

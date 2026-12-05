@@ -15,6 +15,7 @@
 import 'package:flutter/material.dart';
 
 import '../../art.dart';
+import '../room_skin.dart';
 import '../../../theme.dart' show Palette;
 
 import '../../../domain/js_compat.dart' show asList, asMap;
@@ -67,13 +68,14 @@ class RoomRequestCard extends StatelessWidget {
         border: Border.all(color: theme.dividerColor),
         borderRadius: BorderRadius.circular(8),
         // 状态条底纹（E7）：只做质感，不改变布局、语义与 Key
-        image: DecorationImage(
-          image: AssetImage(Art.statusBar),
-          fit: BoxFit.cover,
-          opacity: Palette.isDark ? 0.40 : 0.22,
-        ),
+        // ★ 2.51.4：主题皮肤改画矢量底纹（roomThemedTexture），经典皮肤仍贴原图。
+        image: roomClassicImage(Art.statusBar, Palette.isDark ? 0.40 : 0.22),
       ),
-      child: Column(
+      child: roomThemedTexture(
+        RoomBarKind.status,
+        // ★ 2.51.5：状态条容器是 8px 圆角，纹样要收在圆角以内。
+        borderRadius: BorderRadius.circular(8),
+        Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         mainAxisSize: MainAxisSize.min,
         children: <Widget>[
@@ -105,6 +107,7 @@ class RoomRequestCard extends StatelessWidget {
             ],
           ),
         ],
+      ),
       ),
     );
   }
