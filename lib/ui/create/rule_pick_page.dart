@@ -186,17 +186,35 @@ class RulePickCard extends StatelessWidget {
   final VoidCallback? onTap;
 
   /// 文字光晕：浅底白晕、深底黑晕 —— 不压暗也能保证对比度。
+  ///
+  /// 主题皮肤下改用「主题底色」做光晕：克苏鲁的深青黑、龙与地下城的羊皮纸，
+  /// 这样文字（Palette.text）与光晕永远是一深一浅，不会出现金字压在暖色插画上。
   List<Shadow> _halo() => <Shadow>[
     Shadow(
-      color: (brightness == Brightness.dark ? Colors.black : Colors.white)
+      color: (Palette.skin == AppSkin.classic
+              ? (brightness == Brightness.dark ? Colors.black : Colors.white)
+              : Palette.bg)
           .withValues(alpha: 0.85),
-      blurRadius: 5,
+      blurRadius: Palette.skin == AppSkin.classic ? 5 : 7,
     ),
   ];
 
   /// 文字压层的渐变（跟随皮肤，右侧完全透明）。
   LinearGradient _scrim() {
     final bool dark = brightness == Brightness.dark;
+    if (Palette.skin != AppSkin.classic) {
+      // 主题皮肤：用主题底色当veneer，左厚右透，正文用 Palette.text 才稳。
+      return LinearGradient(
+        begin: Alignment.centerLeft,
+        end: Alignment.centerRight,
+        colors: <Color>[
+          Palette.bg.withValues(alpha: dark ? 0.58 : 0.62),
+          Palette.bg.withValues(alpha: dark ? 0.30 : 0.30),
+          Palette.bg.withValues(alpha: 0),
+        ],
+        stops: const <double>[0, 0.42, 0.82],
+      );
+    }
     final Color veil = dark ? Colors.black : Colors.white;
     return LinearGradient(
       begin: Alignment.centerLeft,
@@ -256,7 +274,9 @@ class RulePickCard extends StatelessWidget {
                                 fontSize: 19,
                                 fontWeight: FontWeight.w700,
                                 fontFamily: serifFamily,
-                                color: Palette.goldStr,
+                                color: Palette.skin == AppSkin.classic
+                                    ? Palette.goldStr
+                                    : Palette.text,
                                 letterSpacing: 0.8,
                                 shadows: _halo(),
                               ),
@@ -300,7 +320,9 @@ class RulePickCard extends StatelessWidget {
                               overflow: TextOverflow.ellipsis,
                               style: TextStyle(
                                 fontSize: 11.5,
-                                color: Palette.textDim,
+                                color: Palette.skin == AppSkin.classic
+                                    ? Palette.textDim
+                                    : Palette.text.withValues(alpha: 0.8),
                                 shadows: _halo(),
                               ),
                             ),
