@@ -661,9 +661,14 @@ class RoomHost {
     void add(Object? raw) {
       final rec = asMap(raw);
       if (jsStr(rec['kind']) == 'pc') return;
-      final id = jsStr(rec['actorId']).isNotEmpty
-          ? jsStr(rec['actorId'])
-          : jsStr(rec['id']);
+      // ★ 2.51.7 修复：不能用 `jsStr(x).isNotEmpty` 判空 —— `jsStr(null)`
+      //   返回字符串 'null'（非空！），会让所有缺 actorId 的记录共用 id
+      //   'null'，被 seen 去重成只剩一条，且 id 变成不可解析的 'null'
+      //   （玩家选择器里显示 `a:null`，发起对抗报「找不到对抗单位「null」」）。
+      //   必须先判 null 再转字符串。
+      final String aid = rec['actorId'] == null ? '' : jsStr(rec['actorId']);
+      final String rid = rec['id'] == null ? '' : jsStr(rec['id']);
+      final id = aid.isNotEmpty ? aid : rid;
       if (id.isEmpty || !seen.add(id)) return;
       records.add(<String, Object?>{...rec, 'id': id});
     }
@@ -722,6 +727,10 @@ class RoomHost {
       out.add(<String, Object?>{
         'id': id,
         'name': jsStr(rec['name']),
+        // ★ 2.51.7：附带 kind（monster / npc）—— 玩家选择器据此正确显示
+        //   「村民（NPC）」而不是一律「怪物」。kind 不属敏感属性，
+        //   hp/dex/技能值等仍一律不下发（R7 语义不变）。
+        'kind': (rec['kind'] == 'npc') ? 'npc' : 'monster',
       });
     }
     return out;

@@ -174,8 +174,8 @@ void main() {
       expect(actors.length, 1,
           reason: '★ 只有 visibleToPlayers==true 的记录下发，未勾选者完全不下发');
       final Map<String, Object?> rec = asMap(actors.first);
-      expect(rec.keys.toSet(), <String>{'id', 'name'},
-          reason: '★ 每条恰好两个键，实测 ${rec.keys}');
+      expect(rec.keys.toSet(), <String>{'id', 'name', 'kind'},
+          reason: '★ 2.51.7 起含 kind（供选择器显示怪物/NPC），实测 ${rec.keys}');
       expect(jsStr(rec['name']), '深潜者');
       for (final String k in <String>[
         'hp',

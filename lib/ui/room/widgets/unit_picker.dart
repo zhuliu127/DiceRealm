@@ -168,8 +168,15 @@ List<RoomUnitOption> collectUnitOptions(Map<String, Object?> state) {
 bool isPlayerVisibleActorRecord(Object? raw) {
   if (raw is! Map) return false;
   final rec = asMap(raw);
-  if (rec.length != 2) return false;
+  // ★ 2.51.7：玩家裁剪态记录为 `{id, name, kind?}`（kind 供选择器显示
+  //   怪物/NPC；旧版本可能只有 id+name，仍视为合法）。除这三个键外
+  //   一律不算（hp / dex / 技能值等敏感属性不下发，R7 语义不变）。
+  for (final Object? k in rec.keys) {
+    if (k != 'id' && k != 'name' && k != 'kind') return false;
+  }
   if (!rec.containsKey('id') || !rec.containsKey('name')) return false;
+  final Object? kind = rec['kind'];
+  if (kind != null && kind != 'monster' && kind != 'npc') return false;
   return roomText(rec['id']).isNotEmpty;
 }
 

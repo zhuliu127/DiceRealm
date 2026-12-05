@@ -132,10 +132,32 @@ class LanBroadcaster {
   /// 或防火墙下收不到，单测里用一个确定能通的地址更稳）。
   final String targetAddress;
 
-  RawDatagramSocket? _sock;
+  /// ★ 2.51.7：可同时持有多条发送 socket（每块网卡一条）。
+  ///   旧实现只有一条 `bind(anyIPv4, 0)` 的 socket；当本机是**热点主机**
+  ///   时，默认网络常是移动数据，广播会从错误网卡发出，热点客户端收不到
+  ///   （现象：同热点「附近的房间」搜不到，但手输房号能进 —— 因为加入是
+  ///   客户端发起的 TCP，不受主机默认网络影响）。
+  final List<RawDatagramSocket> _socks = <RawDatagramSocket>[];
+
   Timer? _timer;
 
-  bool get running => _sock != null;
+  bool get running => _socks.isNotEmpty;
+
+  static bool _isLoopbackTarget(String a) =>
+      a.startsWith('127.') || a == 'localhost';
+
+  /// 只对「像真局域网」的网卡地址绑定并发广播 —— 与 LanServer._ipScore
+  /// 同口径：排除回环 / 链路本地 169.254 / Clash TUN 的 198.18-19，
+  /// 只放行 192.168 / 10 / 172.16-31（含热点常见的 192.168.43.x）。
+  static bool _usableLanAddr(String ip) {
+    if (ip.startsWith('127.')) return false;
+    if (ip.startsWith('169.254.')) return false;
+    if (ip.startsWith('198.18.') || ip.startsWith('198.19.')) return false;
+    if (ip.startsWith('192.168.')) return true;
+    if (ip.startsWith('10.')) return true;
+    if (RegExp(r'^172\.(1[6-9]|2\d|3[01])\.').hasMatch(ip)) return true;
+    return false;
+  }
 
   /// 启动心跳广播。[snapshot] 每次被调用时取当前房间状态 —— 
   /// 不要缓存它，否则人数变化广播不出去。
@@ -143,13 +165,50 @@ class LanBroadcaster {
     RoomAnnounce Function() snapshot, {
     Duration every = const Duration(seconds: 1),
   }) async {
-    if (_sock != null) return true;
-    try {
-      final s = await RawDatagramSocket.bind(InternetAddress.anyIPv4, 0);
-      s.broadcastEnabled = true;
-      _sock = s;
-    } catch (_) {
-      return false;
+    if (_socks.isNotEmpty) return true;
+    if (_isLoopbackTarget(targetAddress)) {
+      // 测试 / 显式单播地址：沿用旧的 anyIPv4 单 socket 语义。
+      try {
+        final s = await RawDatagramSocket.bind(InternetAddress.anyIPv4, 0);
+        s.broadcastEnabled = true;
+        _socks.add(s);
+      } catch (_) {
+        return false;
+      }
+    } else {
+      // 生产广播：按每块可用网卡的**本地 IP** 各绑一条 socket 再发广播，
+      // 强制内核从对应网卡发出（热点 AP 网卡也能覆盖）。
+      final Set<String> addrs = <String>{};
+      try {
+        final ifaces = await NetworkInterface.list(
+          type: InternetAddressType.IPv4,
+          includeLoopback: false,
+        );
+        for (final i in ifaces) {
+          for (final a in i.addresses) {
+            if (_usableLanAddr(a.address)) addrs.add(a.address);
+          }
+        }
+      } catch (_) {}
+      for (final a in addrs) {
+        try {
+          final s = await RawDatagramSocket.bind(InternetAddress(a), 0);
+          s.broadcastEnabled = true;
+          _socks.add(s);
+        } catch (_) {
+          // 单块网卡绑不上不影响其它网卡。
+        }
+      }
+      // 兜底：一块私网网卡都没识别出来时，仍用 anyIPv4（常规同网段 Wi-Fi 可用）。
+      if (_socks.isEmpty) {
+        try {
+          final s = await RawDatagramSocket.bind(InternetAddress.anyIPv4, 0);
+          s.broadcastEnabled = true;
+          _socks.add(s);
+        } catch (_) {
+          return false;
+        }
+      }
     }
     // ★ Android 的 WiFi 省电会丢广播包，必须持多播锁。
     //   拿不到也继续（建房不能因省电优化失败），但会少一层保障。
@@ -161,26 +220,30 @@ class LanBroadcaster {
 
   /// 立刻发一次（房间状态变化时可以主动推，不等心跳）。
   void beat(RoomAnnounce Function() snapshot) {
-    final s = _sock;
-    if (s == null) return;
-    try {
-      final bytes = utf8.encode(jsonEncode(snapshot().toJson()));
-      s.send(bytes, InternetAddress(targetAddress), targetPort);
-    } catch (_) {
-      // 广播发不出去不是致命错误（可能刚切网络），等下一次心跳。
+    if (_socks.isEmpty) return;
+    final List<int> bytes = utf8.encode(jsonEncode(snapshot().toJson()));
+    final InternetAddress addr = InternetAddress(targetAddress);
+    for (final s in _socks) {
+      try {
+        s.send(bytes, addr, targetPort);
+      } catch (_) {
+        // 单块网卡发不出去不是致命错误（可能刚切网络），等下一次心跳。
+      }
     }
   }
 
   Future<void> stop() async {
     _timer?.cancel();
     _timer = null;
-    final s = _sock;
-    _sock = null;
-    try {
-      s?.close();
-    } catch (_) {}
+    final socks = List<RawDatagramSocket>.of(_socks);
+    _socks.clear();
+    for (final s in socks) {
+      try {
+        s.close();
+      } catch (_) {}
+    }
     // 与 start() 的 acquire 严格配对（引用计数保护扫描器那一层）。
-    await MulticastLock.release();
+    if (socks.isNotEmpty) await MulticastLock.release();
   }
 }
 
