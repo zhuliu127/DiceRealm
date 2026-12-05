@@ -16,6 +16,7 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
+import 'dart:typed_data';
 
 import '../domain/app_update.dart';
 
@@ -158,6 +159,10 @@ class HttpAppUpdateClient implements AppUpdateClient {
           '安装包下载不完整（实际 $received 字节，预期 $total 字节）',
         );
       }
+      // 2.51.1：最后一道闸 —— 真的打开文件看一眼自己写下去的是什么。
+      // 曾经出现过「服务端/代理塞了别的内容、字节数却对得上」的情况，
+      // 那种包交给系统安装器只会得到「解析包时出现问题」，用户完全看不懂。
+      await _assertLooksLikeApk(out);
       ok = true;
       return out;
     } on TimeoutException {
@@ -177,6 +182,52 @@ class HttpAppUpdateClient implements AppUpdateClient {
       }
       client.close(force: true);
     }
+  }
+
+  /// 落盘后自检：文件必须是 zip（PK\x03\x04 开头 + 结尾有中央目录结束标记）。
+  ///
+  /// APK 就是 zip。少了任一项，系统安装器必然报「解析包时出现问题」，
+  /// 与其把坏包甩给用户，不如在这里判成「下载失败」让他重试。
+  static Future<void> _assertLooksLikeApk(File f) async {
+    final RandomAccessFile raf = await f.open();
+    try {
+      final int len = await raf.length();
+      final Uint8List head = await raf.read(len < 8 ? len : 8);
+      if (!looksLikeApkHead(head)) {
+        throw AppUpdateException(
+          '下载到的不是安装包（文件头不对），已丢弃，请重试或到 Release 页面手动下载',
+        );
+      }
+      const int window = 66000; // EOCD 可能被注释推远，留足 64KB 窗口
+      final int tailLen = len < window ? len : window;
+      await raf.setPosition(len - tailLen);
+      final Uint8List end = await raf.read(tailLen);
+      if (!looksLikeApkEnd(end)) {
+        throw AppUpdateException('安装包不完整（缺少 zip 目录尾），已丢弃，请重试');
+      }
+    } finally {
+      await raf.close();
+    }
+  }
+
+  /// 尾段里是否存在 EOCD（`PK\x05\x06`）；抽成纯函数便于单测。
+  static bool looksLikeApkEnd(List<int> tail) {
+    for (int i = tail.length - 4; i >= 0; i--) {
+      if (tail[i] == 0x50 &&
+          tail[i + 1] == 0x4B &&
+          tail[i + 2] == 0x05 &&
+          tail[i + 3] == 0x06) {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  /// 头 4 字节是否是 zip 魔数（APK / JAR / zip 通用）。纯函数便于单测。
+  static bool looksLikeApkHead(List<int> head) {
+    if (head.length < 4) return false;
+    if (head[0] != 0x50 || head[1] != 0x4B) return false;
+    return head[2] == 0x03 && head[3] == 0x04;
   }
 }
 

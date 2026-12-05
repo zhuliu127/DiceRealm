@@ -460,19 +460,48 @@ class Art {
   static const String ruleCardCustomLight =
       'assets/images/g_rules/r3_custom_light_2x1.webp';
 
-  static const Map<String, List<String>> _ruleCards = <String, List<String>>{
-    'coc7': <String>[ruleCardCoc7, ruleCardCoc7Light],
-    'dnd5e': <String>[ruleCardDnd5e, ruleCardDnd5eLight],
-    'custom': <String>[ruleCardCustom, ruleCardCustomLight],
+  // 主题版规则卡面（2:1，1536x768）。规则选择页每张卡都跟着皮肤换图，
+  // 否则默认主题的配色会孤零零地嵌在新主题里。
+  static const String cocRuleCardCoc7 = 'assets/images/coc/coc_rule_coc7_2x1.webp';
+  static const String cocRuleCardDnd5e =
+      'assets/images/coc/coc_rule_dnd5e_2x1.webp';
+  static const String cocRuleCardCustom =
+      'assets/images/coc/coc_rule_custom_2x1.webp';
+  static const String dndRuleCardCoc7 = 'assets/images/dnd/dnd_rule_coc7_2x1.webp';
+  static const String dndRuleCardDnd5e =
+      'assets/images/dnd/dnd_rule_dnd5e_2x1.webp';
+  static const String dndRuleCardCustom =
+      'assets/images/dnd/dnd_rule_custom_2x1.webp';
+
+  /// 四套取值顺序固定为 [经典暗, 经典亮, 克苏鲁, 龙与地下城]。
+  static const Map<String, List<String?>> _ruleCards = <String, List<String?>>{
+    'coc7': <String?>[
+      ruleCardCoc7,
+      ruleCardCoc7Light,
+      cocRuleCardCoc7,
+      dndRuleCardCoc7,
+    ],
+    'dnd5e': <String?>[
+      ruleCardDnd5e,
+      ruleCardDnd5eLight,
+      cocRuleCardDnd5e,
+      dndRuleCardDnd5e,
+    ],
+    'custom': <String?>[
+      ruleCardCustom,
+      ruleCardCustomLight,
+      cocRuleCardCustom,
+      dndRuleCardCustom,
+    ],
   };
 
   /// 某条规则的卡面图（2:1，按当前皮肤取）。
   ///
   /// 未登记的 id 回退到通用卡面底纹 —— 以后新增规则先有卡面再补图也不会空屏。
   static String ruleCardFor(String ruleId, Brightness b) {
-    final List<String>? pair = _ruleCards[ruleId];
-    if (pair == null) return cardFaceFor(b);
-    return pick(pair[0], pair[1], b);
+    final List<String?>? four = _ruleCards[ruleId];
+    if (four == null || four.length < 4) return cardFaceFor(b);
+    return themed(four[0]!, four[1], four[2]!, four[3]!, b);
   }
 
   // ---------- 图标 ----------
