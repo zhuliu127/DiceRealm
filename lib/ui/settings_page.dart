@@ -6,7 +6,7 @@
 // 键盘弹起时不用和遮罩抢滚动）。
 //
 // 分五块：
-//   ⓿ 外观 · 皮肤（暗色「深渊」/ 亮色「羊皮卷」）
+//   ⓿ 外观 · 主题（默认两版 / 克苏鲁暗 / 龙与地下城亮）
 //   ① AI 车卡 · 接入信息（地址 / 模型 / Key + 测试连接）
 //   ② 数值上限（房规，可留空 = 不限）
 //   ③ 服务地址（分享服务 / 跑团服务）
@@ -197,46 +197,118 @@ class _SettingsPageState extends State<SettingsPage> {
     );
   }
 
-  /* ---------- ⓿ 外观 · 皮肤 ---------- */
+  /* ---------- ⓿ 外观 · 主题 ---------- */
 
-  /// 切换皮肤。
+  /// 切换主题（风格 + 亮度）。
   ///
   /// 这里只改 `SettingsRepo` 并落盘 —— 真正的重建由 `DiceRealmApp` 监听
   /// 完成（它比对皮肤值后 `setState`，从而让 MaterialApp 换 ThemeData，
   /// 进而每个 Scaffold 重建、`Palette.xxx` 取到新色）。
   /// 所以本页必须自己 `setState` 一次，否则勾选状态要等下次进页面才变。
-  Future<void> _pickTheme(bool dark) async {
-    if (_repo.isDarkTheme == dark) return;
-    setState(() => _repo.isDarkTheme = dark);
+  Future<void> _pickSkin(AppSkin skin, bool dark) async {
+    // 单版主题（克苏鲁 = 暗 / 龙与地下城 = 亮）把亮度也一起钉住：写进
+    // settings.json 的值必须和实际生效的一致，否则下次启动的比对会误判。
+    final bool eff = skin.fixedBrightness == null
+        ? dark
+        : skin.fixedBrightness == Brightness.dark;
+    if (_repo.isDarkTheme == eff && AppSkin.fromId(_repo.uiSkin) == skin) {
+      return;
+    }
+    setState(() {
+      _repo.uiSkin = skin.id;
+      _repo.isDarkTheme = eff;
+    });
     await _repo.save();
   }
 
+  /// 一格主题选项卡。
+  ///
+  /// [brightness] 对单版主题无意义（它们各自只有一版），传值只为构造预览色板。
+  Widget _skinTile(
+    AppSkin skin,
+    Brightness brightness, {
+    required Key optKey,
+    required String label,
+    required String hint,
+    required bool selected,
+  }) {
+    return _ThemeOption(
+      optKey: optKey,
+      label: label,
+      hint: hint,
+      palette: AppPalette.ofSkin(skin, brightness),
+      selected: selected,
+      onTap: () => _pickSkin(skin, brightness == Brightness.dark),
+    );
+  }
+
   Widget _themeCard() {
-    return SectionCard(
-      title: '外观 · 皮肤',
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: <Widget>[
-          Expanded(
-            child: _ThemeOption(
-              optKey: const Key('settings_theme_dark'),
-              label: '暗色 · 深渊',
-              hint: '深紫夜空 · 冷金',
-              palette: AppPalette.dark,
-              selected: _repo.isDarkTheme,
-              onTap: () => _pickTheme(true),
-            ),
+    final AppSkin cur = AppSkin.fromId(_repo.uiSkin);
+    final bool dark = _repo.isDarkTheme;
+
+    Widget sectionTitle(String text) => Padding(
+          padding: const EdgeInsets.only(bottom: 6),
+          child: Text(
+            text,
+            style: TextStyle(fontSize: 12, color: Palette.textDim),
           ),
-          const SizedBox(width: 10),
-          Expanded(
-            child: _ThemeOption(
-              optKey: const Key('settings_theme_light'),
-              label: '亮色 · 羊皮卷',
-              hint: '暖象牙 · 深金',
-              palette: AppPalette.light,
-              selected: !_repo.isDarkTheme,
-              onTap: () => _pickTheme(false),
-            ),
+        );
+
+    return SectionCard(
+      title: '外观 · 主题',
+      subtitle: '四套主题：默认两版（深渊 / 羊皮卷）+ 克苏鲁的呼唤 + 龙与地下城；'
+          '主题只换配色与圆角，不改布局。',
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: <Widget>[
+          // ★ 旧 key（settings_theme_dark / settings_theme_light）必须保留：
+          //   p7_theme_test / p8_home_ui_test 按 key 点击并断言亮度切换。
+          sectionTitle('默认 · 金线 · 深渊与羊皮卷'),
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: <Widget>[
+              Expanded(
+                child: _skinTile(
+                  AppSkin.classic,
+                  Brightness.dark,
+                  optKey: const Key('settings_theme_dark'),
+                  label: '暗色 · 深渊',
+                  hint: '深紫夜空 · 冷金',
+                  selected: cur == AppSkin.classic && dark,
+                ),
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: _skinTile(
+                  AppSkin.classic,
+                  Brightness.light,
+                  optKey: const Key('settings_theme_light'),
+                  label: '亮色 · 羊皮卷',
+                  hint: '暖象牙 · 深金',
+                  selected: cur == AppSkin.classic && !dark,
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 16),
+          sectionTitle('克苏鲁的呼唤 · 黄铜 · 深渊雾（固定暗色）'),
+          _skinTile(
+            AppSkin.coc,
+            Brightness.dark,
+            optKey: const Key('settings_skin_coc'),
+            label: '1920 年代调查员',
+            hint: '青黑深渊 · 做旧黄铜',
+            selected: cur == AppSkin.coc,
+          ),
+          const SizedBox(height: 16),
+          sectionTitle('龙与地下城 · 鎏金 · 龙纹羊皮（固定亮色）'),
+          _skinTile(
+            AppSkin.dnd,
+            Brightness.light,
+            optKey: const Key('settings_skin_dnd'),
+            label: '冒险者角色卡',
+            hint: '羊皮纸 · 酒红皮革',
+            selected: cur == AppSkin.dnd,
           ),
         ],
       ),
@@ -699,21 +771,54 @@ class _ThemeOption extends StatelessWidget {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: <Widget>[
-              // 迷你预览：底色 + 一条金线，正是两套皮肤最大的观感差异
+              // 迷你预览：底色 + 一条强调色线 + **该皮肤的圆角**，
+              // 正是几套皮肤最大的观感差异（配色 / 直角 / 大圆角）。
               Container(
                 height: 42,
                 decoration: BoxDecoration(
                   color: palette.bg,
-                  borderRadius: BorderRadius.circular(6),
+                  borderRadius: BorderRadius.circular(
+                    SkinShape.of(palette.skin).radiusSm,
+                  ),
                   border: Border.all(color: palette.gold.withValues(alpha: 0.55)),
                 ),
                 alignment: Alignment.center,
-                child: Container(
-                  width: 46,
-                  height: 7,
-                  decoration: BoxDecoration(
-                    color: palette.gold,
-                    borderRadius: BorderRadius.circular(2),
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 10),
+                  child: Row(
+                    children: <Widget>[
+                      // 标题条（金）
+                      Container(
+                        width: 34,
+                        height: 7,
+                        decoration: BoxDecoration(
+                          color: palette.gold,
+                          borderRadius: BorderRadius.circular(
+                            SkinShape.of(palette.skin).radiusSm > 6
+                                ? 6
+                                : SkinShape.of(palette.skin).radiusSm,
+                          ),
+                        ),
+                      ),
+                      const Spacer(),
+                      // 三颗色点：正文 / 强调 / 功能色 ——
+                      // 只靠底色的话「经典暗」和「克苏鲁」看起来一模一样
+                      // （都是近黑 + 金条），加上色点才能一眼分出调性。
+                      for (final Color dot in <Color>[
+                        palette.text,
+                        palette.teal,
+                        palette.danger,
+                      ])
+                        Container(
+                          width: 9,
+                          height: 9,
+                          margin: const EdgeInsets.only(left: 5),
+                          decoration: BoxDecoration(
+                            color: dot,
+                            shape: BoxShape.circle,
+                          ),
+                        ),
+                    ],
                   ),
                 ),
               ),

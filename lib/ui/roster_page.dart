@@ -125,7 +125,7 @@ class RosterPage extends StatelessWidget {
                   if (alive.isEmpty)
                     EmptyState(
                       emoji: '📜',
-                      art: Art.emptyCards,
+                      art: Art.emptyCardsFor(Palette.brightness),
                       title: '还没有角色卡，从上方「按流程车卡」开始',
                       hint: '也可以先把旧版导出的 JSON 导进来',
                     )
@@ -148,7 +148,7 @@ class RosterPage extends StatelessWidget {
                   if (fallen.isEmpty)
                     EmptyState(
                       emoji: '🕯',
-                      art: Art.emptyValhalla,
+                      art: Art.emptyValhallaFor(Palette.brightness),
                       title: '还没有英雄长眠于此',
                     )
                   else

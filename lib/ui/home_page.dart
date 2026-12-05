@@ -16,6 +16,7 @@
 // P2-A 保留右上角「数据」菜单：导出全部 / 导入 JSON / 设置。
 // ============================================================
 
+
 import 'package:flutter/material.dart';
 
 import '../app_version.dart';
@@ -100,11 +101,20 @@ class _AdventureSection extends StatelessWidget {
     dependOnTheme(context);
     final Brightness b = Palette.brightness;
 
-    Widget card(Key key, String darkArt, String lightArt, RulePickTarget next) {
+    Widget card(
+      Key key,
+      String darkArt,
+      String lightArt,
+      RulePickTarget next,
+      String title,
+      String subtitle,
+    ) {
       return _EntryBanner(
         bannerKey: key,
         art: Art.banner(darkArt, lightArt, b),
         aspect: _aspect,
+        title: title,
+        subtitle: subtitle,
         // ★ P9 需求 5：四个入口逻辑一致 —— 都先到「选择规则系统」，
         //   选完规则再进各自的目标页（房间 / AI / 随机 / 流程向导）。
         onTap: () => Navigator.of(context).push(
@@ -123,24 +133,32 @@ class _AdventureSection extends StatelessWidget {
       Art.bannerRoom,
       Art.bannerRoomLight,
       RulePickTarget.room,
+      '跑团房间',
+      '与同伴一起开启冒险！',
     );
     final entryAi = card(
       const Key('fab_ai_create'),
       Art.bannerAi,
       Art.bannerAiLight,
       RulePickTarget.ai,
+      'AI 车卡',
+      '一句话生成你的角色卡！',
     );
     final entryRandom = card(
       const Key('entry_random'),
       Art.bannerRandom,
       Art.bannerRandomLight,
       RulePickTarget.random,
+      '一键出卡',
+      '快速获取 5 张随机角色卡！',
     );
     final entryWizard = card(
       const Key('fab_new_card'),
       Art.bannerWizard,
       Art.bannerWizardLight,
       RulePickTarget.wizard,
+      '按流程车卡',
+      '跟随引导轻松创建角色！',
     );
 
     return Padding(
@@ -182,12 +200,24 @@ class _EntryBanner extends StatelessWidget {
     required this.art,
     required this.aspect,
     required this.onTap,
+    required this.title,
+    required this.subtitle,
   });
 
   final Key bannerKey;
   final String art;
   final double aspect;
   final VoidCallback onTap;
+
+  /// ★ 2.51.0：入口名与副标题。
+  ///
+  /// 默认皮肤下这两行字是**烧在位图里**的（`Art.bannerRoom` 等四张图自带
+  /// 金边与文案），所以默认皮肤**不叠字**（叠了会重影）。
+  /// 换成墨纸 / 星穹皮肤后，这四个槽位改由 [SkinDecorBox] 画矢量装饰，
+  /// **图里没有字**（用户要求：新主题的图一律不带文字，文字由 App 生成），
+  /// 于是这两行由 App 画在左侧安全区上。
+  final String title;
+  final String subtitle;
 
   @override
   Widget build(BuildContext context) {
@@ -197,6 +227,7 @@ class _EntryBanner extends StatelessWidget {
       builder: (BuildContext context, BoxConstraints c) {
         final double w = c.maxWidth.isFinite ? c.maxWidth : 160;
         final BorderRadius radius = BorderRadius.circular(w * 0.045);
+        final bool overlayText = Palette.skin != AppSkin.classic;
         return AspectRatio(
           aspectRatio: aspect,
           child: Material(
@@ -209,16 +240,131 @@ class _EntryBanner extends StatelessWidget {
                 borderRadius: radius,
                 // 居中：源图比框只宽 0.55%，左右各栽掉一点点插画边缘，
                 // 四条金边都完整（旧版 centerLeft 把右边框直接裁没了）。
-                child: ArtImage(
-                  art,
-                  fit: BoxFit.cover,
-                  alignment: Alignment.center,
+                child: Stack(
+                  fit: StackFit.passthrough,
+                  children: <Widget>[
+                    ArtImage(
+                      art,
+                      fit: BoxFit.cover,
+                      alignment: Alignment.center,
+                    ),
+                    if (overlayText) ...<Widget>[
+                      // 底边渐隐：不再是一块「浮在画中间的板子」，而是让插画的
+                      // 下沿自然过渡到主题纸色，文字就写在这条边上（贴着卡片
+                      // 下边框，和图片自身的边框同一条线）。
+                      Positioned(
+                        left: 0,
+                        right: 0,
+                        bottom: 0,
+                        child: IgnorePointer(
+                          child: Container(
+                            height: 68,
+                            decoration: BoxDecoration(
+                              gradient: LinearGradient(
+                                begin: Alignment.topCenter,
+                                end: Alignment.bottomCenter,
+                                colors: <Color>[
+                                  Palette.bg.withValues(alpha: 0),
+                                  Palette.bg.withValues(alpha: 0.55),
+                                  Palette.bg.withValues(alpha: 0.92),
+                                ],
+                                stops: const <double>[0, 0.5, 1],
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
+                      Positioned(
+                        left: 0,
+                        right: 0,
+                        bottom: 0,
+                        child: _EntryLabel(title: title, subtitle: subtitle),
+                      ),
+                    ],
+                  ],
                 ),
               ),
             ),
           ),
         );
       },
+    );
+  }
+}
+
+/// 非默认皮肤下四个入口的叠字：左侧竖条 + 标题 + 一行副标题。
+///
+/// 底图在非默认皮肤下是 [SkinDecorBox] 画的低对比矢量装饰（alpha <= 0.5），
+/// 文字直接压在上面即可读；左侧再垫一层**跟随皮肤的极淡侧渐变**兜底对比度
+/// （亮色给白、暗色给黑，右侧透明），不做整块压黑。
+class _EntryLabel extends StatelessWidget {
+  const _EntryLabel({required this.title, required this.subtitle});
+
+  final String title;
+  final String subtitle;
+
+  @override
+  Widget build(BuildContext context) {
+    dependOnTheme(context);
+    final SkinShape shape = Palette.shape;
+    // 贴在卡片**下边框**上的一行题注（不再是一块浮在插画中间的板子，
+    // 也没有整块底色 —— 背景交给上面那层底边渐隐，这里只有字）。
+    // 阴影只为了在极亮的插画上兜住一层轮廓，不改变「透明底」的观感。
+    // 只留一层很淡的底光：只要把字从插画上「托」起来一点，
+    // 不做描边（实机比对后，描边版反而显得脏）。
+    final List<Shadow> shadows = <Shadow>[
+      Shadow(color: Palette.bg.withValues(alpha: 0.55), blurRadius: 6),
+    ];
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(10, 0, 10, 7),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.end,
+        children: <Widget>[
+          Container(
+            width: 3,
+            height: 24,
+            margin: const EdgeInsets.only(bottom: 1),
+            decoration: BoxDecoration(
+              color: Palette.gold,
+              borderRadius: BorderRadius.circular(2),
+            ),
+          ),
+          const SizedBox(width: 8),
+          Expanded(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: <Widget>[
+                Text(
+                  title,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    fontSize: 15,
+                    fontWeight: FontWeight.w700,
+                    color: Palette.text,
+                    letterSpacing: shape.titleLetterSpacing,
+                    fontFamily: shape.titleFontFamily,
+                    shadows: shadows,
+                  ),
+                ),
+                const SizedBox(height: 1),
+                Text(
+                  subtitle,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    fontSize: 10,
+                    height: 1.2,
+                    color: Palette.text.withValues(alpha: 0.86),
+                    shadows: shadows,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
     );
   }
 }
@@ -353,25 +499,32 @@ class _RosterBanner extends StatelessWidget {
   /// 新素材是**方角全出血**（同尺寸实测四角不透明、无金框），
   /// `ClipRRect` 就是唯一的圆角来源 —— 写死一个 14dp 既不会削到任何画面，
   /// 又和规则卡 / 候选卡（`Radii.md`）保持一致。
-  static const BorderRadius _radius = BorderRadius.all(Radius.circular(Radii.md));
+  /// ★ 2.51.0：`Radii` 跟随皮肤后不再是编译期常量，这里改成 getter
+  ///   （默认皮肤 radiusMd 仍是 14，观感逐值不变）。
+  static BorderRadius get _radius =>
+      BorderRadius.all(Radius.circular(Radii.md));
 
   @override
   Widget build(BuildContext context) {
     dependOnTheme(context);
     final bool dark = Palette.isDark;
+    final bool classicSkin = Palette.skin == AppSkin.classic;
     // 文字阴影：浅底给白晕、深底给黑晕 —— 不压暗也能保证对比度。
+    // 主题皮肤改用**主题底色** 的光晕（纸色/深渊色），免得白晕在羊皮纸上发灰。
     final List<Shadow> halo = <Shadow>[
       Shadow(
-        color: (dark ? Colors.black : Colors.white).withValues(alpha: 0.9),
-        blurRadius: 6,
+        color: (classicSkin ? (dark ? Colors.black : Colors.white) : Palette.bg)
+            .withValues(alpha: 0.9),
+        blurRadius: classicSkin ? 6 : 4,
       ),
     ];
-    final Color veil = dark ? Colors.black : Colors.white;
+    final Color veil =
+        classicSkin ? (dark ? Colors.black : Colors.white) : Palette.bg;
 
     final Widget card = LayoutBuilder(
       builder: (BuildContext context, BoxConstraints c) {
         final double w = c.maxWidth.isFinite ? c.maxWidth : 160;
-        const BorderRadius radius = _radius;
+        final BorderRadius radius = _radius;
         return AspectRatio(
           aspectRatio: 2,
           child: Material(
@@ -394,10 +547,23 @@ class _RosterBanner extends StatelessWidget {
                         gradient: LinearGradient(
                           begin: Alignment.centerLeft,
                           end: Alignment.centerRight,
-                          colors: <Color>[
-                            veil.withValues(alpha: dark ? 0.42 : 0.38),
-                            veil.withValues(alpha: 0),
-                          ],
+                          colors: classicSkin
+                              ? <Color>[
+                                  veil.withValues(alpha: dark ? 0.42 : 0.38),
+                                  veil.withValues(alpha: 0),
+                                ]
+                              // 主题皮肤：插画比原来那批「左侧留白」素材热闹得多，
+                              // 副标题（「还没有角色卡」）会跨出很淡的渐变。收窄到
+                              // 左侧 66% 但把左侧做实（0.93），保证字一定落在纸上，
+                              // 右侧 1/3 保持原画。
+                              : <Color>[
+                                  veil.withValues(alpha: 0.93),
+                                  veil.withValues(alpha: 0.62),
+                                  veil.withValues(alpha: 0),
+                                ],
+                          stops: classicSkin
+                              ? null
+                              : const <double>[0.0, 0.34, 0.66],
                         ),
                       ),
                     ),
@@ -663,7 +829,11 @@ class _HomeHeader extends StatelessWidget {
             key: const Key('home_app_version'),
             style: TextStyle(
               fontSize: 11,
-              color: Palette.textMute.withValues(alpha: 0.8),
+              // 主题皮肤的底图是彩绘插画，textMute×0.8 在亮色主题下太淡，
+              // 换成同主题的次要文字色（默认皮肤保持原值不变）。
+              color: Palette.skin == AppSkin.classic
+                  ? Palette.textMute.withValues(alpha: 0.8)
+                  : Palette.textDim,
               letterSpacing: 0.4,
             ),
           ),

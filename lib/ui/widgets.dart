@@ -141,6 +141,44 @@ class SectionBanner extends StatelessWidget {
                       child: ColoredBox(color: Palette.surface2),
                     ),
                   Positioned.fill(child: ArtImage(art, fit: fit)),
+                  // 主题皮肤的分区横幅是 AI 生成的插画（克苏鲁：深渊黄铜纹；
+                  // 龙与地下城：鎏金龙纹羊皮卷），**图里没有字**，标题由 App
+                  // 画在左侧。默认主题的素材左端本来就留好了压字区，主题插画
+                  // 没有 ⇒ 必须自己补一层底色渐变遮罩，否则金色纹样上的标题
+                  // 几乎看不见（实机复核结论）。
+                  if (Palette.skin != AppSkin.classic)
+                    Positioned.fill(
+                      child: DecoratedBox(
+                        decoration: BoxDecoration(
+                          gradient: LinearGradient(
+                            begin: Alignment.centerLeft,
+                            end: Alignment.centerRight,
+                            colors: <Color>[
+                              Palette.bg.withValues(alpha: 0.94),
+                              Palette.bg.withValues(alpha: 0.55),
+                              Palette.bg.withValues(alpha: 0),
+                            ],
+                            stops: const <double>[0.0, 0.42, 0.78],
+                          ),
+                        ),
+                      ),
+                    ),
+                  // 主题皮肤：亮色主题下「羊皮纸遮罩」和页面底色几乎同色，
+                  // 横幅左半边会与背景糊在一起、看不出这是一条横幅。
+                  // 补一圈发丝细边把边界找回来（只画描边，不改布局）。
+                  if (Palette.skin != AppSkin.classic)
+                    Positioned.fill(
+                      child: IgnorePointer(
+                        child: DecoratedBox(
+                          decoration: BoxDecoration(
+                            borderRadius: BorderRadius.circular(10),
+                            border: Border.all(
+                              color: Palette.borderStr.withValues(alpha: 0.7),
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
                   Padding(
                     // 左边距随横幅宽度走，保证永远落在素材左侧四角星的右边。
                     padding: EdgeInsets.only(
@@ -155,22 +193,53 @@ class SectionBanner extends StatelessWidget {
                             fontSize: 16,
                             fontWeight: FontWeight.w700,
                             fontFamily: serifFamily,
-                            color: Palette.goldStr,
+                            // 默认主题的素材是深色金边框，金色字压得住；
+                            // 主题插画明暗不一，改用正文色（已垫底色遮罩）。
+                            color: Palette.skin == AppSkin.classic
+                                ? Palette.goldStr
+                                : Palette.text,
                             letterSpacing: 1.6,
                           ),
                         ),
                         const SizedBox(width: 10),
                         if (hint != null)
                           Expanded(
-                            child: Text(
-                              hint!,
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: TextStyle(
-                                fontSize: 11,
-                                color: Palette.textMute,
-                              ),
-                            ),
+                            child: Palette.skin == AppSkin.classic
+                                ? Text(
+                                    hint!,
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: TextStyle(
+                                      fontSize: 11,
+                                      color: Palette.textMute,
+                                    ),
+                                  )
+                                // 主题皮肤：提示文字会横跨到金色纹样上，纯文字读不清，
+                                // 改成右侧一枚「主题纸色小标签」——和入口卡的标签板同一套语言。
+                                : Align(
+                                    alignment: Alignment.centerRight,
+                                    child: DecoratedBox(
+                                      decoration: BoxDecoration(
+                                        color: Palette.bg.withValues(alpha: 0.88),
+                                        borderRadius: BorderRadius.circular(6),
+                                      ),
+                                      child: Padding(
+                                        padding: const EdgeInsets.symmetric(
+                                          horizontal: 8,
+                                          vertical: 3,
+                                        ),
+                                        child: Text(
+                                          hint!,
+                                          maxLines: 1,
+                                          overflow: TextOverflow.ellipsis,
+                                          style: TextStyle(
+                                            fontSize: 11,
+                                            color: Palette.textDim,
+                                          ),
+                                        ),
+                                      ),
+                                    ),
+                                  ),
                           ),
                       ],
                     ),
@@ -448,14 +517,31 @@ class EmptyState extends StatelessWidget {
         children: <Widget>[
           if (art != null)
             SizedBox(
-              width: 96,
-              height: 96,
-              // 空态插画只有暗色一套：亮色皮肤下把不透明度压到 0.5，
-              // 让它退成「淡淡的墨线」而不是一块突兀的深色方块。
-              child: Opacity(
-                opacity: Palette.isDark ? 1 : 0.5,
-                child: ArtImage(art!, fit: BoxFit.contain),
-              ),
+              width: 112,
+              height: 112,
+              // 默认主题：空态插画只有暗色一套，亮色下压到 0.5 让它退成淡墨线。
+              // 主题皮肤：主题插画自带深色底（照片感），直接贴在纸色卡片上会像
+              // 「贴了一张相片」——用径向羽化把四边化开，只剩中间一团淡淡的插画。
+              child: Palette.skin == AppSkin.classic
+                  ? Opacity(
+                      opacity: Palette.isDark ? 1 : 0.5,
+                      child: ArtImage(art!, fit: BoxFit.contain),
+                    )
+                  : Opacity(
+                      opacity: Palette.isDark ? 0.92 : 0.8,
+                      child: ShaderMask(
+                        blendMode: BlendMode.dstIn,
+                        shaderCallback: (Rect r) => RadialGradient(
+                          colors: <Color>[
+                            Colors.white,
+                            Colors.white.withValues(alpha: 0.9),
+                            Colors.white.withValues(alpha: 0),
+                          ],
+                          stops: const <double>[0.55, 0.8, 1.0],
+                        ).createShader(r),
+                        child: ArtImage(art!, fit: BoxFit.contain),
+                      ),
+                    ),
             )
           else if (icon != null)
             Icon(icon, size: 40, color: Palette.goldStr)

@@ -159,7 +159,7 @@ void main() {
       await pumpApp(tester);
       await tapKey(tester, 'home_menu');
       await tapKey(tester, 'menu_settings');
-      expect(find.text('外观 · 皮肤'), findsOneWidget, reason: '确实进了设置页');
+      expect(find.text('外观 · 主题'), findsOneWidget, reason: '确实进了设置页');
       _expectNoEmoji(tester, '设置页');
     });
 

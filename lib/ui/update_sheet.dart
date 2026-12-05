@@ -184,7 +184,8 @@ class _UpdateSheetState extends State<UpdateSheet> {
     return Container(
       decoration: BoxDecoration(
         color: Palette.bg,
-        borderRadius: const BorderRadius.vertical(top: Radius.circular(Radii.lg)),
+        // ★ 2.51.0：Radii 跟随皮肤后不再是编译期常量（默认皮肤仍是 20）。
+        borderRadius: BorderRadius.vertical(top: Radius.circular(Radii.lg)),
         border: Border(
           top: BorderSide(color: Palette.gold.withValues(alpha: 0.5), width: 1.2),
         ),

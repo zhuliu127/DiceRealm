@@ -23,193 +23,80 @@
 
 import 'package:flutter/material.dart';
 
+import 'skin.dart';
 import 'ui/art.dart';
+import 'ui/skin_decor.dart';
 
-/// 一套皮肤的完整色板。两套实例见 [AppPalette.dark] / [AppPalette.light]。
-///
-/// 为什么是独立类而不是 Map：字段名即语义，写错会编译报错；
-/// Map 写错键名只会在运行期变成 null，那种 bug 在深色主题里极难发现。
-@immutable
-class AppPalette {
-   const AppPalette({
-    required this.brightness,
-    required this.bg,
-    required this.bgGradA,
-    required this.bgGradB,
-    required this.surface,
-    required this.surface2,
-    required this.surface3,
-    required this.border,
-    required this.borderStr,
-    required this.text,
-    required this.textDim,
-    required this.textMute,
-    required this.gold,
-    required this.goldSoft,
-    required this.goldStr,
-    required this.teal,
-    required this.tealSoft,
-    required this.danger,
-    required this.dangerSoft,
-    required this.success,
-    required this.successSoft,
-    required this.arcane,
-    required this.arcaneSoft,
-  });
-
-  final Brightness brightness;
-
-  final Color bg;
-  final Color bgGradA;
-  final Color bgGradB;
-  final Color surface;
-  final Color surface2;
-  final Color surface3;
-
-  final Color border;
-  final Color borderStr;
-
-  final Color text;
-  final Color textDim;
-  final Color textMute;
-
-  final Color gold;
-  final Color goldSoft;
-
-  /// 强调金：深色下是「更亮的金」，浅色下必须反过来变成「更深的金」，
-  /// 否则金色文字压在象牙底上会糊成一片。
-  final Color goldStr;
-
-  final Color teal;
-  final Color tealSoft;
-  final Color danger;
-  final Color dangerSoft;
-  final Color success;
-  final Color successSoft;
-  final Color arcane;
-  final Color arcaneSoft;
-
-  /// 金色按钮上的前景色
-  Color get onGold =>
-      brightness == Brightness.dark ? const Color(0xFF1A1408) : const Color(0xFF2A1D06);
-
-  /// 青色按钮上的前景色
-  Color get onTeal =>
-      brightness == Brightness.dark ? Color(0xFF06201C) : Color(0xFF04241F);
-
-  // ---------------- 暗色：深渊 ----------------
-  static const AppPalette dark = AppPalette(
-    brightness: Brightness.dark,
-    bg: Color(0xFF0B1119),
-    bgGradA: Color(0xFF0D1420),
-    bgGradB: Color(0xFF131C2B),
-    surface: Color(0xFF161F2E),
-    surface2: Color(0xFF1C2738),
-    surface3: Color(0xFF233047),
-    border: Color(0x17FFFFFF), // rgba(255,255,255,.09)
-    borderStr: Color(0x29FFFFFF), // rgba(255,255,255,.16)
-    text: Color(0xFFE8EEF7),
-    textDim: Color(0xFF93A3BA),
-    textMute: Color(0xFF66748C),
-    gold: Color(0xFFD4A94A),
-    goldSoft: Color(0x24D4A94A),
-    goldStr: Color(0xFFF0C96A),
-    teal: Color(0xFF46B9A8),
-    tealSoft: Color(0x2446B9A8),
-    danger: Color(0xFFE0605A),
-    dangerSoft: Color(0x24E0605A),
-    success: Color(0xFF4FB98A),
-    successSoft: Color(0x244FB98A),
-    arcane: Color(0xFF8A7DE0),
-    arcaneSoft: Color(0x268A7DE0),
-  );
-
-  // ---------------- 亮色：羊皮卷 ----------------
-  // 底色不是纯白而是暖象牙：纯白配金色会显得廉价，也压不住插图里的暖调。
-  // 所有正文色对底色的对比度都 ≥ 4.5:1（WCAG AA）。
-  static const AppPalette light = AppPalette(
-    brightness: Brightness.light,
-    bg: Color(0xFFF7F1E4),
-    bgGradA: Color(0xFFFCF8F0),
-    bgGradB: Color(0xFFEDE3D1),
-    surface: Color(0xFFFFFCF5),
-    surface2: Color(0xFFF6EFDF),
-    surface3: Color(0xFFEADFCB),
-    border: Color(0x1F6B5836),
-    borderStr: Color(0x336B5836),
-    text: Color(0xFF2C2240),
-    textDim: Color(0xFF6B6079),
-    textMute: Color(0xFF8B8095),
-    gold: Color(0xFFB8873A),
-    goldSoft: Color(0x24B8873A),
-    goldStr: Color(0xFF8A5F1E),
-    teal: Color(0xFF1F8C7D),
-    tealSoft: Color(0x241F8C7D),
-    danger: Color(0xFFBE3A2C),
-    dangerSoft: Color(0x24BE3A2C),
-    success: Color(0xFF2F8A62),
-    successSoft: Color(0x242F8A62),
-    arcane: Color(0xFF6B5BC7),
-    arcaneSoft: Color(0x266B5BC7),
-  );
-
-  static AppPalette of(Brightness b) =>
-      b == Brightness.dark ? dark : light;
-}
+// ★ 色板 / 皮肤枚举 / 形状 / 当前皮肤状态都已移到 `skin.dart`（纯数据，
+//   `ui/art.dart` 也要读它，放这里会循环 import）。这里原样再导出一次，
+//   全库 500+ 处 `Palette.xxx` 与各处 `AppPalette.dark` 的写法一行不用改。
+export 'skin.dart' show AppPalette, AppSkin, SkinRuntime, SkinShape;
 
 /// 调色板门面：**调用写法与旧版完全一致**（`Palette.gold` 等），
 /// 只是取值来自当前皮肤。这样 500+ 处引用一行都不用改。
 class Palette {
   const Palette._();
 
-  static AppPalette _current = AppPalette.dark;
+  static AppPalette get current => SkinRuntime.palette;
+  static Brightness get brightness => SkinRuntime.brightness;
+  static bool get isDark => SkinRuntime.isDark;
 
-  static AppPalette get current => _current;
-  static Brightness get brightness => _current.brightness;
-  static bool get isDark => _current.brightness == Brightness.dark;
+  /// 当前皮肤风格（默认 / 墨纸 / 星穹）与形状参数。
+  static AppSkin get skin => SkinRuntime.skin;
+  static SkinShape get shape => SkinRuntime.shape;
 
   /// 切换当前皮肤。**必须在构建 ThemeData 之前调用**。
-  static void use(AppPalette p) => _current = p;
+  static void use(AppPalette p) => SkinRuntime.usePalette(p);
 
-  static void useBrightness(Brightness b) => _current = AppPalette.of(b);
+  /// 旧接口：**默认皮肤** + 该亮度（`buildTheme(b)` 与大量测试依赖这个语义）。
+  static void useBrightness(Brightness b) => SkinRuntime.useClassic(b);
 
-  static Color get bg => _current.bg;
-  static Color get bgGradA => _current.bgGradA;
-  static Color get bgGradB => _current.bgGradB;
-  static Color get surface => _current.surface;
-  static Color get surface2 => _current.surface2;
-  static Color get surface3 => _current.surface3;
+  /// 新接口：切到某套皮肤 + 亮度。
+  static void useSkin(AppSkin skin, Brightness b) =>
+      SkinRuntime.use(skin, b);
 
-  static Color get border => _current.border;
-  static Color get borderStr => _current.borderStr;
+  static Color get bg => SkinRuntime.palette.bg;
+  static Color get bgGradA => SkinRuntime.palette.bgGradA;
+  static Color get bgGradB => SkinRuntime.palette.bgGradB;
+  static Color get surface => SkinRuntime.palette.surface;
+  static Color get surface2 => SkinRuntime.palette.surface2;
+  static Color get surface3 => SkinRuntime.palette.surface3;
 
-  static Color get text => _current.text;
-  static Color get textDim => _current.textDim;
-  static Color get textMute => _current.textMute;
+  static Color get border => SkinRuntime.palette.border;
+  static Color get borderStr => SkinRuntime.palette.borderStr;
 
-  static Color get gold => _current.gold;
-  static Color get goldSoft => _current.goldSoft;
-  static Color get goldStr => _current.goldStr;
+  static Color get text => SkinRuntime.palette.text;
+  static Color get textDim => SkinRuntime.palette.textDim;
+  static Color get textMute => SkinRuntime.palette.textMute;
 
-  static Color get teal => _current.teal;
-  static Color get tealSoft => _current.tealSoft;
-  static Color get danger => _current.danger;
-  static Color get dangerSoft => _current.dangerSoft;
-  static Color get success => _current.success;
-  static Color get successSoft => _current.successSoft;
-  static Color get arcane => _current.arcane;
-  static Color get arcaneSoft => _current.arcaneSoft;
+  static Color get gold => SkinRuntime.palette.gold;
+  static Color get goldSoft => SkinRuntime.palette.goldSoft;
+  static Color get goldStr => SkinRuntime.palette.goldStr;
 
-  static Color get onGold => _current.onGold;
-  static Color get onTeal => _current.onTeal;
+  static Color get teal => SkinRuntime.palette.teal;
+  static Color get tealSoft => SkinRuntime.palette.tealSoft;
+  static Color get danger => SkinRuntime.palette.danger;
+  static Color get dangerSoft => SkinRuntime.palette.dangerSoft;
+  static Color get success => SkinRuntime.palette.success;
+  static Color get successSoft => SkinRuntime.palette.successSoft;
+  static Color get arcane => SkinRuntime.palette.arcane;
+  static Color get arcaneSoft => SkinRuntime.palette.arcaneSoft;
+
+  static Color get onGold => SkinRuntime.palette.onGold;
+  static Color get onTeal => SkinRuntime.palette.onTeal;
 }
 
-/// 圆角 / 间距（与 CSS 的 --radius 族一致）
+/// 圆角 / 间距（与 CSS 的 --radius 族一致）。
+///
+/// ★ 2.51.0 起跟随皮肤：默认皮肤仍是 9 / 14 / 20（逐值不变），
+///   墨纸是 3 / 5 / 8（直角），星穹是 12 / 18 / 26（大圆角）。
+///   因为不再是编译期常量，**凡是 `const` 里用到 Radii 的地方都要去掉 const**
+///   （analyze 会逐个报出来）。
 class Radii {
   const Radii._();
-  static const double sm = 9;
-  static const double md = 14;
-  static const double lg = 20;
+  static double get sm => SkinRuntime.shape.radiusSm;
+  static double get md => SkinRuntime.shape.radiusMd;
+  static double get lg => SkinRuntime.shape.radiusLg;
 }
 
 /// 衬线字族：中文优先思源宋体 / 宋体，退回系统衬线
@@ -218,33 +105,49 @@ const String serifFamily = 'serif';
 TextTheme _textTheme() {
   // 标题用衬线（老产品的「克苏鲁」味全在衬线上），正文用系统无衬线。
   // 这里不能是 const：颜色来自当前皮肤。
+  //
+  // ★ 2.51.0：标题字族 / 字距跟随皮肤形状 —— 默认皮肤 `titleFontFamily` 为 null
+  //   （即**与旧版逐字相同**，不引入任何字体变化，避免动到按字宽实测的
+  //   `qa_245_title_fit_test` / `p21b_banner_title_fit_test`）；
+  //   墨纸走系统无衬线 + 略宽字距，星穹走衬线 + 更宽字距。
+  final SkinShape shape = SkinRuntime.shape;
+  final String? titleFont = shape.titleFontFamily;
+  final double titleSpacing = shape.titleLetterSpacing;
   return TextTheme(
     displaySmall: TextStyle(
       fontSize: 30,
       fontWeight: FontWeight.w600,
       color: Palette.text,
-      letterSpacing: 2,
+      fontFamily: titleFont,
+      letterSpacing: 2 + titleSpacing,
     ),
     headlineMedium: TextStyle(
       fontSize: 24,
       fontWeight: FontWeight.w600,
       color: Palette.text,
-      letterSpacing: 1,
+      fontFamily: titleFont,
+      letterSpacing: 1 + titleSpacing,
     ),
     headlineSmall: TextStyle(
       fontSize: 20,
       fontWeight: FontWeight.w600,
       color: Palette.text,
+      fontFamily: titleFont,
+      letterSpacing: titleSpacing,
     ),
     titleLarge: TextStyle(
       fontSize: 17,
       fontWeight: FontWeight.w600,
       color: Palette.text,
+      fontFamily: titleFont,
+      letterSpacing: titleSpacing,
     ),
     titleMedium: TextStyle(
       fontSize: 15,
       fontWeight: FontWeight.w600,
       color: Palette.text,
+      fontFamily: titleFont,
+      letterSpacing: titleSpacing,
     ),
     bodyLarge: TextStyle(fontSize: 15, height: 1.5, color: Palette.text),
     bodyMedium: TextStyle(fontSize: 14, height: 1.5, color: Palette.textDim),
@@ -395,7 +298,9 @@ ThemeData buildTheme([Brightness? brightness]) {
     bottomSheetTheme: BottomSheetThemeData(
       backgroundColor: Palette.surface,
       surfaceTintColor: Colors.transparent,
-      shape: const RoundedRectangleBorder(
+      // ★ 2.51.0：Radii 跟随皮肤后不再是编译期常量，这里的 const 必须去掉
+      //   （默认皮肤 radiusLg 仍是 20，观感逐值不变）。
+      shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(Radii.lg)),
       ),
     ),
@@ -443,10 +348,25 @@ class AppBackground extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final bool dark = Palette.isDark;
+
+    // ★ 2.51.0：克苏鲁 / 龙与地下城各有整屏底图（9:16，横屏靠 cover 裁切），
+    //   所以主题皮肤也走「位图 + 色板驱动的压暗渐变」这一套；上面那层渐变的
+    //   颜色全部来自色板，主题换掉就自动换成该主题的压暗色。
+    //   只有「连主题底图都没有」的皮肤才退回皮肤专属矢量背景（SkinBackdrop）。
+    //   默认皮肤（classic）保持旧路径**逐字不变**，确保既有观感零变化。
+    final DecorationImage? bgImage =
+        artDecoration(Art.appBgFor(Palette.brightness), fit: BoxFit.cover);
+    if (bgImage == null) {
+      return ColoredBox(
+        color: Palette.bg,
+        child: SkinBackdrop(child: child),
+      );
+    }
+
     return DecoratedBox(
       decoration: BoxDecoration(
         color: Palette.bg,
-        image: artDecoration(Art.appBgFor(Palette.brightness), fit: BoxFit.cover),
+        image: bgImage,
       ),
       child: DecoratedBox(
         decoration: BoxDecoration(

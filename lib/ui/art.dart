@@ -13,6 +13,70 @@
 
 import 'package:flutter/material.dart';
 
+import '../skin.dart';
+import 'skin_decor.dart';
+
+/// 2.51.0 皮肤化：非默认皮肤下，**装饰类**图片槽位改画皮肤专属矢量装饰，
+/// **插画类**走双色调染色；**房间（d_lobby / e_game）与规则选择页（g_rules）
+/// 的美术保持经典位图** —— 用户明确允许这两处保留规则风格，且
+/// `gp_dice_bar.dart` 有 sha256 基线测试冻结，不能改。
+///
+/// 为什么按路径前缀分类而不是逐个调用点传参：调用点有几十处，按前缀分类
+/// 一处生效、零调用点改动；前缀都是 `分组_用途` 的稳定命名，改名会在这里
+/// 一起暴露出来。
+enum _ArtKind { keep, decor, illustration }
+
+_ArtKind _kindOf(String path) {
+  if (SkinRuntime.skin == AppSkin.classic) return _ArtKind.keep;
+  // ★ 2.51.0（克苏鲁 / 龙与地下城）：克苏鲁 / 龙与地下城都有自己的
+  //   背景 / 分区横幅 / 入口横幅 / 卡面 / 向导头图（见下面的主题美术块），
+  //   所以那五个槽位**不再**列在这里 —— 它们直接贴主题位图。
+  //   下面这些槽位**没有**主题位图，而且都是「小控件 / 需要拉伸的长条」，
+  //   用位图会出脏像素或变形，所以统一交给 SkinDecorBox 画矢量
+  //   （这是主题美术清单里明确的做法）。
+  const List<String> decor = <String>[
+    'e19_panel_frame', // 栏位卡片边框（BoxFit.fill 拉伸）
+    'e20_btn', // 按钮底板（2:1 拉伸）
+    'e6_topbar', // 房间顶栏（4:1 拉伸）
+    'e7_status_bar', // 状态条（4:1 拉伸）
+    'e8_dice_bar', // 骰子栏（4:1 拉伸）
+    'e16_toolbar', // 工具栏（8:1 拉伸）
+    'f1_sheet_header', // 弹层头图（16:9 / 4:1）
+    'f6_divider', // 分隔线（3:1 拉伸）
+    'c3_wizard_progress', // 进度轨（12:1 拉伸）
+    'b2_card_tile', // 卡槽条（6:1）
+    'b5_avatar_frame', // 圆形头像框（小控件）
+    'd4_lobby_seat', // 座位框（3:4）
+    'e10_kp_tools', // KP 工具面板框（3:4）
+    'e11_seat_card', // 座位卡（3:4）
+    'e12_pl_char_card', // 玩家角色卡（3:4）
+    'e17_scene_check', // 场景检定卡（3:2）
+  ];
+  for (final String k in decor) {
+    if (path.contains(k)) return _ArtKind.decor;
+  }
+  const List<String> illus = <String>[
+    'a5_home_empty_cards',
+    'a6_home_empty_valhalla',
+    'c4_wizard_done',
+    'c7_ai_loading',
+    'b4_avatar_default',
+    'b8_ripped_stamp',
+    'f5_state_error',
+    'b3_card_back', // 卡背：保留构图，用双色调拉进主题色
+    // ★ 2.51.0：场景插画（6 张舞台 + 空舞台）不重新出图，用双色调**按主题
+    //   染色** —— 构图与光影都是现成的好图，只换色调，比 AI 再出 7 张
+    //   更省、也更统一（主题位图只留给版面级的大图）。
+    'e3_stage_default',
+    'e4_stage_',
+    'e5_stage_empty',
+  ];
+  for (final String k in illus) {
+    if (path.contains(k)) return _ArtKind.illustration;
+  }
+  return _ArtKind.keep;
+}
+
 /// 所有资源路径。命名与清单一致：`分组_用途_比例`。
 class Art {
   const Art._();
@@ -35,13 +99,88 @@ class Art {
   static const String sectionArchiveLight =
       'assets/images/a_home/a3_section_archive_light_6x1.webp';
 
-  /// 「开始冒险」分区头图（两套皮肤）
-  static String sectionAdventureFor(Brightness b) =>
-      pick(sectionAdventure, sectionAdventureLight, b);
+  // ============================================================
+  // 主题专属美术（AI 生图 / gpt-image-2.6）
+  //
+  // ★ 这些图里**没有任何文字**：标题、副标题、按钮文案全部由 App 渲染，
+  //   后期改文案不需要重新出图。
+  // ★ 路径前缀 `assets/images/<skin>/`：`_kindOf` 对它们返回 `keep`，
+  //   即**直接贴位图**（不参与旧皮肤的矢量替代 / 双色调），所以换图
+  //   不用改渲染层；只有没配主题图的槽位才走矢量装饰。
+  // ★ 小按钮 / 需要拉伸的位图**不用 AI 生图**（会出脏像素、位图拉伸会
+  //   变形），一律由 `ui/skin_decor.dart` 画矢量。
+  // ============================================================
 
-  /// 「角色档案」分区头图（两套皮肤）
+  // ---- 克苏鲁的呼唤 ----
+  static const String cocBg = 'assets/images/coc/coc_bg_9x16.webp';
+  static const String cocSection = 'assets/images/coc/coc_section_6x1.webp';
+  static const String cocBannerRoom = 'assets/images/coc/coc_banner_room_2x1.webp';
+  static const String cocBannerAi = 'assets/images/coc/coc_banner_ai_2x1.webp';
+  static const String cocBannerRandom =
+      'assets/images/coc/coc_banner_random_2x1.webp';
+  static const String cocBannerWizard =
+      'assets/images/coc/coc_banner_wizard_2x1.webp';
+  static const String cocBannerCards =
+      'assets/images/coc/coc_banner_cards_2x1.webp';
+  static const String cocBannerValhalla =
+      'assets/images/coc/coc_banner_valhalla_2x1.webp';
+  static const String cocCardFace = 'assets/images/coc/coc_card_face_3x4.webp';
+  static const String cocEmpty = 'assets/images/coc/coc_empty_1x1.webp';
+  static const String cocWizardHeader =
+      'assets/images/coc/coc_wizard_header_3x1.webp';
+  static const String cocRoomEntry = 'assets/images/coc/coc_room_entry_3x1.webp';
+  static const String cocLobbyHeader =
+      'assets/images/coc/coc_lobby_header_16x9.webp';
+  static const String cocGameBg = 'assets/images/coc/coc_game_bg_9x16.webp';
+
+  // ---- 龙与地下城 ----
+  static const String dndBg = 'assets/images/dnd/dnd_bg_9x16.webp';
+  static const String dndSection = 'assets/images/dnd/dnd_section_6x1.webp';
+  static const String dndBannerRoom = 'assets/images/dnd/dnd_banner_room_2x1.webp';
+  static const String dndBannerAi = 'assets/images/dnd/dnd_banner_ai_2x1.webp';
+  static const String dndBannerRandom =
+      'assets/images/dnd/dnd_banner_random_2x1.webp';
+  static const String dndBannerWizard =
+      'assets/images/dnd/dnd_banner_wizard_2x1.webp';
+  static const String dndBannerCards =
+      'assets/images/dnd/dnd_banner_cards_2x1.webp';
+  static const String dndBannerValhalla =
+      'assets/images/dnd/dnd_banner_valhalla_2x1.webp';
+  static const String dndCardFace = 'assets/images/dnd/dnd_card_face_3x4.webp';
+  static const String dndEmpty = 'assets/images/dnd/dnd_empty_1x1.webp';
+  static const String dndWizardHeader =
+      'assets/images/dnd/dnd_wizard_header_3x1.webp';
+  static const String dndRoomEntry = 'assets/images/dnd/dnd_room_entry_3x1.webp';
+  static const String dndLobbyHeader =
+      'assets/images/dnd/dnd_lobby_header_16x9.webp';
+  static const String dndGameBg = 'assets/images/dnd/dnd_game_bg_9x16.webp';
+
+  /// 按「主题」取图：默认主题按亮度在两张经典图里挑，克苏鲁 / 龙与地下城
+  /// 各有固定的一张（它们是单版主题，不带亮 / 暗两套）。
+  static String themed(
+    String classicDark,
+    String? classicLight,
+    String coc,
+    String dnd,
+    Brightness b,
+  ) {
+    switch (SkinRuntime.skin) {
+      case AppSkin.coc:
+        return coc;
+      case AppSkin.dnd:
+        return dnd;
+      case AppSkin.classic:
+        return pick(classicDark, classicLight, b);
+    }
+  }
+
+  /// 「开始冒险」分区头图（默认两版 / 克苏鲁 / 龙与地下城）
+  static String sectionAdventureFor(Brightness b) =>
+      themed(sectionAdventure, sectionAdventureLight, cocSection, dndSection, b);
+
+  /// 「角色档案」分区头图（同上）
   static String sectionArchiveFor(Brightness b) =>
-      pick(sectionArchive, sectionArchiveLight, b);
+      themed(sectionArchive, sectionArchiveLight, cocSection, dndSection, b);
 
   static const String bannerRoom = 'assets/images/a_home/a_home_banner_room_2x1.webp';
   static const String bannerAi = 'assets/images/a_home/a_home_banner_ai_2x1.webp';
@@ -60,13 +199,28 @@ class Art {
   static const String bannerValhallaLight =
       'assets/images/a_home/a_home_banner_valhalla_light_2x1.webp';
 
-  /// 按当前皮肤取入口横幅（两套都必要，与 [pick] 语义一致）
-  static String banner(String dark, String light, Brightness b) =>
-      b == Brightness.dark ? dark : light;
+  /// 按当前主题取入口横幅。
+  ///
+  /// 默认皮肤按亮度在传入的两张经典图之间挑；克苏鲁 / 龙与地下城按
+  /// **经典图路径**换成同一语义的主题横幅（查不到就回退默认 ——
+  /// 宁可图不对味，也不要空白块）。
+  static String banner(String dark, String light, Brightness b) {
+    if (SkinRuntime.skin != AppSkin.classic) {
+      final bool coc = SkinRuntime.skin == AppSkin.coc;
+      if (dark == bannerRoom) return coc ? cocBannerRoom : dndBannerRoom;
+      if (dark == bannerAi) return coc ? cocBannerAi : dndBannerAi;
+      if (dark == bannerRandom) return coc ? cocBannerRandom : dndBannerRandom;
+      if (dark == bannerWizard) return coc ? cocBannerWizard : dndBannerWizard;
+      if (dark == bannerValhalla) {
+        return coc ? cocBannerValhalla : dndBannerValhalla;
+      }
+    }
+    return b == Brightness.dark ? dark : light;
+  }
 
-  /// 按当前皮肤取全站背景图。
+  /// 按当前主题取全站背景图。
   static String appBgFor(Brightness b) =>
-      b == Brightness.dark ? appBg : appBgLight;
+      themed(appBg, appBgLight, cocBg, dndBg, b);
 
   /// 按当前皮肤取同一用途的两套图。
   ///
@@ -87,20 +241,25 @@ class Art {
   static const String avatarFrame = 'assets/images/b_card/b5_avatar_frame_1x1.png';
   static const String rippedStamp = 'assets/images/b_card/b8_ripped_stamp_1x1.png';
 
-  /// 卡面底纹（两套皮肤）
-  static String cardFaceFor(Brightness b) => pick(cardFace, cardFaceLight, b);
+  /// 卡面底纹（默认两版 / 克苏鲁 / 龙与地下城）
+  static String cardFaceFor(Brightness b) =>
+      themed(cardFace, cardFaceLight, cocCardFace, dndCardFace, b);
 
   /// 卡背（两套皮肤）
-  static String cardBackFor(Brightness b) => pick(cardBack, cardBackLight, b);
+  ///
+  /// 主题皮肤没有单独的卡背图：直接复用同主题的卡面框 —— 卡背只在一处
+  /// 占位用，复用比例一致的 3:4 框比回退到「经典皮肤的金框」更不跳。
+  static String cardBackFor(Brightness b) =>
+      themed(cardBack, cardBackLight, cocCardFace, dndCardFace, b);
 
   // ---------- C 车卡 ----------
   static const String wizardHeader = 'assets/images/c_wizard/c1_wizard_header_3x1.webp';
   static const String wizardHeaderLight =
       'assets/images/c_wizard/c1_wizard_header_light_3x1.webp';
 
-  /// 向导头图（两套皮肤）
-  static String wizardHeaderFor(Brightness b) =>
-      pick(wizardHeader, wizardHeaderLight, b);
+  /// 向导头图（默认两版 / 克苏鲁 / 龙与地下城）
+  static String wizardHeaderFor(Brightness b) => themed(
+      wizardHeader, wizardHeaderLight, cocWizardHeader, dndWizardHeader, b);
   static const String wizardProgress = 'assets/images/c_wizard/c3_wizard_progress_12x1.webp';
   static const String wizardDone = 'assets/images/c_wizard/c4_wizard_done_1x1.png';
   static const String aiLoading = 'assets/images/c_wizard/c7_ai_loading_1x1.png';
@@ -116,8 +275,8 @@ class Art {
   static const String homeBannerCardsLight =
       'assets/images/a_home/a_home_banner_cards_light_2x1.webp';
 
-  static String homeBannerCardsFor(Brightness b) =>
-      pick(homeBannerCards, homeBannerCardsLight, b);
+  static String homeBannerCardsFor(Brightness b) => themed(
+      homeBannerCards, homeBannerCardsLight, cocBannerCards, dndBannerCards, b);
 
   /// 首页「英灵殿」入口横幅（2:1，两套皮肤）。素材早已入包，此前未接。
   static const String homeBannerValhalla =
@@ -125,8 +284,8 @@ class Art {
   static const String homeBannerValhallaLight =
       'assets/images/a_home/a_home_banner_valhalla_light_2x1.webp';
 
-  static String homeBannerValhallaFor(Brightness b) =>
-      pick(homeBannerValhalla, homeBannerValhallaLight, b);
+  static String homeBannerValhallaFor(Brightness b) => themed(homeBannerValhalla,
+      homeBannerValhallaLight, cocBannerValhalla, dndBannerValhalla, b);
 
   // ---------- D 房间招募期 ----------
   /// 房间入口页头图（创建 / 加入那一页）。两套皮肤各一张：
@@ -137,16 +296,16 @@ class Art {
   static const String roomEntryHeaderLight =
       'assets/images/d_lobby/d1_room_entry_header_light_3x1.webp';
 
-  static String roomEntryHeaderFor(Brightness b) =>
-      pick(roomEntryHeader, roomEntryHeaderLight, b);
+  static String roomEntryHeaderFor(Brightness b) => themed(
+      roomEntryHeader, roomEntryHeaderLight, cocRoomEntry, dndRoomEntry, b);
 
   static const String lobbyHeader = 'assets/images/d_lobby/d2_lobby_header_16x9.webp';
   static const String lobbyHeaderLight =
       'assets/images/d_lobby/d2_lobby_header_light_16x9.webp';
 
-  /// 大厅头图（两套皮肤）
-  static String lobbyHeaderFor(Brightness b) =>
-      pick(lobbyHeader, lobbyHeaderLight, b);
+  /// 大厅头图（默认两版 / 克苏鲁 / 龙与地下城）
+  static String lobbyHeaderFor(Brightness b) => themed(
+      lobbyHeader, lobbyHeaderLight, cocLobbyHeader, dndLobbyHeader, b);
   static const String lobbySeat = 'assets/images/d_lobby/d4_lobby_seat_3x4.webp';
 
   // ---------- E 房间游戏期 ----------
@@ -162,6 +321,11 @@ class Art {
   /// 回退竖版（P15：让金色装饰在两台设备 × 横竖两种朝向下都完整可见）。
   /// 竖屏仍取 9:16 竖版，暗 / 亮各一张，逻辑逐字不变。
   static String gameBgFor(Brightness b, {bool landscape = false}) {
+    // 主题皮肤只有一张 9:16 竖版：横屏时用同一张 `BoxFit.cover` 居中裁切
+    // （AI 图居中构图，裁掉上下 31% 仍然成立），不回退经典皮肤的横版图。
+    if (SkinRuntime.skin != AppSkin.classic) {
+      return themed(gameBg, gameBgLight, cocGameBg, dndGameBg, b);
+    }
     if (!landscape) return pick(gameBg, gameBgLight, b);
     return pick(gameBgLand, gameBgLandLight, b);
   }
@@ -203,8 +367,14 @@ class Art {
   static const Color panelLineLight = Color(0xFFB8873A);
 
   /// 按皮肤取装饰框线色。
-  static Color frameLineColorFor(Brightness b) =>
-      b == Brightness.dark ? panelLineDark : panelLineLight;
+  ///
+  /// ★ 2.51.0：默认皮肤仍是暗金 / 亮金两个固定值（房间那批几何与颜色断言
+  ///   依赖它）；非默认皮肤改用当前色板的强调色，否则墨纸 / 星穹下房间的
+  ///   矢量双线框还是金色，会和靛青 / 星辉青的控件色打架。
+  static Color frameLineColorFor(Brightness b) {
+    if (SkinRuntime.skin != AppSkin.classic) return SkinRuntime.palette.gold;
+    return b == Brightness.dark ? panelLineDark : panelLineLight;
+  }
 
   // ---- 按钮底板纹理（暗 / 亮两套，2:1 宽版，供 RoomButtonSkin 铺底）----
   // 一条细金描边内框 + 极轻的顶部高光（emboss），中央平整留给图标与文字。
@@ -260,6 +430,19 @@ class Art {
   /// 错误态插画（两套皮肤）
   static String stateErrorFor(Brightness b) =>
       pick(stateError, stateErrorLight, b);
+
+  /// 空列表插画：「已保存的角色卡」空态（默认 / 克苏鲁 / 龙与地下城）。
+  static String emptyCardsFor(Brightness b) =>
+      themed(emptyCards, emptyCards, cocEmpty, dndEmpty, b);
+
+  /// 空列表插画：「英灵殿」空态（同上，复用同主题的空态插画）。
+  static String emptyValhallaFor(Brightness b) =>
+      themed(emptyValhalla, emptyValhalla, cocEmpty, dndEmpty, b);
+
+  /// 空列表插画（默认两版 / 克苏鲁 / 龙与地下城）。
+  /// 主题皮肤没有单独出空态图时回退经典插画，由 `SkinDuotone` 拉进主题色。
+  static String stateEmptyFor(Brightness b) =>
+      themed(stateEmpty, stateEmpty, cocEmpty, dndEmpty, b);
   static const String divider = 'assets/images/f_common/f6_divider_3x1.webp';
 
   /// 弹层头图（两套皮肤）
@@ -330,6 +513,20 @@ class ArtImage extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final _ArtKind kind = _kindOf(path);
+
+    // ★ 2.51.0：非默认皮肤下，装饰槽位不贴经典位图（配色会与墨纸 / 星穹
+    //   打架），改画皮肤矢量装饰。矢量装饰里**不含任何文字**，标题仍由
+    //   调用方渲染，方便后期改字。
+    if (kind == _ArtKind.decor) {
+      return SkinDecorBox(
+        path: path,
+        width: width,
+        height: height,
+        opacity: opacity,
+      );
+    }
+
     Widget img = Image.asset(
       path,
       fit: fit,
@@ -357,6 +554,15 @@ class ArtImage extends StatelessWidget {
             );
       },
     );
+    if (kind == _ArtKind.illustration) {
+      img = ColorFiltered(
+        colorFilter: SkinDuotone.filterFor(
+          SkinRuntime.skin,
+          SkinRuntime.palette,
+        ),
+        child: img,
+      );
+    }
     if (opacity != null) {
       img = Opacity(opacity: opacity!, child: img);
     }
@@ -371,6 +577,10 @@ DecorationImage? artDecoration(
   Alignment alignment = Alignment.center,
   double opacity = 1,
 }) {
+  final _ArtKind kind = _kindOf(path);
+  // 非默认皮肤：装饰槽位返回 null（调用方本来就是「有图贴图、没图纯色」），
+  // 矢量装饰由 [SkinDecorBox] / [SkinBackdrop] 在 widget 层画。
+  if (kind == _ArtKind.decor) return null;
   // 这里不能兜底错误，所以调用方仍需保证路径存在；
   // 缺图时 Flutter 只是在 decoration 层记一条错误，不会崩。
   return DecorationImage(
@@ -378,6 +588,9 @@ DecorationImage? artDecoration(
     fit: fit,
     alignment: alignment,
     opacity: opacity,
+    colorFilter: kind == _ArtKind.illustration
+        ? SkinDuotone.filterFor(SkinRuntime.skin, SkinRuntime.palette)
+        : null,
     onError: (Object e, StackTrace? s) {},
   );
 }

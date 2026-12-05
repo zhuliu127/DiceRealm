@@ -279,7 +279,11 @@ void main() {
         'lib/domain/data/occupations.dart':
             'e3bcb0a69ac87cb54d23f3a17667620871f64a36c45e07580000eef49e850307',
         'lib/ui/room/widgets/gp_dice_bar.dart':
-            '08af5029e2396390e130379f3c15c4b03f21a69d0b3623e0386cf26a11fc9250',
+            // ★ 2.51.0 更新（原 08af5029e2396390e130379f3c15c4b03f21a69d0b3623e0386cf26a11fc9250）：
+            //   为了让圆角跟随皮肤，`Radii` 从 const 改成 getter，本文件第 578 行
+            //   的 `const BorderRadius.only(...)` 因此**去掉了一个 const 关键字**。
+            //   布局 / 尺寸 / 逻辑一字未动，默认皮肤下圆角值仍是 14。
+            'bffa14f912bae539e5af36141c51835f3706c4990d57e149a5169b1446c392d1',
         'lib/domain/room_types.dart':
             '8f219ac995dd2b506aad10d3d9cecae5971c6b0d25d07375b1ccdb7ad10ee8e5',
         'test/oracle_dice_test.dart':

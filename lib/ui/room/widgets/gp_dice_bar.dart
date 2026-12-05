@@ -575,7 +575,7 @@ class _GpDiceBarState extends State<GpDiceBar> {
               decoration: BoxDecoration(
                 color: RoomButtonSkin.decorationFor(canRoll).color,
                 image: RoomButtonSkin.decorationFor(canRoll).image,
-                borderRadius: const BorderRadius.only(
+                borderRadius: BorderRadius.only(
                   topLeft: Radius.circular(Radii.md),
                   bottomLeft: Radius.circular(Radii.md),
                 ),

@@ -53,6 +53,17 @@ class SettingsKeys {
   /// 预填成 `'light'` 且被 `qa_p3_h1_h4` 逐字断言 —— 一旦用它当皮肤开关，
   /// 所有老用户一升级就会从暗色突然变亮色。新键不存在才是「没选过」。
   static const String uiTheme = 'uiTheme';
+
+  /// 2.51.0：主题风格（`'classic'` 默认 / `'coc'` 克苏鲁的呼唤 / `'dnd'` 龙与地下城）。
+  ///
+  /// 2.50.1 短暂用过的 `'ink'` / `'astral'` 已下线，`AppSkin.fromId` 会静默
+  /// 回退到 `'classic'`（不需要迁移代码）。
+  ///
+  /// 与 [uiTheme]（亮/暗）是**两个正交的键**：皮肤决定配色与形状，亮度决定
+  /// 同一套皮肤取亮版还是暗版。缺省 = `'classic'`，老用户升级后观感零变化。
+  /// 这里只存字符串、不 import `skin.dart` —— 本文件要保持纯 Dart（不引
+  /// `package:flutter`），枚举转换在 UI 层用 `AppSkin.fromId` 做。
+  static const String uiSkin = 'uiSkin';
   static const String autoSave = 'autoSave';
   static const String lastRuleSystem = 'lastRuleSystem';
   static const String shareBase = 'shareBase';
@@ -247,6 +258,7 @@ class SettingsRepo extends ChangeNotifier {
           break;
         case SettingsKeys.theme:
         case SettingsKeys.uiTheme:
+        case SettingsKeys.uiSkin:
         case SettingsKeys.lastRuleSystem:
           if (v is String) out[k] = v;
           break;
@@ -298,6 +310,19 @@ class SettingsRepo extends ChangeNotifier {
   }
 
   set isDarkTheme(bool v) => _set(SettingsKeys.uiTheme, v ? 'dark' : 'light');
+
+  /// 当前皮肤风格 id（`'classic'` / `'ink'` / `'astral'`）。
+  ///
+  /// 缺省 / 空串 = `'classic'`（默认皮肤），保证老用户升级后观感不变；
+  /// 未知 id 由 UI 层的 `AppSkin.fromId` 兜底回 `classic`。
+  String get uiSkin {
+    final Object? v = _settings[SettingsKeys.uiSkin];
+    if (v == null) return 'classic';
+    final String s = jsStr(v);
+    return s.isEmpty ? 'classic' : s;
+  }
+
+  set uiSkin(String v) => _set(SettingsKeys.uiSkin, v);
 
   bool get autoSave => _settings[SettingsKeys.autoSave] != false;
   set autoSave(bool v) => _set(SettingsKeys.autoSave, v);

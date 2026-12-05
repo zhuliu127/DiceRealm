@@ -6,6 +6,7 @@
 // ============================================================
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import 'repo/character_repo.dart';
 import 'repo/repo_scope.dart';
@@ -44,10 +45,14 @@ class DiceRealmApp extends StatefulWidget {
 class _DiceRealmAppState extends State<DiceRealmApp> {
   late bool _dark;
 
+  /// 2.51.0：皮肤风格（默认 / 墨纸 / 星穹）。与 [_dark] 正交。
+  late AppSkin _skin;
+
   @override
   void initState() {
     super.initState();
     _dark = widget.settings.isDarkTheme;
+    _skin = AppSkin.fromId(widget.settings.uiSkin);
     widget.settings.addListener(_onSettingsChanged);
   }
 
@@ -57,7 +62,7 @@ class _DiceRealmAppState extends State<DiceRealmApp> {
     super.dispose();
   }
 
-  /// 只对「皮肤」变化重建。
+  /// 只对「皮肤 / 亮度」变化重建。
   ///
   /// 为什么不能直接 `AnimatedBuilder(animation: settings)`：`SettingsRepo` 是
   /// 全局 ChangeNotifier，设置页每敲一个字符都会通知一次 —— 那样会让整个
@@ -65,15 +70,19 @@ class _DiceRealmAppState extends State<DiceRealmApp> {
   /// 皮肤值，只有真的切换了才 `setState`。
   void _onSettingsChanged() {
     final bool dark = widget.settings.isDarkTheme;
-    if (dark != _dark && mounted) {
-      setState(() => _dark = dark);
+    final AppSkin skin = AppSkin.fromId(widget.settings.uiSkin);
+    if ((dark != _dark || skin != _skin) && mounted) {
+      setState(() {
+        _dark = dark;
+        _skin = skin;
+      });
     }
   }
 
   @override
   Widget build(BuildContext context) {
     // ★ 必须先设 Palette 再建 ThemeData：否则这一帧会「新皮肤 + 旧色板」。
-    Palette.useBrightness(_dark ? Brightness.dark : Brightness.light);
+    Palette.useSkin(_skin, _dark ? Brightness.dark : Brightness.light);
 
     return RepoScope(
       repo: widget.repo,
@@ -85,6 +94,15 @@ class _DiceRealmAppState extends State<DiceRealmApp> {
             title: '骰境TRPG',
             debugShowCheckedModeBanner: false,
             theme: buildTheme(),
+            // 状态栏/导航栏图标跟着主题亮度走：龙与地下城是**固定亮色**主题，
+            // 系统默认的白色状态栏图标压在羊皮纸上几乎看不见（实机复核）。
+            builder: (BuildContext context, Widget? child) =>
+                AnnotatedRegion<SystemUiOverlayStyle>(
+                  value: Palette.isDark
+                      ? SystemUiOverlayStyle.light
+                      : SystemUiOverlayStyle.dark,
+                  child: child ?? const SizedBox.shrink(),
+                ),
             onGenerateRoute: _onGenerateRoute,
           ),
         ),
