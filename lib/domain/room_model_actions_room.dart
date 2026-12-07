@@ -260,7 +260,7 @@ Map<String, Object?> raDeriveBodyFromHp(
   Object? dying = kRaUnset;
   Object? unconscious = kRaUnset;
 
-  if (maxHP > 0 && amount > maxHP) {
+  if (maxHP > 0 && amount >= maxHP) {
     body = '死亡';
     dying = false;
     unconscious = false;
@@ -357,26 +357,48 @@ String raBuildOpposedRerollLines(
 
 /// 把武器伤害式转成可掷骰式（剥 DB 记号 / 退化到前导骰式）。
 Map<String, Object?> raWeaponDamageExpr(Object? dmg, RoomRulesPort? rules) {
-  var s = (dmg == null ? '' : jsStr(dmg)).trim();
-  if (s.isEmpty) {
-    return <String, Object?>{'ok': false, 'expr': '', 'reason': '武器没有伤害式'};
+  final rawDmg = (dmg == null ? '' : jsStr(dmg)).trim();
+  if (rawDmg.isEmpty) {
+    return <String, Object?>{
+      'ok': false,
+      'expr': '',
+      'reason': '武器没有伤害式',
+      'dbMode': 'none',
+    };
   }
-  s = s
+  // 规则书：只有伤害式里显式写了 DB 的武器才叠伤害加值；
+  // 火器等远程武器伤害式不含 DB → 不加 DB；「半DB」→ 只叠一半。
+  final hasHalfDb =
+      RegExp(r'半\s*D\.?B', caseSensitive: false).hasMatch(rawDmg);
+  final hasDb = RegExp(r'D\.?B', caseSensitive: false).hasMatch(rawDmg);
+  final dbMode = hasHalfDb ? 'half' : (hasDb ? 'full' : 'none');
+  var s = rawDmg
       .replaceAll(RegExp(r'[+＋]?\s*半?\s*D\.?B\.?', caseSensitive: false), '')
       .replaceAll(RegExp(r'[+＋\-\s]+$'), '')
       .replaceAll(RegExp(r'\s+'), '');
   bool okExpr(String x) => x.isNotEmpty && (rules?.parseExpr(x)['ok'] == true);
   if (okExpr(s)) {
-    return <String, Object?>{'ok': true, 'expr': s, 'reason': ''};
+    return <String, Object?>{
+      'ok': true,
+      'expr': s,
+      'reason': '',
+      'dbMode': dbMode,
+    };
   }
   final m = RegExp(r'^(\d*[dD]\d+(?:[+-]\d+)*)').firstMatch(s);
   if (m != null && okExpr(m.group(1)!)) {
-    return <String, Object?>{'ok': true, 'expr': m.group(1)!, 'reason': ''};
+    return <String, Object?>{
+      'ok': true,
+      'expr': m.group(1)!,
+      'reason': '',
+      'dbMode': dbMode,
+    };
   }
   return <String, Object?>{
     'ok': false,
     'expr': '',
     'reason': '武器伤害式无法解析：$s',
+    'dbMode': 'none',
   };
 }
 

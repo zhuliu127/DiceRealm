@@ -147,8 +147,9 @@ const List<Map<String, Object?>> ageTable = <Map<String, Object?>>[
     'physLoss': 5,
     'appLoss': 0,
     'movLoss': 0,
+    'eduLoss': 5,
     'eduChecks': 0,
-    'note': '力量与体型合计 −5（平均分摊），之后骰 2 次幸运取较大值',
+    'note': '力量与体型合计 −5（平均分摊），教育 −5；决定幸运时骰 2 次取较大值，无教育检定',
   },
   <String, Object?>{
     'max': 39,
@@ -340,6 +341,12 @@ Map<String, Object?> ageAdjust(Map<String, Object?>? attrs) {
   }
   loss['app'] = jsMin(<int>[raw['app']!, jsNum(rule['appLoss'])]);
 
+  // 15-19 岁：教育 −5（规则书；成年后改为教育进步检定，不再扣 EDU）
+  final eduLossRule = jsNum(rule['eduLoss']);
+  if (eduLossRule > 0) {
+    loss['edu'] = jsMin(<int>[raw['edu']!, eduLossRule]);
+  }
+
   // 教育进步检定带来的增益（a.eduBonus）：同样不进 raw，只作用于生效值。
   // 这样购点上限校验仍然看玩家购买的原始 EDU，不会被检定结果污染。
   final eduBonus = jsNum(a['eduBonus']);
@@ -450,7 +457,7 @@ Map<String, Object?> dbBuild(num strSizRaw) {
 /* ============================================================
  * 派生属性计算
  * ============================================================ */
-Map<String, Object?> derived(Map<String, Object?> attrs) {
+Map<String, Object?> derived(Map<String, Object?> attrs, {List<Object?>? armors}) {
   // 全部基于「年龄调整后」的生效属性来算：
   // 属性被扣了，HP / 移动力 / 伤害加值 / 体格 / 闪避基础值都要跟着变。
   final adj = ageAdjust(attrs);
@@ -473,6 +480,17 @@ Map<String, Object?> derived(Map<String, Object?> attrs) {
   }
   // 年龄修正
   mov -= jsNum(adj['movLoss']);
+  // 护甲 MOV 惩罚（CoC7e 规则书）：穿戴的每件护甲按其「MOV 惩罚」叠加扣减移动力。
+  // 注：规则书的「STR 不足追加 -1」未建模（armors 数据未含 STR 需求），此处只处理数据里
+  // 已给出的 movPenalty（'0'/'1'/'2' 生效，'——'/'？' 视为 0）。
+  if (armors != null) {
+    var armorPen = 0;
+    for (final r in armors) {
+      final n = jsParseInt(asMap(r)['movPenalty']);
+      if (n != null && n > 0) armorPen += n;
+    }
+    mov -= armorPen;
+  }
   if (mov < 1) mov = 1;
 
   final dbb = dbBuild(str + siz);
@@ -564,6 +582,9 @@ int skillCapOf(
             : (shared != 0 ? shared : defaultInterestSkillCap));
   final base = jsNum(skill?['base']);
   if (base > cap) cap = jsMin(<int>[base, 99]);
+  // ★ S-12：技能上限本身硬顶 99%。即便「AI 设置」里把
+  //   本职/兴趣技能上限写成了 >99（如 120），规则书上限仍是 99。
+  if (cap > 99) cap = 99;
   return cap;
 }
 
@@ -730,11 +751,11 @@ List<Map<String, Object?>> validateBasicInfo(Character c) {
     });
   }
   final age = jsNum(c.raw['age']);
-  if (age == 0 || age < 1 || age > 200) {
+  if (age == 0 || age < 15 || age > 90) {
     errs.add(<String, Object?>{
       'step': 0,
       'target': 'age',
-      'text': '年龄必须填写为 1-200 的整数',
+      'text': '年龄必须填写为 15-90 的整数',
     });
   }
   return errs;

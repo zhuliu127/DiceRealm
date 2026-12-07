@@ -129,6 +129,9 @@ class DeterministicRoomRules implements RoomRulesPort {
       _rules.initiativeOrder(actors, opts);
 
   @override
+  int roundsPerShot(Object? perRound) => _rules.roundsPerShot(perRound);
+
+  @override
   Map<String, Object?> opposed(Object? a, Object? b) => _rules.opposed(a, b);
 
   @override
@@ -166,8 +169,13 @@ class DeterministicRoomRules implements RoomRulesPort {
       _rules.sceneStepResolve(step, level);
 
   @override
-  Map<String, Object?> impaleDamage(Object? expr, Object? db, [JsRng? _]) =>
-      _rules.impaleDamage(expr, db, _rng.call);
+  Map<String, Object?> impaleDamage(
+    Object? expr,
+    Object? db, [
+    JsRng? _,
+    bool dbHalf = false,
+  ]) =>
+      _rules.impaleDamage(expr, db, _rng.call, dbHalf);
 
   @override
   int burstMaxOf(Object? expr) => _rules.burstMaxOf(expr);

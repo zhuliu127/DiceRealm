@@ -218,7 +218,7 @@ void main() {
   // 2 · 各种**有数据**的卡形：必须显示真实数值
   // ----------------------------------------------------------
   group('2 · 有卡就必须显示真实数值（三种来源各一遍）', () {
-    testWidgets('完整卡（derivedStats → status 满值）：12 / 12 · 12 / 12 · 60 / 60',
+    testWidgets('完整卡（derivedStats → status 满值）：12 / 12 · 12 / 12 · 60 / 99',
         (WidgetTester tester) async {
       final RoomUiFixture f = RoomUiFixture();
       await f.boot(inGame: true, withSheets: false);
@@ -230,7 +230,7 @@ void main() {
 
       final List<String> card = _textsIn(tester, _cardRoot);
       expect(card, contains('12 / 12')); // HP（CON 60 + SIZ 60 → 12）
-      expect(card, contains('60 / 60')); // SAN（POW 60）
+      expect(card, contains('60 / 99')); // SAN（现值 POW 60 / 上限 99−克苏鲁神话=99）
       expect(card.where((String t) => t.contains('0 / 0')).toList(), isEmpty);
       // 八项属性是真实数字，不是占位
       expect(card, contains('STR 60'));

@@ -616,7 +616,8 @@ void main() {
       expect(eduChecksRemaining(c), 0);
       expect(runEduCheck(c), isNull);
       expect(asList(c.eduProgress['log']), isEmpty);
-      expect(eduForCheck(c), 20);
+      // 15–19 岁按规则书 EDU −5：生效教育值 20 → 15
+      expect(eduForCheck(c), 15);
     });
 
     test('60 岁做 3 次后把年龄改回 30 岁：剩余夹到 0，不会变成负数', () {

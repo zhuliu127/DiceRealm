@@ -1669,6 +1669,37 @@ extension RoomHostActionsSheet on RoomHost {
           '「${raNick(this, target, targetSeat)}」已撕卡（死亡/永久疯狂），无法施救'));
       return out;
     }
+    // ★ 2.51.25（C-16 最小保护）：目标没有需要处理的伤口时不允许施救。
+    //   CoC7：急救/医学只针对「伤口」；生命已满且身体状态正常（未濒死/未昏迷）
+    //   表示无伤可救，直接拒绝，避免对健康角色空掷技能、或反复刷治疗。
+    //   说明：单 HP 池无法建模离散「伤口」，无法做到「同一伤口只急救一次」的
+    //   严格语义；此守卫至少挡住无意义施救与满血刷治疗。
+    final stPre = asMap(asMap(target['sheet'])['status']);
+    final bodyPre = jsStr(stPre['body']);
+    final curHpPre = raNum(raMemberStatusValue(target, 'currentHP'), 0);
+    final maxHpPre = raNum(raMemberStatusValue(target, 'maxHP'), 0);
+    final dyingPre = jsTruthy(stPre['dying']);
+    final unconPre = jsTruthy(stPre['unconscious']);
+    if (bodyPre == '正常' &&
+        !dyingPre &&
+        !unconPre &&
+        maxHpPre > 0 &&
+        curHpPre >= maxHpPre) {
+      pushInto(out, sysTo(bySeat,
+          '「${raNick(this, target, targetSeat)}」没有需要处理的伤口（生命已满），无需施救'));
+      return out;
+    }
+    // ★ 2.51.25（C-16）：同一目标每回合最多被施救一次（多名治疗者不得同回合叠加）。
+    final metaA = asMap(state['meta']);
+    final roundA = raNum(metaA['round'], 0).toInt();
+    if (roundA >= 1) {
+      final lastA = asMap(metaA['aidRound'])[targetSeat];
+      if (lastA is num && lastA.toInt() == roundA) {
+        pushInto(out, sysTo(bySeat,
+            '本回合已对「${raNick(this, target, targetSeat)}」施救过，同一目标每回合只能施救一次'));
+        return out;
+      }
+    }
     // P17（KP-6 追加裁决）：KP 表单手填的「检定数值」优先；不带 `base`
     // （老载荷 / 玩家申请）时原样回落角色卡技能值，行为逐字不变。
     final base = (bySeat == kHostSeat
@@ -1754,6 +1785,12 @@ extension RoomHostActionsSheet on RoomHost {
       'at': now(),
       'kind': 'check',
     }, vis: RoomVis.public));
+    if (roundA >= 1) {
+      final metaA2 = asMap(state['meta']);
+      final aidRound2 = <String, Object?>{...asMap(metaA2['aidRound'])};
+      aidRound2[targetSeat] = roundA;
+      metaA2['aidRound'] = aidRound2;
+    }
     return out;
   }
 

@@ -222,8 +222,14 @@ Map<String, Object?> _resolveAttack(Map<String, Object?> o) {
 
   // ③④⑤ 伤害结算。反击时优先用防御方自己的伤害式。
   final Map<String, Object?> dmgSpec;
-  if (defenderDeals && defenseSpec['damage'] is Map) {
-    dmgSpec = asMap(defenseSpec['damage']);
+  if (defenderDeals) {
+    // ★ C-7：反击成功一定是「防御方用自己的武器」造成伤害 —— 必须用防御方的
+    //   伤害式；防御方没给骰式就退回 1D3（近身肉搏的最小钝击），
+    //   绝不能回退成攻击方的武器伤害（那会把攻击方的枪伤记到防守方身上）。
+    final dd = asMap(defenseSpec['damage']);
+    dmgSpec = dd.isEmpty
+        ? <String, Object?>{'expr': '1D3', 'db': '0'}
+        : dd;
   } else {
     dmgSpec = asMap(o['damage']);
   }
@@ -232,6 +238,7 @@ Map<String, Object?> _resolveAttack(Map<String, Object?> o) {
       ? '0'
       : jsStr(exprRaw);
   final db = dmgSpec['db'];
+  final dbHalf = jsTruthy(dmgSpec['dbHalf']);
   // ⚠️ 护甲归属：`o['armor']` 是**被打中那一方**的护甲（KP 按防守方填）。
   //   反击成功时伤害反过来打在攻击方身上，绝不能再用防守方的护甲去减 ——
   //   否则「护甲越高，反击伤害越低」，反向而且错人。攻击方护甲只能从
@@ -257,12 +264,15 @@ Map<String, Object?> _resolveAttack(Map<String, Object?> o) {
   if (attackerDeals || defenderDeals) {
     final main = _rollExpr(expr, rng);
     final dbRoll = _rollDamageBonus(db, rng);
+    var dbTotal = _num(dbRoll['total']);
+    if (dbHalf) dbTotal = dbTotal ~/ 2; // 「半DB」武器只叠一半伤害加值
     damage['main'] = main;
     damage['dbDice'] = dbRoll;
-    var raw = _num(main['total']) + _num(dbRoll['total']);
+    damage['dbHalf'] = dbHalf;
+    var raw = _num(main['total']) + dbTotal;
     if (impaleApplies) {
       // 贯穿 = 武器伤害**最大值** + **最大 DB** + 追加一次伤害骰
-      final imp = _impaleDamage(expr, db, rng);
+      final imp = _impaleDamage(expr, db, rng, dbHalf);
       if (imp['ok'] == true) {
         damage['extra'] = imp['extra'];
         damage['impale'] = true;

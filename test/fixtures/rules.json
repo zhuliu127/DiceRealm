@@ -28,8 +28,9 @@
      "physLoss": 5,
      "appLoss": 0,
      "movLoss": 0,
+     "eduLoss": 5,
      "eduChecks": 0,
-     "note": "力量与体型合计 −5（平均分摊），之后骰 2 次幸运取较大值"
+     "note": "力量与体型合计 −5（平均分摊），教育 −5；决定幸运时骰 2 次取较大值，无教育检定"
     },
     "raw": {
      "str": 50,
@@ -50,7 +51,7 @@
      "app": 50,
      "int": 50,
      "pow": 50,
-     "edu": 50,
+     "edu": 45,
      "luck": 50
     },
     "loss": {
@@ -58,9 +59,10 @@
      "con": 0,
      "siz": 2,
      "dex": 0,
-     "app": 0
+     "app": 0,
+     "edu": 5
     },
-    "totalLoss": 5,
+    "totalLoss": 10,
     "physLoss": 5,
     "appLoss": 0,
     "movLoss": 0,
@@ -98,8 +100,9 @@
      "physLoss": 5,
      "appLoss": 0,
      "movLoss": 0,
+     "eduLoss": 5,
      "eduChecks": 0,
-     "note": "力量与体型合计 −5（平均分摊），之后骰 2 次幸运取较大值"
+     "note": "力量与体型合计 −5（平均分摊），教育 −5；决定幸运时骰 2 次取较大值，无教育检定"
     },
     "raw": {
      "str": 15,
@@ -120,7 +123,7 @@
      "app": 15,
      "int": 15,
      "pow": 15,
-     "edu": 15,
+     "edu": 10,
      "luck": 15
     },
     "loss": {
@@ -128,9 +131,10 @@
      "con": 0,
      "siz": 0,
      "dex": 0,
-     "app": 0
+     "app": 0,
+     "edu": 5
     },
-    "totalLoss": 0,
+    "totalLoss": 5,
     "physLoss": 0,
     "appLoss": 0,
     "movLoss": 0,
@@ -138,7 +142,7 @@
     "eduBonus": 0,
     "unapplied": 5,
     "floor": 15,
-    "active": false
+    "active": true
    },
    "randUsed": 0,
    "seed": 599947789,
@@ -168,8 +172,9 @@
      "physLoss": 5,
      "appLoss": 0,
      "movLoss": 0,
+     "eduLoss": 5,
      "eduChecks": 0,
-     "note": "力量与体型合计 −5（平均分摊），之后骰 2 次幸运取较大值"
+     "note": "力量与体型合计 −5（平均分摊），教育 −5；决定幸运时骰 2 次取较大值，无教育检定"
     },
     "raw": {
      "str": 90,
@@ -190,7 +195,7 @@
      "app": 70,
      "int": 65,
      "pow": 60,
-     "edu": 55,
+     "edu": 50,
      "luck": 50
     },
     "loss": {
@@ -198,9 +203,10 @@
      "con": 0,
      "siz": 2,
      "dex": 0,
-     "app": 0
+     "app": 0,
+     "edu": 5
     },
-    "totalLoss": 5,
+    "totalLoss": 10,
     "physLoss": 5,
     "appLoss": 0,
     "movLoss": 0,
@@ -238,8 +244,9 @@
      "physLoss": 5,
      "appLoss": 0,
      "movLoss": 0,
+     "eduLoss": 5,
      "eduChecks": 0,
-     "note": "力量与体型合计 −5（平均分摊），之后骰 2 次幸运取较大值"
+     "note": "力量与体型合计 −5（平均分摊），教育 −5；决定幸运时骰 2 次取较大值，无教育检定"
     },
     "raw": {
      "str": 80,
@@ -260,7 +267,7 @@
      "app": 35,
      "int": 70,
      "pow": 55,
-     "edu": 65,
+     "edu": 60,
      "luck": 45
     },
     "loss": {
@@ -268,9 +275,10 @@
      "con": 0,
      "siz": 2,
      "dex": 0,
-     "app": 0
+     "app": 0,
+     "edu": 5
     },
-    "totalLoss": 5,
+    "totalLoss": 10,
     "physLoss": 5,
     "appLoss": 0,
     "movLoss": 0,
@@ -308,8 +316,9 @@
      "physLoss": 5,
      "appLoss": 0,
      "movLoss": 0,
+     "eduLoss": 5,
      "eduChecks": 0,
-     "note": "力量与体型合计 −5（平均分摊），之后骰 2 次幸运取较大值"
+     "note": "力量与体型合计 −5（平均分摊），教育 −5；决定幸运时骰 2 次取较大值，无教育检定"
     },
     "raw": {
      "str": 0,
@@ -338,7 +347,8 @@
      "con": 0,
      "siz": 0,
      "dex": 0,
-     "app": 0
+     "app": 0,
+     "edu": 0
     },
     "totalLoss": 0,
     "physLoss": 0,
@@ -378,8 +388,9 @@
      "physLoss": 5,
      "appLoss": 0,
      "movLoss": 0,
+     "eduLoss": 5,
      "eduChecks": 0,
-     "note": "力量与体型合计 −5（平均分摊），之后骰 2 次幸运取较大值"
+     "note": "力量与体型合计 −5（平均分摊），教育 −5；决定幸运时骰 2 次取较大值，无教育检定"
     },
     "raw": {
      "str": 3,
@@ -400,7 +411,7 @@
      "app": 3,
      "int": 3,
      "pow": 3,
-     "edu": 3,
+     "edu": 0,
      "luck": 3
     },
     "loss": {
@@ -408,9 +419,10 @@
      "con": 0,
      "siz": 0,
      "dex": 0,
-     "app": 0
+     "app": 0,
+     "edu": 3
     },
-    "totalLoss": 0,
+    "totalLoss": 3,
     "physLoss": 0,
     "appLoss": 0,
     "movLoss": 0,
@@ -418,7 +430,7 @@
     "eduBonus": 0,
     "unapplied": 5,
     "floor": 15,
-    "active": false
+    "active": true
    },
    "randUsed": 0,
    "seed": 2627756241,
@@ -448,8 +460,9 @@
      "physLoss": 5,
      "appLoss": 0,
      "movLoss": 0,
+     "eduLoss": 5,
      "eduChecks": 0,
-     "note": "力量与体型合计 −5（平均分摊），之后骰 2 次幸运取较大值"
+     "note": "力量与体型合计 −5（平均分摊），教育 −5；决定幸运时骰 2 次取较大值，无教育检定"
     },
     "raw": {
      "str": 50,
@@ -470,7 +483,7 @@
      "app": 50,
      "int": 50,
      "pow": 50,
-     "edu": 50,
+     "edu": 45,
      "luck": 50
     },
     "loss": {
@@ -478,9 +491,10 @@
      "con": 0,
      "siz": 2,
      "dex": 0,
-     "app": 0
+     "app": 0,
+     "edu": 5
     },
-    "totalLoss": 5,
+    "totalLoss": 10,
     "physLoss": 5,
     "appLoss": 0,
     "movLoss": 0,
@@ -518,8 +532,9 @@
      "physLoss": 5,
      "appLoss": 0,
      "movLoss": 0,
+     "eduLoss": 5,
      "eduChecks": 0,
-     "note": "力量与体型合计 −5（平均分摊），之后骰 2 次幸运取较大值"
+     "note": "力量与体型合计 −5（平均分摊），教育 −5；决定幸运时骰 2 次取较大值，无教育检定"
     },
     "raw": {
      "str": 15,
@@ -540,7 +555,7 @@
      "app": 15,
      "int": 15,
      "pow": 15,
-     "edu": 15,
+     "edu": 10,
      "luck": 15
     },
     "loss": {
@@ -548,9 +563,10 @@
      "con": 0,
      "siz": 0,
      "dex": 0,
-     "app": 0
+     "app": 0,
+     "edu": 5
     },
-    "totalLoss": 0,
+    "totalLoss": 5,
     "physLoss": 0,
     "appLoss": 0,
     "movLoss": 0,
@@ -558,7 +574,7 @@
     "eduBonus": 0,
     "unapplied": 5,
     "floor": 15,
-    "active": false
+    "active": true
    },
    "randUsed": 0,
    "seed": 3641660467,
@@ -588,8 +604,9 @@
      "physLoss": 5,
      "appLoss": 0,
      "movLoss": 0,
+     "eduLoss": 5,
      "eduChecks": 0,
-     "note": "力量与体型合计 −5（平均分摊），之后骰 2 次幸运取较大值"
+     "note": "力量与体型合计 −5（平均分摊），教育 −5；决定幸运时骰 2 次取较大值，无教育检定"
     },
     "raw": {
      "str": 90,
@@ -610,7 +627,7 @@
      "app": 70,
      "int": 65,
      "pow": 60,
-     "edu": 55,
+     "edu": 50,
      "luck": 50
     },
     "loss": {
@@ -618,9 +635,10 @@
      "con": 0,
      "siz": 2,
      "dex": 0,
-     "app": 0
+     "app": 0,
+     "edu": 5
     },
-    "totalLoss": 5,
+    "totalLoss": 10,
     "physLoss": 5,
     "appLoss": 0,
     "movLoss": 0,
@@ -658,8 +676,9 @@
      "physLoss": 5,
      "appLoss": 0,
      "movLoss": 0,
+     "eduLoss": 5,
      "eduChecks": 0,
-     "note": "力量与体型合计 −5（平均分摊），之后骰 2 次幸运取较大值"
+     "note": "力量与体型合计 −5（平均分摊），教育 −5；决定幸运时骰 2 次取较大值，无教育检定"
     },
     "raw": {
      "str": 80,
@@ -680,7 +699,7 @@
      "app": 35,
      "int": 70,
      "pow": 55,
-     "edu": 65,
+     "edu": 60,
      "luck": 45
     },
     "loss": {
@@ -688,9 +707,10 @@
      "con": 0,
      "siz": 2,
      "dex": 0,
-     "app": 0
+     "app": 0,
+     "edu": 5
     },
-    "totalLoss": 5,
+    "totalLoss": 10,
     "physLoss": 5,
     "appLoss": 0,
     "movLoss": 0,
@@ -728,8 +748,9 @@
      "physLoss": 5,
      "appLoss": 0,
      "movLoss": 0,
+     "eduLoss": 5,
      "eduChecks": 0,
-     "note": "力量与体型合计 −5（平均分摊），之后骰 2 次幸运取较大值"
+     "note": "力量与体型合计 −5（平均分摊），教育 −5；决定幸运时骰 2 次取较大值，无教育检定"
     },
     "raw": {
      "str": 0,
@@ -758,7 +779,8 @@
      "con": 0,
      "siz": 0,
      "dex": 0,
-     "app": 0
+     "app": 0,
+     "edu": 0
     },
     "totalLoss": 0,
     "physLoss": 0,
@@ -798,8 +820,9 @@
      "physLoss": 5,
      "appLoss": 0,
      "movLoss": 0,
+     "eduLoss": 5,
      "eduChecks": 0,
-     "note": "力量与体型合计 −5（平均分摊），之后骰 2 次幸运取较大值"
+     "note": "力量与体型合计 −5（平均分摊），教育 −5；决定幸运时骰 2 次取较大值，无教育检定"
     },
     "raw": {
      "str": 3,
@@ -820,7 +843,7 @@
      "app": 3,
      "int": 3,
      "pow": 3,
-     "edu": 3,
+     "edu": 0,
      "luck": 3
     },
     "loss": {
@@ -828,9 +851,10 @@
      "con": 0,
      "siz": 0,
      "dex": 0,
-     "app": 0
+     "app": 0,
+     "edu": 3
     },
-    "totalLoss": 0,
+    "totalLoss": 3,
     "physLoss": 0,
     "appLoss": 0,
     "movLoss": 0,
@@ -838,7 +862,7 @@
     "eduBonus": 0,
     "unapplied": 5,
     "floor": 15,
-    "active": false
+    "active": true
    },
    "randUsed": 0,
    "seed": 1374501623,
@@ -9610,8 +9634,9 @@
     "physLoss": 5,
     "appLoss": 0,
     "movLoss": 0,
+    "eduLoss": 5,
     "eduChecks": 0,
-    "note": "力量与体型合计 −5（平均分摊），之后骰 2 次幸运取较大值"
+    "note": "力量与体型合计 −5（平均分摊），教育 −5；决定幸运时骰 2 次取较大值，无教育检定"
    },
    "randUsed": 0,
    "seed": 825958421,
@@ -9639,8 +9664,9 @@
     "physLoss": 5,
     "appLoss": 0,
     "movLoss": 0,
+    "eduLoss": 5,
     "eduChecks": 0,
-    "note": "力量与体型合计 −5（平均分摊），之后骰 2 次幸运取较大值"
+    "note": "力量与体型合计 −5（平均分摊），教育 −5；决定幸运时骰 2 次取较大值，无教育检定"
    },
    "randUsed": 0,
    "seed": 1839862647,
@@ -9668,8 +9694,9 @@
     "physLoss": 5,
     "appLoss": 0,
     "movLoss": 0,
+    "eduLoss": 5,
     "eduChecks": 0,
-    "note": "力量与体型合计 −5（平均分摊），之后骰 2 次幸运取较大值"
+    "note": "力量与体型合计 −5（平均分摊），教育 −5；决定幸运时骰 2 次取较大值，无教育检定"
    },
    "randUsed": 0,
    "seed": 2853766873,
@@ -9697,8 +9724,9 @@
     "physLoss": 5,
     "appLoss": 0,
     "movLoss": 0,
+    "eduLoss": 5,
     "eduChecks": 0,
-    "note": "力量与体型合计 −5（平均分摊），之后骰 2 次幸运取较大值"
+    "note": "力量与体型合计 −5（平均分摊），教育 −5；决定幸运时骰 2 次取较大值，无教育检定"
    },
    "randUsed": 0,
    "seed": 3867671099,
@@ -10438,9 +10466,10 @@
      "con": 0,
      "siz": 2,
      "dex": 0,
-     "app": 0
+     "app": 0,
+     "edu": 5
     },
-    "ageLossTotal": 5
+    "ageLossTotal": 10
    },
    "randUsed": 0,
    "seed": 2044291830,
@@ -10479,9 +10508,10 @@
      "con": 0,
      "siz": 0,
      "dex": 0,
-     "app": 0
+     "app": 0,
+     "edu": 5
     },
-    "ageLossTotal": 0
+    "ageLossTotal": 5
    },
    "randUsed": 0,
    "seed": 403760295,
@@ -10520,9 +10550,10 @@
      "con": 0,
      "siz": 2,
      "dex": 0,
-     "app": 0
+     "app": 0,
+     "edu": 5
     },
-    "ageLossTotal": 5
+    "ageLossTotal": 10
    },
    "randUsed": 0,
    "seed": 3058196056,
@@ -10561,9 +10592,10 @@
      "con": 0,
      "siz": 2,
      "dex": 0,
-     "app": 0
+     "app": 0,
+     "edu": 5
     },
-    "ageLossTotal": 5
+    "ageLossTotal": 10
    },
    "randUsed": 0,
    "seed": 1417664521,
@@ -10602,7 +10634,8 @@
      "con": 0,
      "siz": 0,
      "dex": 0,
-     "app": 0
+     "app": 0,
+     "edu": 0
     },
     "ageLossTotal": 0
    },
@@ -10643,9 +10676,10 @@
      "con": 0,
      "siz": 0,
      "dex": 0,
-     "app": 0
+     "app": 0,
+     "edu": 3
     },
-    "ageLossTotal": 0
+    "ageLossTotal": 3
    },
    "randUsed": 0,
    "seed": 2431568747,
@@ -10684,9 +10718,10 @@
      "con": 0,
      "siz": 2,
      "dex": 0,
-     "app": 0
+     "app": 0,
+     "edu": 5
     },
-    "ageLossTotal": 5
+    "ageLossTotal": 10
    },
    "randUsed": 0,
    "seed": 791037212,
@@ -10725,9 +10760,10 @@
      "con": 0,
      "siz": 0,
      "dex": 0,
-     "app": 0
+     "app": 0,
+     "edu": 5
     },
-    "ageLossTotal": 0
+    "ageLossTotal": 5
    },
    "randUsed": 0,
    "seed": 3445472973,
@@ -10766,9 +10802,10 @@
      "con": 0,
      "siz": 2,
      "dex": 0,
-     "app": 0
+     "app": 0,
+     "edu": 5
     },
-    "ageLossTotal": 5
+    "ageLossTotal": 10
    },
    "randUsed": 0,
    "seed": 1804941438,
@@ -10807,9 +10844,10 @@
      "con": 0,
      "siz": 2,
      "dex": 0,
-     "app": 0
+     "app": 0,
+     "edu": 5
     },
-    "ageLossTotal": 5
+    "ageLossTotal": 10
    },
    "randUsed": 0,
    "seed": 164409903,
@@ -10848,7 +10886,8 @@
      "con": 0,
      "siz": 0,
      "dex": 0,
-     "app": 0
+     "app": 0,
+     "edu": 0
     },
     "ageLossTotal": 0
    },
@@ -10889,9 +10928,10 @@
      "con": 0,
      "siz": 0,
      "dex": 0,
-     "app": 0
+     "app": 0,
+     "edu": 3
     },
-    "ageLossTotal": 0
+    "ageLossTotal": 3
    },
    "randUsed": 0,
    "seed": 1178314129,
@@ -24804,7 +24844,7 @@
      "value": 65,
      "sum": 130,
      "pct": 45.6,
-     "norm": 100
+     "norm": 100.0
     },
     {
      "key": "探索",
@@ -24830,8 +24870,8 @@
      "color": "#e0a24f",
      "value": 0,
      "sum": 0,
-     "pct": 0,
-     "norm": 0
+     "pct": 0.0,
+     "norm": 0.0
     },
     {
      "key": "生存",
@@ -24839,8 +24879,8 @@
      "color": "#4fb98a",
      "value": 0,
      "sum": 0,
-     "pct": 0,
-     "norm": 0
+     "pct": 0.0,
+     "norm": 0.0
     }
    ],
    "randUsed": 0,
@@ -24860,8 +24900,8 @@
      "color": "#e05a4f",
      "value": 0,
      "sum": 0,
-     "pct": 0,
-     "norm": 0
+     "pct": 0.0,
+     "norm": 0.0
     },
     {
      "key": "探索",
@@ -24869,8 +24909,8 @@
      "color": "#4f8fe0",
      "value": 0,
      "sum": 0,
-     "pct": 0,
-     "norm": 0
+     "pct": 0.0,
+     "norm": 0.0
     },
     {
      "key": "知识",
@@ -24878,8 +24918,8 @@
      "color": "#8a6fd8",
      "value": 0,
      "sum": 0,
-     "pct": 0,
-     "norm": 0
+     "pct": 0.0,
+     "norm": 0.0
     },
     {
      "key": "交流",
@@ -24887,8 +24927,8 @@
      "color": "#e0a24f",
      "value": 0,
      "sum": 0,
-     "pct": 0,
-     "norm": 0
+     "pct": 0.0,
+     "norm": 0.0
     },
     {
      "key": "生存",
@@ -24896,8 +24936,8 @@
      "color": "#4fb98a",
      "value": 0,
      "sum": 0,
-     "pct": 0,
-     "norm": 0
+     "pct": 0.0,
+     "norm": 0.0
     }
    ],
    "randUsed": 0,
@@ -25637,7 +25677,7 @@
     {
      "step": 0,
      "target": "age",
-     "text": "年龄必须填写为 1-200 的整数"
+     "text": "年龄必须填写为 15-90 的整数"
     }
    ],
    "randUsed": 0,
@@ -26485,7 +26525,7 @@
     {
      "step": 0,
      "target": "age",
-     "text": "年龄必须填写为 1-200 的整数"
+     "text": "年龄必须填写为 15-90 的整数"
     }
    ],
    "randUsed": 0,

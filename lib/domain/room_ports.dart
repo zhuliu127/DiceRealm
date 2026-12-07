@@ -62,9 +62,13 @@ abstract class RoomRulesPort {
 
   Map<String, Object?> sceneStepResolve(Object? step, Object? level);
 
-  Map<String, Object?> impaleDamage(Object? expr, Object? db, [JsRng? rng]);
+  Map<String, Object?> impaleDamage(Object? expr, Object? db,
+      [JsRng? rng, bool dbHalf = false]);
 
   int burstMaxOf(Object? expr);
+
+  /// 该武器每 N 回合才能射击一次（「1/2」→2 等）；普通武器返回 1。
+  int roundsPerShot(Object? expr);
 
   Map<String, Object?> malfunctionOf(
     Object? weapon,

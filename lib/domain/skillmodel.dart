@@ -107,8 +107,12 @@ Map<String, Object?> makeSkill(
 }
 
 int recompute(Map<String, Object?> s) {
-  final total =
+  final raw =
       jsNum(s['base']) + jsNum(s['growth']) + jsNum(s['occ']) + jsNum(s['int']);
+  // ★ S-12（CoC7）：任何技能最终值硬顶 99%。旧实现直接相加、
+  //   导入/AI 生成/旧存档里的超大组件会把技能显示成 >99%，
+  //   违反规则书的 99 上限。这里在归一化处统一 clamp。
+  final total = raw > 99 ? 99 : (raw < 0 ? 0 : raw);
   s['total'] = total;
   return total;
 }
@@ -287,6 +291,15 @@ Map<String, Object?> canAdd(
   }
   if (delta > 0) {
     if (field == 'occ') {
+      // ★ P0-2（CoC7）：职业技能点只能加在职业模板列出的本职技能上（含信用评级）。
+      //   旧实现只校验点数池，导致任何职业都能把职业点堆到任意技能。
+      if (!isOccSkill(character, skill)) {
+        return <String, Object?>{
+          'ok': false,
+          'reason': '「${skill['name']}」不是本职技能，不能用职业点加',
+          'detail': '职业点只能用于职业模板列出的本职技能（含信用评级）；其他技能请用兴趣点',
+        };
+      }
       final p = occupationPoints(character);
       if (jsNum(p['used']) + delta > jsNum(p['total'])) {
         return <String, Object?>{

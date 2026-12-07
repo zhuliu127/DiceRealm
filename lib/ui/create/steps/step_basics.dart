@@ -170,7 +170,7 @@ class _StepBasicsState extends State<StepBasics> {
                FieldLabel(
                 '年龄',
                 required: true,
-                hint: '1-200；影响属性扣减与教育进步检定',
+                hint: '15-90；影响属性扣减与教育进步检定',
               ),
               TextField(
                 key: const Key('field_age'),
@@ -382,6 +382,14 @@ class _OccupationPicker extends StatefulWidget {
 class _OccupationPickerState extends State<_OccupationPicker> {
   String _kw = '';
 
+  /// G-9：同名职业在不同时代（如 1890s《克苏鲁煤气灯》）重复出现，
+  /// 数据层不改名（会破坏 oracle 基线），只在选择器里标出时代徽标加以区分。
+  String _eraTagOf(Map<String, Object?> o) {
+    final d = jsStr(o['desc']);
+    final m = RegExp(r'(\d{3,4})s').firstMatch(d);
+    return m == null ? '' : '${m.group(1)}s';
+  }
+
   @override
   Widget build(BuildContext context) {
     final list = _kw.trim().isEmpty
@@ -466,17 +474,43 @@ class _OccupationPickerState extends State<_OccupationPicker> {
                         title: Row(
                           children: <Widget>[
                             Expanded(
-                              child: Text(
-                                jsStr(o['name']),
-                                style: TextStyle(
-                                  fontSize: 14.5,
-                                  color: selected
-                                      ? Palette.goldStr
-                                      : Palette.text,
-                                  fontWeight: selected
-                                      ? FontWeight.w600
-                                      : FontWeight.w400,
-                                ),
+                              child: Row(
+                                children: <Widget>[
+                                  Flexible(
+                                    child: Text(
+                                      jsStr(o['name']),
+                                      overflow: TextOverflow.ellipsis,
+                                      style: TextStyle(
+                                        fontSize: 14.5,
+                                        color: selected
+                                            ? Palette.goldStr
+                                            : Palette.text,
+                                        fontWeight: selected
+                                            ? FontWeight.w600
+                                            : FontWeight.w400,
+                                      ),
+                                    ),
+                                  ),
+                                  if (_eraTagOf(o).isNotEmpty)
+                                    Container(
+                                      margin: const EdgeInsets.only(left: 6),
+                                      padding: const EdgeInsets.symmetric(
+                                        horizontal: 5,
+                                        vertical: 1,
+                                      ),
+                                      decoration: BoxDecoration(
+                                        color: Palette.surface3,
+                                        borderRadius: BorderRadius.circular(4),
+                                      ),
+                                      child: Text(
+                                        _eraTagOf(o),
+                                        style: TextStyle(
+                                          fontSize: 10,
+                                          color: Palette.textMute,
+                                        ),
+                                      ),
+                                    ),
+                                ],
                               ),
                             ),
                             if (selected)

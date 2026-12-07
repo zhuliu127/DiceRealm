@@ -70,7 +70,7 @@ Character recalc(Character character) {
     'pow': a['pow'],
     'edu': a['edu'],
     'age': character.basicInfo['age'],
-  });
+  }, armors: asList(character.raw['armors']));
   character.raw['derivedStats'] = d;
 
   // 2) 技能基础值随属性变化（母语=EDU，闪避=DEX/2）
@@ -98,6 +98,8 @@ Character recalc(Character character) {
   final cthVal = cth != null ? jsNum(cth['total']) : 0;
   final mSan = maxSan(cthVal);
   character.raw['sanMythosCap'] = mSan;
+  // 规则书（CoC7e）：最大理智上限 = 99 − 克苏鲁神话，而不是意志（POW）。
+  character.raw['baseMaxSAN'] = mSan;
 
   // 4) 状态值：属性齐备后才做首次初始化；之前不锁定，避免把空属性当基准
   final st = character.status;
@@ -108,19 +110,18 @@ Character recalc(Character character) {
        baseMaxSAN —— 未减损时的上限（跟着意志走）
        sanLoss    —— 累计减损，玩家在状态管理里手动加/减
      maxSAN 只是这两者的差，是**展示用**的派生值。 */
-  final baseMaxSan = character.raw['baseMaxSAN'];
-  if (baseMaxSan == null) {
-    character.raw['baseMaxSAN'] = d['maxSAN'];
-  }
+  /* 最大理智 = 99 − 克苏鲁神话。它是纯派生量：每次引擎刷新都按当前神话技能重算，
+     旧存档也会自愈，不再被历史值锁死。初始理智仍取意志（POW）。 */
+  character.raw['baseMaxSAN'] = mSan;
   if (!jsTruthy(character.raw['sanLoss'])) character.raw['sanLoss'] = 0;
   final sanLoss = clamp(character.raw['sanLoss'], 0, 99);
   character.raw['sanLoss'] = sanLoss;
-  final effMaxSan = jsMax(<int>[0, jsNum(d['maxSAN']) - sanLoss]);
+  final effMaxSan = jsMax(<int>[0, mSan - sanLoss]);
 
   st['maxHP'] = d['maxHP'];
   st['maxMP'] = d['maxMP'];
-  st['maxSAN'] = effMaxSan; // 生效上限 = 意志 − 永久减损
-  st['baseMaxSAN'] = d['maxSAN']; // 减损前的上限，界面上要一起显示
+  st['maxSAN'] = effMaxSan; // 生效上限 = (99 − 克苏鲁神话) − 永久减损
+  st['baseMaxSAN'] = mSan; // 99 − 克苏鲁神话的硬上限，界面上要一起显示
   st['sanLoss'] = sanLoss;
 
   final ready = jsNum(d['maxHP']) > 0 && jsNum(d['maxMP']) > 0;

@@ -202,11 +202,15 @@ class CocRules implements RoomRulesPort {
   int maxOfDamageBonus(Object? dbStr) => _maxOfDamageBonus(dbStr);
 
   @override
-  Map<String, Object?> impaleDamage(Object? expr, Object? db, [JsRng? rng]) =>
-      _impaleDamage(expr, db, rng);
+  Map<String, Object?> impaleDamage(Object? expr, Object? db,
+          [JsRng? rng, bool dbHalf = false]) =>
+      _impaleDamage(expr, db, rng, dbHalf);
 
   @override
   int burstMaxOf(Object? perRound) => _burstMaxOf(perRound);
+
+  @override
+  int roundsPerShot(Object? perRound) => _roundsPerShot(perRound);
 
   bool isBurstWeapon(Object? perRound) => _isBurstWeapon(perRound);
 

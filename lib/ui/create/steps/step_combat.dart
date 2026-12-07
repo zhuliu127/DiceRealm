@@ -533,6 +533,19 @@ class _WeaponFormState extends State<_WeaponForm> {
       setState(() => _error = malfunctionError);
       return;
     }
+    // ★ P1-3：伤害 / 射程 / 次数 / 弹药是自由文本，但要有长度闸门，
+    //   避免把整段 JSON 或异常长串粘进武器表。
+    for (final fe in <String?>[
+      weaponTextFieldError(_damage.text, label: '伤害'),
+      weaponTextFieldError(_range.text, label: '射程'),
+      weaponTextFieldError(_perRound.text, label: '攻击次数'),
+      weaponTextFieldError(_ammo.text, label: '弹药'),
+    ]) {
+      if (fe != null) {
+        setState(() => _error = fe);
+        return;
+      }
+    }
     // 以 initial 为底（保住 era / price / id 等表单没有的字段），再叠加表单值
     final out = <String, Object?>{};
     _w.forEach((k, v) => out[k] = v);

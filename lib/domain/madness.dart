@@ -306,8 +306,9 @@ Map<String, Object?>? roll(Object? type, bool permanent, [JsRng? rng]) {
     'desc': s['desc'] ?? '',
     'permanent': permanent,
     // 规则书：临时疯狂持续 1D10 轮。这里随机 1-10 轮。
-    // ⚠️ 原码这里用的是 Math.random（不是注入的 rng），照抄。
-    'rounds': permanent ? 0 : _d10(nowRng()),
+    // ★ 2.51.20 审计 N-10：原码用 Math.random（nowRng）导致不可复现、不可测试；
+    //   改为使用调用方注入的 rng（缺省才退化为 nowRng），与其余掷骰一致。
+    'rounds': permanent ? 0 : _d10((rng ?? nowRng)()),
     'at': nowMillis(),
   };
 }

@@ -2684,7 +2684,7 @@ const List<Map<String, Object?>> cocOccupations = [
     'pointsSample': '270',
     'skillText': '艺术（任意），估价，潜行，一项社交技能（魅惑、话术、恐吓、说服），急救，其他语言（欧洲），心理学，骑术，（乔装、钳工）中的一种，任意一项其他个人或时代特长',
     'contacts': '',
-    'desc': '《克苏鲁煤气灯》1980s职业，使用前请征得KP同意。',
+    'desc': '《克苏鲁煤气灯》1890s职业，使用前请征得KP同意。',
   },
   <String, Object?>{
     'id': 'occ206',
@@ -2698,7 +2698,7 @@ const List<Map<String, Object?>> cocOccupations = [
     'skillText':
         '会计，艺术（任意），估价，历史，图书馆，其他语言（欧洲），一项社交技能（魅惑、话术、恐吓、说服），心理学，侦查，任意两项其他个人或时代特长',
     'contacts': '',
-    'desc': '《克苏鲁煤气灯》1980s职业，使用前请征得KP同意。',
+    'desc': '《克苏鲁煤气灯》1890s职业，使用前请征得KP同意。',
   },
   <String, Object?>{
     'id': 'occ207',
@@ -2711,7 +2711,7 @@ const List<Map<String, Object?>> cocOccupations = [
     'pointsSample': '270',
     'skillText': '拉丁语，法律，其他语言（欧洲），一项社交技能（魅惑、话术、恐吓、说服），骑术，射击（霰弹枪），任意三项其他个人或时代特长',
     'contacts': '',
-    'desc': '《克苏鲁煤气灯》1980s职业，使用前请征得KP同意。',
+    'desc': '《克苏鲁煤气灯》1890s职业，使用前请征得KP同意。',
   },
   <String, Object?>{
     'id': 'occ208',
@@ -2724,7 +2724,7 @@ const List<Map<String, Object?>> cocOccupations = [
     'pointsSample': '270',
     'skillText': '艺术及手艺（任意多种），估价，历史，图书馆，其他语言（欧洲），侦查，任意两项其他个人或时代特长',
     'contacts': '',
-    'desc': '《克苏鲁煤气灯》1980s职业，使用前请征得KP同意。',
+    'desc': '《克苏鲁煤气灯》1890s职业，使用前请征得KP同意。',
   },
   <String, Object?>{
     'id': 'occ209',
@@ -2738,7 +2738,7 @@ const List<Map<String, Object?>> cocOccupations = [
     'skillText':
         '艺术（写作），历史，图书馆，其他语言（欧洲），母语，一项社交技能（魅惑、话术、恐吓、说服），心理学，任意两项其他个人或时代特长',
     'contacts': '',
-    'desc': '《克苏鲁煤气灯》1980s职业，使用前请征得KP同意。',
+    'desc': '《克苏鲁煤气灯》1890s职业，使用前请征得KP同意。',
   },
   <String, Object?>{
     'id': 'occ210',
@@ -2752,7 +2752,7 @@ const List<Map<String, Object?>> cocOccupations = [
     'skillText':
         '闪避，马车驾驶，跳跃，聆听，机械维修，博物学，导航，一项社交技能（魅惑、话术、恐吓、说服），侦查，格斗（鞭），任意一项其他个人或时代特长',
     'contacts': '',
-    'desc': '《克苏鲁煤气灯》1980s职业，使用前请征得KP同意。',
+    'desc': '《克苏鲁煤气灯》1890s职业，使用前请征得KP同意。',
   },
   <String, Object?>{
     'id': 'occ211',
@@ -2765,7 +2765,7 @@ const List<Map<String, Object?>> cocOccupations = [
     'pointsSample': '270',
     'skillText': '历史，拉丁语，图书馆，一项社交技能（魅惑、话术、恐吓、说服），心理学，任意两项其他个人或时代特长',
     'contacts': '',
-    'desc': '《克苏鲁煤气灯》1980s职业，使用前请征得KP同意。',
+    'desc': '《克苏鲁煤气灯》1890s职业，使用前请征得KP同意。',
   },
   <String, Object?>{
     'id': 'occ212',
@@ -2779,7 +2779,7 @@ const List<Map<String, Object?>> cocOccupations = [
     'skillText':
         '人类学，估价，科学（化学），急救，历史，法律，图书馆，聆听，心理学，其他语言（任意），侦查，追踪，任意两项其他个人或时代特长',
     'contacts': '',
-    'desc': '《克苏鲁煤气灯》1980s职业，使用前请征得KP同意。',
+    'desc': '《克苏鲁煤气灯》1890s职业，使用前请征得KP同意。',
   },
   <String, Object?>{
     'id': 'occ213',
@@ -2792,7 +2792,7 @@ const List<Map<String, Object?>> cocOccupations = [
     'pointsSample': '220',
     'skillText': '会计，估价，手艺（任意多种），机械维修，一项社交技能（魅惑、话术、恐吓、说服），侦查，任意一项其他个人或时代特长',
     'contacts': '',
-    'desc': '《克苏鲁煤气灯》1980s职业，使用前请征得KP同意。',
+    'desc': '《克苏鲁煤气灯》1890s职业，使用前请征得KP同意。',
   },
   <String, Object?>{
     'id': 'occ214',
@@ -2805,7 +2805,7 @@ const List<Map<String, Object?>> cocOccupations = [
     'pointsSample': '270',
     'skillText': '估价，乔装，一项社交技能（魅惑、话术、恐吓、说服），潜行，锁匠，格斗（任意两项），任意一项其他个人或时代特长',
     'contacts': '',
-    'desc': '《克苏鲁煤气灯》1980s职业，使用前请征得KP同意。',
+    'desc': '《克苏鲁煤气灯》1890s职业，使用前请征得KP同意。',
   },
   <String, Object?>{
     'id': 'occ215',
@@ -2818,7 +2818,7 @@ const List<Map<String, Object?>> cocOccupations = [
     'pointsSample': '270',
     'skillText': '任意六项个人或时代特长',
     'contacts': '',
-    'desc': '《克苏鲁煤气灯》1980s职业，使用前请征得KP同意。',
+    'desc': '《克苏鲁煤气灯》1890s职业，使用前请征得KP同意。',
   },
   <String, Object?>{
     'id': 'occ216',
@@ -2831,7 +2831,7 @@ const List<Map<String, Object?>> cocOccupations = [
     'pointsSample': '270',
     'skillText': '艺术（任意多种），乔装，闪避，两项社交技能（魅惑、话术、恐吓、说服），聆听，母语，心理学，任意三项其他个人或时代特长',
     'contacts': '',
-    'desc': '《克苏鲁煤气灯》1980s职业，使用前请征得KP同意。',
+    'desc': '《克苏鲁煤气灯》1890s职业，使用前请征得KP同意。',
   },
   <String, Object?>{
     'id': 'occ217',
@@ -2844,7 +2844,7 @@ const List<Map<String, Object?>> cocOccupations = [
     'pointsSample': '240',
     'skillText': '潜行，急救，射击（手枪、来复枪）,导航，其他语言（任意）,一项社交技能（魅惑、话术、恐吓、说服）,心理学，骑术,格斗（剑），侦查，（攀爬、游泳）中的一种',
     'contacts': '',
-    'desc': '《克苏鲁煤气灯》1980s职业，使用前请征得KP同意。',
+    'desc': '《克苏鲁煤气灯》1890s职业，使用前请征得KP同意。',
   },
   <String, Object?>{
     'id': 'occ218',
@@ -2857,7 +2857,7 @@ const List<Map<String, Object?>> cocOccupations = [
     'pointsSample': '270',
     'skillText': '人类学，考古学，估价，科学（生物学），攀爬，急救，射击（手枪、来复枪），格斗（斗殴），博物学，导航，其他语言（任意），驾驶（小艇，船，热气球），骑术，潜行，侦查，游泳，追踪',
     'contacts': '',
-    'desc': '《克苏鲁煤气灯》1980s职业，使用前请征得KP同意。',
+    'desc': '《克苏鲁煤气灯》1890s职业，使用前请征得KP同意。',
   },
   <String, Object?>{
     'id': 'occ219',
@@ -2871,7 +2871,7 @@ const List<Map<String, Object?>> cocOccupations = [
     'skillText':
         '会计，两项社交技能（魅惑、话术、恐吓、说服），法律，图书馆，聆听，锁匠，艺术及手艺（摄影），侦查，任意一项其他个人或时代特长',
     'contacts': '',
-    'desc': '《克苏鲁煤气灯》1980s职业，使用前请征得KP同意。',
+    'desc': '《克苏鲁煤气灯》1890s职业，使用前请征得KP同意。',
   },
   <String, Object?>{
     'id': 'occ220',
@@ -2885,7 +2885,7 @@ const List<Map<String, Object?>> cocOccupations = [
     'skillText':
         '估价，闪避，两项社交技能（魅惑、话术、恐吓、说服），图书馆，聆听，其他语言（欧洲），母语，艺术及手艺（摄影），心理学，侦查。',
     'contacts': '',
-    'desc': '《克苏鲁煤气灯》1980s职业，使用前请征得KP同意。',
+    'desc': '《克苏鲁煤气灯》1890s职业，使用前请征得KP同意。',
   },
   <String, Object?>{
     'id': 'occ221',
@@ -2898,7 +2898,7 @@ const List<Map<String, Object?>> cocOccupations = [
     'pointsSample': '220',
     'skillText': '估价，一项社交技能（魅惑、话术、恐吓、说服），闪避，急救，机械维修，重型机械操作，任意一项其他个人或时代特长，以及从以下任选两种：（攀爬，斗殴，手艺（任意），马车驾驶，驾驶：船）',
     'contacts': '',
-    'desc': '《克苏鲁煤气灯》1980s职业，使用前请征得KP同意。',
+    'desc': '《克苏鲁煤气灯》1890s职业，使用前请征得KP同意。',
   },
   <String, Object?>{
     'id': 'occ222',
@@ -2911,7 +2911,7 @@ const List<Map<String, Object?>> cocOccupations = [
     'pointsSample': '240',
     'skillText': '会计，估价，两项社交技能（魅惑、话术、恐吓、说服），历史，拉丁语，法律，图书馆，聆听，心理学，任意两项其他个人或时代特长',
     'contacts': '',
-    'desc': '《克苏鲁煤气灯》1980s职业，使用前请征得KP同意。',
+    'desc': '《克苏鲁煤气灯》1890s职业，使用前请征得KP同意。',
   },
   <String, Object?>{
     'id': 'occ223',
@@ -2924,7 +2924,7 @@ const List<Map<String, Object?>> cocOccupations = [
     'pointsSample': '240',
     'skillText': '科学（生物学、药剂学），急救，拉丁语，图书馆，医学，心理学，任意两项其他个人或时代特长',
     'contacts': '',
-    'desc': '《克苏鲁煤气灯》1980s职业，使用前请征得KP同意。',
+    'desc': '《克苏鲁煤气灯》1890s职业，使用前请征得KP同意。',
   },
   <String, Object?>{
     'id': 'occ224',
@@ -2937,7 +2937,7 @@ const List<Map<String, Object?>> cocOccupations = [
     'pointsSample': '220',
     'skillText': '格斗（斗殴），闪避，一项社交技能（魅惑、话术、恐吓、说服），急救，射击（手枪），法律，聆听，心理学，潜行，侦查',
     'contacts': '',
-    'desc': '《克苏鲁煤气灯》1980s职业，使用前请征得KP同意。',
+    'desc': '《克苏鲁煤气灯》1890s职业，使用前请征得KP同意。',
   },
   <String, Object?>{
     'id': 'occ225',
@@ -2950,7 +2950,7 @@ const List<Map<String, Object?>> cocOccupations = [
     'pointsSample': '240',
     'skillText': '图书馆，其他语言（欧洲），一项社交技能（魅惑、话术、恐吓、说服），心理学，至多六种额外的学问技巧作为个人专长',
     'contacts': '',
-    'desc': '《克苏鲁煤气灯》1980s职业，使用前请征得KP同意。',
+    'desc': '《克苏鲁煤气灯》1890s职业，使用前请征得KP同意。',
   },
   <String, Object?>{
     'id': 'occ226',
@@ -2963,7 +2963,7 @@ const List<Map<String, Object?>> cocOccupations = [
     'pointsSample': '240',
     'skillText': '手艺（任意），历史，图书馆，机械维修，一项社交技能（魅惑、话术、恐吓、说服），侦查，至多六种其他学问技巧作为个人专长',
     'contacts': '',
-    'desc': '《克苏鲁煤气灯》1980s职业，使用前请征得KP同意。',
+    'desc': '《克苏鲁煤气灯》1890s职业，使用前请征得KP同意。',
   },
   <String, Object?>{
     'id': 'occ227',
@@ -2976,7 +2976,7 @@ const List<Map<String, Object?>> cocOccupations = [
     'pointsSample': '270',
     'skillText': '手艺（任意），闪避，聆听，潜行，任意一项其他个人或时代特长，以及从以下中最多选取三个：（会计，估价，马车驾驶，礼仪，急救，其他语言（欧洲），说服）',
     'contacts': '',
-    'desc': '《克苏鲁煤气灯》1980s职业，使用前请征得KP同意。',
+    'desc': '《克苏鲁煤气灯》1890s职业，使用前请征得KP同意。',
   },
   <String, Object?>{
     'id': 'occ228',
@@ -2989,7 +2989,7 @@ const List<Map<String, Object?>> cocOccupations = [
     'pointsSample': '270',
     'skillText': '会计，估价，手艺（任意），聆听，一项社交技能（魅惑、话术、恐吓、说服），心理学，侦查，任意一项其他个人或时代特长',
     'contacts': '',
-    'desc': '《克苏鲁煤气灯》1980s职业，使用前请征得KP同意。',
+    'desc': '《克苏鲁煤气灯》1890s职业，使用前请征得KP同意。',
   },
   <String, Object?>{
     'id': 'occ229',
@@ -3002,7 +3002,7 @@ const List<Map<String, Object?>> cocOccupations = [
     'pointsSample': '220',
     'skillText': '闪避，急救，潜行，聆听，机械维修，射击（来复枪），潜行，侦查，任意两项其他个人或时代特长',
     'contacts': '',
-    'desc': '《克苏鲁煤气灯》1980s职业，使用前请征得KP同意。',
+    'desc': '《克苏鲁煤气灯》1890s职业，使用前请征得KP同意。',
   },
   <String, Object?>{
     'id': 'occ230',
@@ -3016,6 +3016,6 @@ const List<Map<String, Object?>> cocOccupations = [
     'skillText':
         '乔装，一项社交技能（魅惑、话术、恐吓、说服），潜行，历史，图书馆，聆听，锁匠，导航，其他语言（欧洲），心理学，侦查，格斗（任意）',
     'contacts': '',
-    'desc': '《克苏鲁煤气灯》1980s职业，使用前请征得KP同意。',
+    'desc': '《克苏鲁煤气灯》1890s职业，使用前请征得KP同意。',
   },
 ];

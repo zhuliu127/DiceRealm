@@ -595,9 +595,10 @@ extension RoomHostRollback on RoomHost {
       final st = asMap(asMap(m['sheet'])['status']);
       final seat = jsStr(m['seat']);
       final body = jsTruthy(st['body']) ? jsStr(st['body']) : '正常';
-      if (body == '死亡' ||
-          jsTruthy(st['dying']) ||
-          jsTruthy(st['unconscious'])) {
+      // 2.51.19 审计 N-11：非重伤的「昏迷」（HP 归零但无重伤、非濒死）应当
+      // 按普通伤情每日自然恢复 +1 HP；旧版把 unconscious 一并排除，永远回不了血。
+      // 死亡 / 濒死仍排除（濒死走下面的「重伤」每周 CON 分支）。
+      if (body == '死亡' || jsTruthy(st['dying'])) {
         week.remove(seat);
         continue;
       }
@@ -674,6 +675,24 @@ extension RoomHostRollback on RoomHost {
       if (hp < maxHP) {
         out.addAll(applyHpChange(m, 1, '自然恢复（每日 +1 HP）',
             <String, Object?>{}));
+        // 2.51.19 审计 N-11：非重伤的「昏迷」（HP 归零、无重伤、非濒死）在自然
+        // 恢复把 HP 抬回 >0 后应当苏醒；raDeriveBodyFromHp 对 prevBody='昏迷'
+        // 刻意「不降级」，故此处显式清 unconscious 并归位 body。
+        if (m['sheet'] is Map) {
+          final st2 = asMap(asMap(m['sheet'])['status']);
+          if (jsTruthy(st2['unconscious'])) {
+            final nh = raNum(raMemberStatusValue(m, 'currentHP'), 0);
+            if (nh > 0) {
+              out.addAll(stateApply(seat, <String, Object?>{
+                'status': <String, Object?>{
+                  'unconscious': false,
+                  'body': nh >= maxHP ? '正常' : '轻伤',
+                },
+              }, <String, Object?>{'reason': '自然恢复苏醒'}));
+              out.addAll(syncBodyToCombatSlot(m));
+            }
+          }
+        }
       }
     }
     return out;

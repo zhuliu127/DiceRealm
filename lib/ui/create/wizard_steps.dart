@@ -85,7 +85,7 @@ String? validateBasics(Character c) {
   if (c.characterName.trim().isEmpty) return '请填写角色姓名';
   if (c.playerName.trim().isEmpty) return '请填写玩家名称';
   final age = ageOf(c);
-  if (age < 1 || age > 200) return '年龄必须填写为 1-200 的整数';
+  if (age < 15 || age > 90) return '年龄必须填写为 15-90 的整数';
   if (c.occupationId.isEmpty) return '请选择职业（职业决定本职技能与职业技能点）';
   return null;
 }
@@ -139,9 +139,9 @@ String? validateAttrs(Character c) {
 String? validateAssets(Character c) {
   final errs = validateCreditRating(c);
   if (errs.isEmpty) return null;
-  // `cr == 0`（尚未分配）在旧版是「提示」而非硬拦，这里放行但把文案留给概要页
-  final cr = jsNum(c.assets['creditRating']);
-  if (cr == 0) return null;
+  // 未设置（null / 0）信用评级视为「未填」，放行；仅当玩家已把信用评
+  // 级设为正值、却仍低于职业下限（或高于上限）时，才按规则书拦下。
+  if (jsNum(c.assets['creditRating']) <= 0) return null;
   return jsStr(errs.first['text']);
 }
 
@@ -149,6 +149,17 @@ String? validateAssets(Character c) {
 String? validateSkills(Character c) {
   final reqErr = validateOccupationChoices(c);
   if (reqErr.isNotEmpty) return jsStr(reqErr.first['text']);
+  // G-10：技能值范围校验（CoC7 单技能最高 99、不得为负）。存档导入/手工填写
+  // 可能越界，此前只查点数余额与本职勾选，会放过 >99 的非法值。
+  for (final sRaw in c.skills) {
+    final s = asMap(sRaw);
+    final t = jsNum(s['total']);
+    final nm = jsStr(s['name']);
+    if (t > 99) {
+      return '「$nm」技能值 ${t.toInt()} 超过上限 99（CoC7 规则：单技能最高 99）';
+    }
+    if (t < 0) return '「$nm」技能值不能为负数';
+  }
   final occ = occupationPoints(c);
   final itr = interestPoints(c);
   if (jsNum(occ['remain']) > 0 && canAbsorbMore(c, 'occ')) {

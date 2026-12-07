@@ -74,6 +74,10 @@ class CombatSheetKeys {
   static Key monsterToggle(String id) =>
       ValueKey<String>('combatSheet/monsterToggle/$id');
 
+  /// 玩家「准备枪械（先攻 DEX+50）」开关（`combatSheet/pcPrepared/<seat>`）。
+  static Key pcPrepared(String seat) =>
+      ValueKey<String>('combatSheet/pcPrepared/$seat');
+
   /// 部署计数文案。
   static const Key deployCount = ValueKey<String>('combatSheet/deployCount');
 
@@ -121,6 +125,10 @@ class _CombatSheetState extends State<CombatSheet> {
 
   /// 正选集合：初始为空 = 怪物 / NPC 默认全不选（老 APP :4112-4130）。
   final Set<String> _monsterOn = <String>{};
+
+  /// 准备枪械集合：`combat.start` 时给这些 PC 打上 preparedFirearm，
+  /// 先攻按 DEX+50 排（CoC7）。默认空 = 不准备。
+  final Set<String> _pcPrepared = <String>{};
 
   /// 勾选是否已按「当前参战单位」回填过一次（P14 P3）。
   /// 只做一次：之后用户的手动勾选/取消不能被 build 覆盖回去。
@@ -250,6 +258,36 @@ class _CombatSheetState extends State<CombatSheet> {
                     ),
                 ],
               ),
+
+              // ---- ①b 准备枪械（先攻 DEX+50，CoC7）----
+              if (players.isNotEmpty)
+                Padding(
+                  padding: const EdgeInsets.only(top: 6),
+                  child: Wrap(
+                    spacing: 4,
+                    runSpacing: 4,
+                    crossAxisAlignment: WrapCrossAlignment.center,
+                    children: <Widget>[
+                      const Text('准备枪械（先攻 DEX+50）：',
+                          style: TextStyle(fontSize: 11)),
+                      for (final m in players)
+                        if (!_pcOff.contains(roomText(m['seat'])))
+                          RoomTap(
+                            key: CombatSheetKeys.pcPrepared(
+                                roomText(m['seat'])),
+                            icon: _pcPrepared.contains(roomText(m['seat']))
+                                ? Icons.gps_fixed
+                                : Icons.gps_not_fixed,
+                            label: _pcLabel(m),
+                            hint: _pcPrepared.contains(roomText(m['seat']))
+                                ? '已准备枪械（先攻 +50），点按取消'
+                                : '点按标记「准备枪械」（先攻 +50）',
+                            onTap: () =>
+                                _togglePrepared(roomText(m['seat'])),
+                          ),
+                    ],
+                  ),
+                ),
               const SizedBox(height: 8),
 
               // ---- ② 怪物 / NPC（勾选进入战斗），默认全不选 ----
@@ -493,6 +531,13 @@ class _CombatSheetState extends State<CombatSheet> {
     });
   }
 
+  /// 切换一个玩家的「准备枪械」标记（先攻 DEX+50）。
+  void _togglePrepared(String seat) {
+    setState(() {
+      if (!_pcPrepared.remove(seat)) _pcPrepared.add(seat);
+    });
+  }
+
   /// 玩家行文案：昵称 + seat（缺昵称时只给 seat）。
   String _pcLabel(Map<String, Object?> m) {
     final String nick = roomText(m['nickname']);
@@ -544,6 +589,7 @@ class _CombatSheetState extends State<CombatSheet> {
       'seat': seat,
       'dex': memberDex(m),
       'actionsPerRound': 1,
+      'preparedFirearm': _pcPrepared.contains(seat),
       'hp': stats.hp,
       'hpMax': stats.hpMax,
     };

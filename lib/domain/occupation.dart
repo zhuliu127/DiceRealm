@@ -97,8 +97,8 @@ const Map<String, String> alias = <String, String>{
   '取悦': 'charm',
   '魅惑（取悦）': 'charm',
   '魅惑/取悦': 'charm',
-  '电子学': 'elec_repair',
-  '电子': 'elec_repair',
+  '电子学': 'electronics',
+  '电子': 'electronics',
   '艺术及手艺': 'art_craft',
   '艺术/工艺': 'art_craft',
 };

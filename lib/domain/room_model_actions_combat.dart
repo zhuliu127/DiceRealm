@@ -731,9 +731,17 @@ extension RoomHostActionsCombat on RoomHost {
                 ? cleanText(p['damage'], 20)
                 : '1D3')
             : _safeDamageExpr(cleanText(p['damage'], 20)),
-        'db': isKpAct
-            ? (cleanText(p['db'], 10).isNotEmpty ? cleanText(p['db'], 10) : '0')
-            : _sheetDb(aMem),
+        // 伤害加值：伤害式带 DB 才叠；「半DB」只叠一半；其余（含火器）不加 DB。
+        'db': RegExp(r'D\.?B', caseSensitive: false)
+                .hasMatch(cleanText(p['damage'], 20))
+            ? (isKpAct
+                ? (cleanText(p['db'], 10).isNotEmpty
+                    ? cleanText(p['db'], 10)
+                    : '0')
+                : _sheetDb(aMem))
+            : '0',
+        'dbHalf': RegExp(r'半\s*D\.?B', caseSensitive: false)
+            .hasMatch(cleanText(p['damage'], 20)),
       },
       'armor': <String, Object?>{
         // 2.51.8 审计 F-01：护甲取目标槽权威值；KP 才允许手动覆盖。
@@ -1025,7 +1033,12 @@ extension RoomHostActionsCombat on RoomHost {
         ? cleanText(p['expr'], 40)
         : '1D100';
     Map<String, Object?> res;
+    // 2.51.21 审计 S-9：纯掷骰（非技能检定）不生成 target/canPush/canSpendLuck
+    // 元数据；只有明确声明 kind 的检定才带这些键（否则快捷骰也会出现「可孤注
+    // 一掷/可花幸运」）。
+    var plainRoll = false;
     if (expr != '1D100') {
+      plainRoll = true;
       // ★ v2.51.13（用户规则澄清）：非 D100 骰式带奖励 / 惩罚骰时，语义与
       //   D100 的「十位数取优/劣」不同 —— 奖励 = 骰 (1+N) 次取**最高**的
       //   一次总和；惩罚 = 骰 (1+N) 次取**最低**的一次总和。N 为净奖惩骰数。
@@ -1074,12 +1087,15 @@ extension RoomHostActionsCombat on RoomHost {
       }
       // 2.51.8 审计 F-07：有目标的检定以角色卡为准（上面已拒绝无卡技能）；
       // 无目标的快捷/展示骰沿用客户端 base（不产生可被推动/花幸运改写的检定元数据）。
-      final bool isPlainRoll = p['kind'] == null;
+      // S-9：只有「不声明 kind、匹配不到角色卡技能、且未显式给 base」的裸 1D100
+      // 才算纯掷骰（不生成 target/可推动/可花幸运）；玩家显式带 base、或 label
+      // 命中角色卡技能时仍视为真检定。
+      final bool isPlainRoll =
+          p['kind'] == null && authBase == null && p['base'] == null;
+      plainRoll = isPlainRoll;
       final base = authBase != null
           ? raClampNumber(authBase, 0, 100, 100)
-          : (isKpDice || isPlainRoll
-              ? raClampNumber(p['base'], 0, 100, 100)
-              : 50);
+          : raClampNumber(p['base'], 0, 100, 100);
       final opts = <String, Object?>{
         ...ruleOptsOf(asMap(state['meta'])),
         'kind': 'skill',
@@ -1171,7 +1187,7 @@ extension RoomHostActionsCombat on RoomHost {
         'expr': expr,
         'label': p['label'],
         'result': res,
-      }, checkMeta: checkMeta));
+      }, checkMeta: checkMeta && !plainRoll));
     }
     final reqId = cleanText(p['reqId'], 24);
     if (reqId.isNotEmpty) {
@@ -1228,9 +1244,11 @@ extension RoomHostActionsCombat on RoomHost {
     final pl = asMap(req['payload']);
     final mem = roster.get(seat);
     final authBase = skillBaseOf(mem, pl['skill'], null);
+    // ★ P0-4：技能未登记 / 「格斗」「射击」这类未指定子技能时，绝不默认 100%
+    //   必成。优先取 KP 载荷里的 base；都没有就按 0% 结算并提示 KP 指定子技能。
     final base = authBase == null
-        ? raClampNumber(pl['base'], 0, 100, 100)
-        : raClampNumber(authBase, 0, 100, 100);
+        ? raClampNumber(pl['base'], 0, 100, 0)
+        : raClampNumber(authBase, 0, 100, 0);
     final res = rules?.check(<String, Object?>{
       ...ruleOptsOf(asMap(state['meta'])),
       'kind': 'skill',
@@ -1240,11 +1258,17 @@ extension RoomHostActionsCombat on RoomHost {
       'penalty': 0,
       'label': cleanText(pl['skill'], 20),
     }) ?? <String, Object?>{'value': 1 + (rng() * 100).floor()};
-    return diceRoll(seat, <String, Object?>{
+    final plans = <SendPlan>[];
+    if (authBase == null && pl['base'] == null) {
+      pushInto(plans, sysTo(seat,
+          '技能「${cleanText(pl['skill'], 20)}」未在角色卡登记（可能是未指定专精的子技能），本次按 0% 结算；请 KP 指定具体子技能'));
+    }
+    plans.addAll(diceRoll(seat, <String, Object?>{
       'expr': '1D100',
       'label': pl['skill'],
       'result': res,
-    });
+    }));
+    return plans;
   }
 
   // ==========================================================
@@ -2772,6 +2796,10 @@ extension RoomHostActionsCombat on RoomHost {
       }
       return out;
     }
+    // 伤害加值：只有伤害式显式带 DB 才叠；「半DB」只叠一半；火器不加 DB。
+    final dbModeLocal = jsStr(dmgExpr['dbMode']);
+    final effDb = dbModeLocal == 'none' ? '0' : db;
+    final dbHalf = dbModeLocal == 'half';
     final pierce = cleanText(weapon['pierce'], 4) == '√';
     // ★ 2.51.8 审计 P2 F-08：玩家发起的攻击必须用服务端目标槽的护甲，
     //   不能信客户端载荷（旧实现 st 里没有 armor，怪物护甲恒 0）。
@@ -2796,9 +2824,30 @@ extension RoomHostActionsCombat on RoomHost {
         : '_w';
     final fireKey = '${attacker['seat'] ?? st['by'] ?? ''}\u0000$wkey';
     final priorShots = fromRequest ? (fireUsed[fireKey] ?? 0) : 0;
+    // ★ C-18：射速「1/2」「1/3」类武器每 N 回合才能射击一次（跨回合冷却）。
+    final roundsPerShotVal = rules?.roundsPerShot(perRoundStr) ?? 1;
+    if (fromRequest && roundsPerShotVal > 1) {
+      final metaMap = asMap(state['meta']);
+      final roundNow = raNum(metaMap['round'], 1).toInt();
+      final lastRaw = asMap(metaMap['fireRound'])[fireKey];
+      final lastRound = lastRaw is num ? lastRaw.toInt() : null;
+      if (lastRound != null && roundNow - lastRound < roundsPerShotVal) {
+        final waitRounds = roundsPerShotVal - (roundNow - lastRound);
+        opposedFail(
+            out,
+            bySeat,
+            jsStr(st['by']),
+            '$perRoundStr 射速武器每 $roundsPerShotVal 回合只能射击一次'
+                '（上次第 $lastRound 回合开火，还需等 $waitRounds 回合）');
+        state['opposed'] = null;
+        return out;
+      }
+    }
+    // ★ 连发惩罚骰（用户口径，按 CoC7「每多打一发各 +1 颗惩罚骰」）：
+    //   不再用 0/1/2 递增；多打 1 发及以上，每发各 +1 颗惩罚骰。
     final burstPenalty = burstMax > 1
-        ? (shots - 1 + priorShots) < kRaModCap
-            ? (shots - 1 + priorShots)
+        ? ((shots > 1 ? 1 : 0) + priorShots) < kRaModCap
+            ? (shots > 1 ? 1 : 0) + priorShots
             : kRaModCap
         : 0;
     final shotNote = burstMax > 1
@@ -2814,9 +2863,10 @@ extension RoomHostActionsCombat on RoomHost {
     Map<String, Object?>? lastRes;
     var lastAttackerWins = false;
     for (var shotIdx = 1; shotIdx <= shots; shotIdx++) {
+      // ★ 连发惩罚骰：每发各 +1（第 1 发不罚，其后每发 +1；本轮已打过也 +1）。
       final penaltyThis = burstMax > 1
-          ? ((shotIdx - 1 + priorShots) < kRaModCap
-              ? (shotIdx - 1 + priorShots)
+          ? (((shotIdx > 1 || priorShots > 0) ? 1 : 0) < kRaModCap
+              ? ((shotIdx > 1 || priorShots > 0) ? 1 : 0)
               : kRaModCap)
           : 0;
       final args = <String, Object?>{
@@ -2843,7 +2893,8 @@ extension RoomHostActionsCombat on RoomHost {
         },
         'damage': <String, Object?>{
           'expr': dmgExpr['expr'],
-          'db': db,
+          'db': effDb,
+          'dbHalf': dbHalf,
         },
         'armor': <String, Object?>{'value': armorValue},
         'impale': pierce,
@@ -2868,7 +2919,10 @@ extension RoomHostActionsCombat on RoomHost {
           raNum(asMap(res['attack'])['value'], 0),
           jsTruthy(asMap(res['attack'])['critical']), p['malfType']);
       if (noDefense) {
-        forceAutoHit(res, jsStr(dmgExpr['expr']), db, armorValue, pierce);
+        // ★ P0-3（按 CoC7 规则书）：不防御 / 无法反抗**不再强制命中**。
+        //   防御方放弃闪避/反击时，攻击方仍须正常投攻击骰；失败就是落空。
+        //   这里只保留「无法反抗」标记供战报说明，绝不改写 outcome / 伤害。
+        res['noDefense'] = true;
       }
       firedCount++;
       lastRes = res;
@@ -2877,7 +2931,9 @@ extension RoomHostActionsCombat on RoomHost {
       final defenderWins = outcome == 'defender_wins';
       lastAttackerWins = attackerWins;
       Map<String, Object?>? dmg;
-      if (attackerWins || defenderWins) {
+      // ★ C-6：单发对多怪物且尚未选定目标（canDefer）时，本循环**不得先扣血**，
+      //   统一留给 `opposedPlayerTarget` 在玩家选定目标后结算一次，避免双重扣血。
+      if (!canDefer && (attackerWins || defenderWins)) {
         final base = asMap(res['damage']);
         final applied = raNum(base['applied'], 0) > 0
             ? raNum(base['applied'], 0)
@@ -2888,7 +2944,7 @@ extension RoomHostActionsCombat on RoomHost {
           //   '0'），战报必须跟实际伤害源一致；否则会把攻击方的 DB 记到
           //   防守方的反击伤害上，KP 核对时对不上号。
           //   规则层 `damage` 不带 db（与 JS oracle 逐字一致），这里按分支取。
-          'db': defenderWins ? (counterDmg?['db'] ?? '0') : db,
+          'db': defenderWins ? (counterDmg?['db'] ?? '0') : effDb,
           'raw': raNum(base['raw'], 0),
           'armor': raNum(base['armor'], armorValue),
           'applied': applied,
@@ -2951,6 +3007,13 @@ extension RoomHostActionsCombat on RoomHost {
     if (fromRequest && burstMax > 1) {
       fireUsed[fireKey] = priorShots + firedCount;
     }
+    // ★ C-18：记录本次「1/2」「1/3」类武器的开火回合，供跨回合冷却判断。
+    if (fromRequest && roundsPerShotVal > 1 && firedCount > 0) {
+      final metaMap = asMap(state['meta']);
+      final frMap = <String, Object?>{...asMap(metaMap['fireRound'])};
+      frMap[fireKey] = raNum(metaMap['round'], 1).toInt();
+      metaMap['fireRound'] = frMap;
+    }
     if (canDefer && lastAttackerWins && lastRes != null) {
       emitOpposedCheck(
         out,
@@ -2977,7 +3040,8 @@ extension RoomHostActionsCombat on RoomHost {
         'phase': 'await_target',
         'secret': jsTruthy(p['secret']),
         'weapon': weapon,
-        'db': db,
+        'db': effDb,
+        'dbHalf': dbHalf,
         'armor': armorValue,
         'pierce': pierce,
         'dmgExpr': dmgExpr['expr'],
@@ -3086,6 +3150,9 @@ extension RoomHostActionsCombat on RoomHost {
     final db = mem['sheet'] is Map
         ? (jsStr(asMap(mem['sheet'])['db'] ?? '0'))
         : (cleanText(p['db'], 10).isNotEmpty ? cleanText(p['db'], 10) : '0');
+    final reqDbMode = jsStr(dmgExpr['dbMode']);
+    final reqEffDb = reqDbMode == 'none' ? '0' : db;
+    final reqDbHalf = reqDbMode == 'half';
     final perRound = cleanText(weapon['perRound'], 12);
     final burstMax = rules?.burstMaxOf(perRound) ?? 1;
     var shots = 1;
@@ -3100,6 +3167,24 @@ extension RoomHostActionsCombat on RoomHost {
     } else if (burstMax > 2) {
       final rs2 = raNum(p['shots'], 0);
       shots = (rs2 >= 1 && rs2 <= burstMax) ? rs2.toInt() : 1;
+    }
+    // ★ C-18：射速「1/2」「1/3」类武器跨回合冷却，发起前即拒绝。
+    final roundsPerShotReq = rules?.roundsPerShot(perRound) ?? 1;
+    if (roundsPerShotReq > 1) {
+      final metaMap = asMap(state['meta']);
+      final roundNow = raNum(metaMap['round'], 1).toInt();
+      final wName = cleanText(weapon['name'], 40).isNotEmpty
+          ? cleanText(weapon['name'], 40)
+          : '_w';
+      final rk = '$seat\u0000$wName';
+      final lastRaw = asMap(metaMap['fireRound'])[rk];
+      final lastRound = lastRaw is num ? lastRaw.toInt() : null;
+      if (lastRound != null && roundNow - lastRound < roundsPerShotReq) {
+        final waitRounds = roundsPerShotReq - (roundNow - lastRound);
+        pushInto(out, sysTo(seat,
+            '该武器每 $roundsPerShotReq 回合只能射击一次（上次第 $lastRound 回合开火，还需等 $waitRounds 回合）'));
+        return out;
+      }
     }
     final monsters = aliveMonsters();
     if (monsters.isEmpty) {
@@ -3132,7 +3217,8 @@ extension RoomHostActionsCombat on RoomHost {
       },
       'shots': shots,
       'burstMax': burstMax,
-      'db': db,
+      'db': reqEffDb,
+      'dbHalf': reqDbHalf,
       'targetId': slot['actorId'] ?? slot['id'],
       'targetName': slot['name'] ?? '怪物',
       'armor': raNum(slot['armor'], 0),
@@ -3157,8 +3243,8 @@ extension RoomHostActionsCombat on RoomHost {
     var fireInfo = '';
     if (burstMax > 1) {
       final prior = fireUsed['$seat\u0000${cleanText(weapon['name'], 40)}'] ?? 0;
-      final pen = (shots - 1 + prior) < kRaModCap
-          ? (shots - 1 + prior)
+      final pen = ((shots > 1 ? 1 : 0) + prior) < kRaModCap
+          ? (shots > 1 ? 1 : 0) + prior
           : kRaModCap;
       fireInfo = '（本轮已发射 $prior/$burstMax，本次 $shots 发，惩罚骰 +$pen）';
     }
@@ -3199,14 +3285,16 @@ extension RoomHostActionsCombat on RoomHost {
       return out;
     }
     final dbRoll = rules?.rollDamageBonus(st['db'], rng);
-    var raw = raNum(res['total'], 0) + raNum(dbRoll?['total'], 0);
+    var dbTotal = raNum(dbRoll?['total'], 0);
+    if (st['dbHalf'] == true) dbTotal = dbTotal ~/ 2;
+    var raw = raNum(res['total'], 0) + dbTotal;
     var impale = false;
     final win = asMap(st['win']);
     final aLevel = raFinite(asMap(win['a'])['level']);
     if (st['pierce'] == true &&
         aLevel != null &&
         (aLevel == 4 || aLevel == 5)) {
-      final imp = rules?.impaleDamage(expr, st['db'], rng);
+      final imp = rules?.impaleDamage(expr, st['db'], rng, st['dbHalf'] == true);
       if (imp != null && imp['ok'] == true) {
         raw = raNum(imp['raw'], raw);
         impale = true;
@@ -3549,6 +3637,10 @@ extension RoomHostActionsCombat on RoomHost {
           ...ruleOptsOf(asMap(state['meta'])),
           'base': autoBase,
           'difficulty': diff,
+          // S-7：场景检定步骤自带的奖惩骰此前被丢弃，这里补传入。
+          'bonus': raNum(step['bonus'], 0) <= 0 ? 0 : raNum(step['bonus'], 0).toInt(),
+          'penalty':
+              raNum(step['penalty'], 0) <= 0 ? 0 : raNum(step['penalty'], 0).toInt(),
           'kind': 'skill',
           'label': '${jsStr(step['skill'] ?? '自动检定')}（系统自动）',
           'rng': rng,

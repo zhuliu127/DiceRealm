@@ -16,6 +16,9 @@ final RegExp _reParenBurst = RegExp(r'[（(]\s*(\d+)\s*[)）]');
 final RegExp _reBurstCn = RegExp(r'(\d+)\s*连射');
 final RegExp _reOrN = RegExp(r'(?:or|或)\s*(\d+)');
 final RegExp _rePureInt = RegExp(r'^\d+$');
+
+/// 射速形如「1/2」「1/3」「1/4」= 每 N 回合才能射击一次（CoC7：弩/重武器）。
+final RegExp _reRoundsPerShot = RegExp(r'^(\d+)\s*/\s*(\d+)$');
 final RegExp _reDashOnly = RegExp(r'^[-—–~～\s]+$');
 final RegExp _reRevolver = RegExp(r'左轮|转轮|revolver', caseSensitive: false);
 
@@ -229,7 +232,8 @@ int _maxOfDamageBonus(Object? dbStr) {
 }
 
 /// **贯穿伤害**的统一实现：武器伤害理论最大值 + 最大伤害加值 + 再投一次武器伤害骰。
-Map<String, Object?> _impaleDamage(Object? expr, Object? db, [JsRng? rng]) {
+Map<String, Object?> _impaleDamage(Object? expr, Object? db,
+    [JsRng? rng, bool dbHalf = false]) {
   final extra = _rollExpr(expr, rng);
   if (extra['ok'] != true) {
     return <String, Object?>{
@@ -238,7 +242,8 @@ Map<String, Object?> _impaleDamage(Object? expr, Object? db, [JsRng? rng]) {
     };
   }
   final base = _maxOfExpr(expr);
-  final dbMax = _maxOfDamageBonus(db);
+  var dbMax = _maxOfDamageBonus(db);
+  if (dbHalf) dbMax = dbMax ~/ 2;
   return <String, Object?>{
     'ok': true,
     'extra': extra,
@@ -279,6 +284,23 @@ int _burstMaxOf(Object? perRound) {
 
 /// 该武器是否「连发类」（每轮可发射数 > 1）。
 bool _isBurstWeapon(Object? perRound) => _burstMaxOf(perRound) > 1;
+
+/// 每 N 回合才能射击一次（「1/2」→2、「1/3」→3、「1/4」→4）。
+///
+/// CoC7 规则：射速写作「1/2」表示两回合打一发、「1/3」三回合打一发。
+/// 这类武器**单次射击 1 发**，但两次射击之间必须间隔 N-1 个回合（即第 r 回合
+/// 射过，要到第 r+N 回合才能再射）。普通 / 连发 / 无法识别 → 1（无冷却）。
+int _roundsPerShot(Object? perRound) {
+  final s = (perRound == null ? '' : jsStr(perRound)).trim();
+  if (s.isEmpty) return 1;
+  final m = _reRoundsPerShot.firstMatch(s);
+  if (m != null) {
+    final numer = _num(m.group(1));
+    final denom = _num(m.group(2));
+    if (numer >= 1 && denom >= 2) return denom.toInt();
+  }
+  return 1;
+}
 
 /// 有效故障阈值（1-100）。空 / `——` / 非法 → 0（表示**永不故障**）。
 int _malfunctionThresholdOf(Object? weapon) {

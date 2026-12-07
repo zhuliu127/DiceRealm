@@ -831,6 +831,8 @@ class _OpposedSheetState extends State<OpposedSheet> {
         'damage': w['damage'],
         'pierce': w['pierce'],
         'perRound': w['perRound'],
+        // 故障值：KP 代玩家用武器攻击时也要能判「卡壳」（旧版这条路径漏传，火器永不卡壳）。
+        'malfunction': w['malfunction'],
         // 伤害加值：玩家取人物卡 DB（老 APP `me.sheet.db`）。
         'db': roomText(asMap(mem?['sheet'])['db']).isEmpty
             ? '0'

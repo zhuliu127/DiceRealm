@@ -876,14 +876,29 @@ class _PointSheetState extends State<_PointSheet> {
               ],
             ]
             else ...<Widget>[
-              _PointStepper(
-                label: '职业点',
-                value: jsNum(skill['occ']),
-                remain: jsNum(occ['remain']),
-                color: Palette.gold,
-                keyPrefix: 'occ',
-                onStep: (d) => _apply('occ', d),
-              ),
+              // ★ P0-2：职业点只对本职技能开放；非本职技能隐藏职业点 stepper，
+              //   只保留兴趣点，避免「任何职业都能把职业点堆到任意技能」。
+              if (isOccSkill(widget.card, skill))
+                _PointStepper(
+                  label: '职业点',
+                  value: jsNum(skill['occ']),
+                  remain: jsNum(occ['remain']),
+                  color: Palette.gold,
+                  keyPrefix: 'occ',
+                  onStep: (d) => _apply('occ', d),
+                )
+              else
+                Container(
+                  padding: const EdgeInsets.all(9),
+                  decoration: BoxDecoration(
+                    color: Palette.arcaneSoft,
+                    borderRadius: BorderRadius.circular(Radii.sm),
+                  ),
+                  child: Text(
+                    '「${jsStr(skill['name'])}」不是本职技能，职业点不可用；请用兴趣点加点。',
+                    style: TextStyle(fontSize: 11, color: Palette.textMute),
+                  ),
+                ),
               const SizedBox(height: 10),
               _PointStepper(
                 label: '兴趣点',

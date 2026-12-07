@@ -111,8 +111,8 @@ bool _isFumble(
 
 /// 成功等级。
 ///
-/// ⚠️ 成功等级看的是**技能值**的三档阈值，而「算不算大失败」看的是
-/// 本次检定的**要求阈值** —— 这两件事用的是不同分母，别合并成一个参数。
+/// ⚠️ 成功等级与「算不算大失败」都看**技能原值**的三档阈值：
+/// 大失败范围由技能值决定（<50 → 96-100，否则 100），与本次检定的难度无关。
 int _levelOf(
   Object? value,
   Object? base, [
@@ -121,9 +121,9 @@ int _levelOf(
 ]) {
   final v = _clampValue(value);
   final t = _thresholds(base);
-  final req = target == null ? _num(t['regular']) : _num(target);
   if (v <= _critThresholdOf(opts)) return 5;
-  if (_isFumble(v, req, opts)) return -1;
+  // 大失败阈值按技能原值（regular 阈值 = 技能值），不按难度后的 target
+  if (_isFumble(v, t['regular'], opts)) return -1;
   if (v <= _num(t['extreme'])) return 4;
   if (v <= _num(t['hard'])) return 3;
   if (v <= _num(t['regular'])) return 2;
