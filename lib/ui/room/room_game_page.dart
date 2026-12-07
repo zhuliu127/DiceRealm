@@ -1507,6 +1507,9 @@ class _RoomGamePageState extends State<RoomGamePage> {
       // 契约（P16 P-3 / P17 P-3）：`GpToolbar({..., bool locked = false})`，
       // 组件内部对每个按钮叠加 `!locked`，白名单项除外。
       locked: locked,
+      // ★ v2.51.13（需求 1）：竖屏 / 手机横屏（!dock）允许收起为窄工具条；
+      //   平板横屏固定网格（dock）不收起（否则破坏网格高度）。
+      collapsible: !dock,
       // ★ P17 P-4 重排：`mainActions` 是**扁平进主 Wrap** 的插槽（与两个缩放
       //   控件同一行）。为什么「更多工具 / 主组动作按钮」必须放这里而不是
       //   `extensions`：`extensions` 是嵌套 Wrap，而骰子条窄档宽

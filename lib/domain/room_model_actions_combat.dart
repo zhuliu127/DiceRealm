@@ -1026,18 +1026,41 @@ extension RoomHostActionsCombat on RoomHost {
         : '1D100';
     Map<String, Object?> res;
     if (expr != '1D100') {
-      final rr = rules?.rollExpr(expr, rng);
-      if (rr != null && rr['ok'] == true) {
-        res = <String, Object?>{
-          'rolls': rr['rolls'],
-          'value': rr['total'],
-          'detail': rr['detail'],
-        };
-      } else {
-        pushInto(out, sysTo(seat,
-            jsTruthy(rr?['reason']) ? jsStr(rr!['reason']) : '骰式不合法'));
-        return out;
+      // ★ v2.51.13（用户规则澄清）：非 D100 骰式带奖励 / 惩罚骰时，语义与
+      //   D100 的「十位数取优/劣」不同 —— 奖励 = 骰 (1+N) 次取**最高**的
+      //   一次总和；惩罚 = 骰 (1+N) 次取**最低**的一次总和。N 为净奖惩骰数。
+      //   （D100 的十位数机制仍由 `_rollD100` 负责，此处只处理其它骰式。）
+      final modBonus = raClampNumber(p['bonus'], 0, kRaModCap, 0);
+      final modPenalty = raClampNumber(p['penalty'], 0, kRaModCap, 0);
+      final modNet = modBonus - modPenalty;
+      final tries = modNet.abs() + 1;
+      final attempts = <Map<String, Object?>>[];
+      for (var i = 0; i < tries; i++) {
+        final rr = rules?.rollExpr(expr, rng);
+        if (rr == null || rr['ok'] != true) {
+          pushInto(out, sysTo(seat,
+              jsTruthy(rr?['reason']) ? jsStr(rr!['reason']) : '骰式不合法'));
+          return out;
+        }
+        attempts.add(rr);
       }
+      var best = attempts.first;
+      for (var i = 1; i < attempts.length; i++) {
+        final bt = raNum(best['total']);
+        final ct = raNum(attempts[i]['total']);
+        if (modNet > 0 ? ct > bt : ct < bt) best = attempts[i];
+      }
+      String detail = jsStr(best['detail']);
+      if (tries > 1) {
+        final totals = attempts.map((a) => raNum(a['total'])).join('/');
+        detail = '${modNet > 0 ? '奖励骰' : '惩罚骰'} '
+            '$tries 次取${modNet > 0 ? '最高' : '最低'}（$totals）→ $detail';
+      }
+      res = <String, Object?>{
+        'rolls': best['rolls'],
+        'value': best['total'],
+        'detail': detail,
+      };
     } else {
       final authBase = skillBaseOf(mem,
           jsTruthy(p['skill']) ? p['skill'] : p['label'], null);

@@ -43,6 +43,7 @@
 import 'package:flutter/material.dart';
 
 import '../../../domain/js_compat.dart' show asList, asMap;
+import '../../../domain/room_rules.dart' show CocRules;
 import '../../../domain/room_types.dart' show RoomIntent, RoomRole;
 import '../room_keys.dart';
 import '../room_scope.dart';
@@ -96,6 +97,11 @@ class OpposedSheetKeys {
       ValueKey<String>('opposedSheet/defenderBase');
   static const Key counterDamage = ValueKey<String>('opposedSheet/counterDamage');
   static const Key armor = ValueKey<String>('opposedSheet/armor');
+
+  /// 连发（多发）发数选择：仅在武器每轮可发射数 > 1 时渲染。
+  static const Key shots = ValueKey<String>('opposedSheet/shots');
+  static const Key shotsMinus = ValueKey<String>('opposedSheet/shotsMinus');
+  static const Key shotsPlus = ValueKey<String>('opposedSheet/shotsPlus');
 
   // ---- P17 波3-B 新增：裁定申请的反击 / 闪避 + 等级 ----
   static const Key resolveCounterDamage =
@@ -195,6 +201,11 @@ class _OpposedSheetState extends State<OpposedSheet> {
 
   /// 攻击方是玩家时选中的武器（人物卡 `weapons` 里的一条真记录）。
   Map<String, Object?>? _weapon;
+
+  /// 连发（多发）发数：仅当所选武器每轮可发射上限 > 1 时可选。
+  /// CoC7：第 2 发起每多发一发 +1 枚惩罚骰（由域层 `_resolveAttack` 计算，
+  /// 这里只选发数，不重复规则）。
+  int _shots = 1;
   final TextEditingController _attSkill = TextEditingController(text: '格斗');
   final TextEditingController _attBase = TextEditingController(text: '50');
   final TextEditingController _attDamage = TextEditingController(text: '1D6');
@@ -365,7 +376,10 @@ class _OpposedSheetState extends State<OpposedSheet> {
                 display: _attUnit?.label ?? '未选',
                 title: '选择攻击方',
                 onPicked: (RoomUnitOption o) => setState(() {
-                  if (_attUnit?.value != o.value) _weapon = null;
+                  if (_attUnit?.value != o.value) {
+                    _weapon = null;
+                    _shots = 1;
+                  }
                   _attUnit = o;
                 }),
               ),
@@ -388,6 +402,12 @@ class _OpposedSheetState extends State<OpposedSheet> {
                   label: '攻击方伤害骰式（如 1D6 / 2D6+1）',
                 ),
               ],
+              // 连发：玩家用多发武器（perRound 上限 > 1）时可选择发数。
+              // 多发按 CoC7 每多一发加惩罚骰（域层结算），这里只选发数。
+              if (_attUnit != null &&
+                  !_unitWithoutCard(_attUnit) &&
+                  _burstMaxFor(_weapon) > 1)
+                _shotsRow(_burstMaxFor(_weapon)),
               UnitPickerField(
                 key: OpposedSheetKeys.defender,
                 label: '防守方',
@@ -555,7 +575,10 @@ class _OpposedSheetState extends State<OpposedSheet> {
       onTap: () async {
         final picked = await _pickWeapon(context, list);
         if (picked == null || !mounted) return;
-        setState(() => _weapon = picked);
+        setState(() {
+          _weapon = picked;
+          _shots = 1;
+        });
       },
     );
   }
@@ -585,6 +608,53 @@ class _OpposedSheetState extends State<OpposedSheet> {
             ),
         ],
       ),
+    );
+  }
+
+  /// 本武器每轮可发射上限（"1(3)" → 3；"1" → 1）。规则源在 [CocRules]。
+  int _burstMaxFor(Map<String, Object?>? w) {
+    if (w == null) return 1;
+    return const CocRules().burstMaxOf(w['perRound']);
+  }
+
+  /// 连发（多发）发数选择器：仅在武器每轮可发射数 > 1 时出现。
+  Widget _shotsRow(int max) {
+    final n = _shots.clamp(1, max);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      mainAxisSize: MainAxisSize.min,
+      children: <Widget>[
+        Text(
+          '连发发数（本武器每轮最多 $max 发；第 2 发起每多发一发 +1 惩罚骰）',
+          style: const TextStyle(fontSize: 12),
+        ),
+        Wrap(
+          spacing: 6,
+          runSpacing: 6,
+          crossAxisAlignment: WrapCrossAlignment.center,
+          children: <Widget>[
+            RoomTap(
+              key: OpposedSheetKeys.shotsMinus,
+              label: '− 一发',
+              hint: '减少连发发数',
+              enabled: n > 1,
+              onTap: () => setState(() => _shots = (n - 1).clamp(1, max).toInt()),
+            ),
+            Text(
+              '连发 $n 发',
+              key: OpposedSheetKeys.shots,
+              style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
+            ),
+            RoomTap(
+              key: OpposedSheetKeys.shotsPlus,
+              label: '+ 一发',
+              hint: '增加连发发数（多发加惩罚骰）',
+              enabled: n < max,
+              onTap: () => setState(() => _shots = (n + 1).clamp(1, max).toInt()),
+            ),
+          ],
+        ),
+      ],
     );
   }
 
@@ -801,7 +871,9 @@ class _OpposedSheetState extends State<OpposedSheet> {
       'defender': defender,
       'weapon': weapon,
       'armor': <String, Object?>{'value': _parseArmor(_armor.text)},
-      'shots': 1,
+      // 连发发数：玩家多发武器可选；怪物 / 单发武器恒为 1（域层再按
+      // burstMax 夹紧一次，超出即回落单发）。
+      'shots': _shots.clamp(1, _burstMaxFor(_weapon)).toInt(),
     });
   }
 

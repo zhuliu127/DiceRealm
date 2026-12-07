@@ -28,8 +28,9 @@ import '../view/scene_view.dart'
     show sceneCheckProgress, sceneCheckSteps, sceneCheckCursor;
 import '../view/sheet_view.dart' show skillRows;
 import 'gp_pl_char_card.dart' show selfLocked;
-import 'room_button_size.dart' show RoomBtnSize, RoomTapTile, clampBtnText;
+import 'room_button_size.dart' show RoomBtnSize, RoomTapTile;
 import 'room_panel_kit.dart';
+import 'ra_mod_confirm.dart' show confirmRaModsForRoll;
 import '../room_text.dart';
 
 /// 场景检定（玩家侧）内部稳定 key。
@@ -170,10 +171,9 @@ class _GpSceneCheckPlState extends State<GpSceneCheckPl> {
               ],
             ),
             const SizedBox(height: 6),
-            // ★ v2.51.6（用户需求 5）：场景检定可加奖励 / 惩罚骰，复用
-            //   RoomUiLocal 的互斥与夹取（0–5，切一边清空另一边）。
-            _modRow(scope),
-            const SizedBox(height: 4),
+            // ★ v2.51.13（需求 3）：场景检定栏**移除**奖励 / 惩罚骰步进器，
+            //   改由底部工具栏统一选择（对所有投骰生效），投骰前弹确认。
+            //   本栏只保留「用我的技能检定」一个主动检定按钮。
             // ★ P16：本栏唯一的长按钮 → 拉满整行、高 40。
             //   改前是 `Align(centerLeft)` + `minSize 140`：按钮宽随技能名
             //   在 140~200 之间跳，和上面的 chip 组不成体系。
@@ -196,9 +196,12 @@ class _GpSceneCheckPlState extends State<GpSceneCheckPl> {
     );
   }
 
-  void _roll(String? skill) {
+  Future<void> _roll(String? skill) async {
     if (skill == null) return;
     final scope = RoomScope.read(context);
+    // ★ v2.51.13（需求 3）：玩家带着奖励 / 惩罚骰检定前弹一次确认（可取消）。
+    if (!await confirmRaModsForRoll(context)) return;
+    if (!mounted) return;
     scope.controller.sendIntent(
       RoomIntent.dice,
       <String, Object?>{
@@ -207,91 +210,10 @@ class _GpSceneCheckPlState extends State<GpSceneCheckPl> {
         // ★ 只给技能名；技能值由权威端 `skillBaseOf` 取，客户端不自报 base。
         'skill': skill,
         'label': skill,
-        // ★ v2.51.6（用户需求 5）：奖惩骰随检定一起发；互斥与夹取已在
-        //   RoomUiLocal 做过，这里原样透传，权威端 `diceDirect` 读取。
+        // ★ 奖惩骰随检定一起发（工具栏统一选择的全局奖惩骰）。
         'bonus': scope.local.bonus,
         'penalty': scope.local.penalty,
       },
-    );
-  }
-
-  /// 奖惩骰行：本身订阅 `scope.local`，点数字立即刷新（RoomScope 只订阅
-  /// 会话，不订阅本地态，见 gp_dice_bar.dart 同款处理）。
-  Widget _modRow(RoomScope scope) {
-    return ListenableBuilder(
-      listenable: scope.local,
-      builder: (_, _) {
-        final local = scope.local;
-        // ★ P16/×2.0：用 Wrap 而不是 Row —— 三档大字号下两个三段式
-        //   步进器总宽会超过窄栏（实测 105dp 溢出），Wrap 让「惩罚」整块
-        //   换到下一行，横向永不溢出；`clampBtnText` 再把这些固定尺寸
-        //   小按钮的文字缩放钳到 1.0（与工具栏同一口径）。
-        return Wrap(
-          spacing: 8,
-          runSpacing: 4,
-          crossAxisAlignment: WrapCrossAlignment.center,
-          children: <Widget>[
-            Text('奖惩骰', style: Theme.of(context).textTheme.bodySmall),
-            clampBtnText(
-              _modStepper(
-                name: '奖励',
-                value: local.bonus,
-                minusKey: GpSceneCheckPlKeys.bonusMinus,
-                valueKey: GpSceneCheckPlKeys.bonus,
-                resetKey: GpSceneCheckPlKeys.bonusReset,
-                onSet: local.setBonus,
-              ),
-            ),
-            clampBtnText(
-              _modStepper(
-                name: '惩罚',
-                value: local.penalty,
-                minusKey: GpSceneCheckPlKeys.penaltyMinus,
-                valueKey: GpSceneCheckPlKeys.penalty,
-                resetKey: GpSceneCheckPlKeys.penaltyReset,
-                onSet: local.setPenalty,
-              ),
-            ),
-          ],
-        );
-      },
-    );
-  }
-
-  Widget _modStepper({
-    required String name,
-    required int value,
-    required Key minusKey,
-    required Key valueKey,
-    required Key resetKey,
-    required ValueChanged<int> onSet,
-  }) {
-    const Size cell = Size(40, 32);
-    return Row(
-      mainAxisSize: MainAxisSize.min,
-      children: <Widget>[
-        RoomTap(
-          key: minusKey,
-          icon: Icons.remove,
-          hint: '$name骰 −1（最低 0）',
-          minSize: cell,
-          onTap: () => onSet(value - 1),
-        ),
-        RoomTap(
-          key: valueKey,
-          label: '$name$value',
-          hint: '点按 $name骰 +1（0–5，与另一侧互斥）',
-          minSize: cell,
-          onTap: () => onSet(value + 1),
-        ),
-        RoomTap(
-          key: resetKey,
-          icon: Icons.restart_alt,
-          hint: '$name骰归零',
-          minSize: cell,
-          onTap: () => onSet(0),
-        ),
-      ],
     );
   }
 }

@@ -70,6 +70,7 @@ import '../sheets/sheet_opposed.dart' show showOpposedSheet;
 import '../sheets/sheet_treat.dart' show openTreatSheet;
 import 'room_button_size.dart' show RoomBtnSize, clampBtnText;
 import 'room_panel_kit.dart';
+import 'ra_mod_confirm.dart' show confirmRaModsForRoll;
 
 /// 窄档阈值：低于该可用宽度时把骰子条拆成两组 Wrap（避免末尾孤行）。
 const double _kGroupBelowWidth = 600;
@@ -248,11 +249,19 @@ class _GpDiceBarState extends State<GpDiceBar> {
   }
 
   /// 发一次「直接掷」。**只给 op + p，信封形状由会话组装。**
-  void _roll(String expr) {
+  ///
+  /// ★ v2.51.13（需求 3）：玩家带着奖励 / 惩罚骰投骰前弹一次确认（可取消），
+  ///   KP 不弹（KP 的奖惩骰是主动设定的骰制，不属误选场景）。
+  Future<void> _roll(String expr) async {
     final scope = RoomScope.read(context);
     final local = scope.local;
     final trimmed = expr.trim();
     if (trimmed.isEmpty) return;
+    if (scope.session.role != RoomRole.kp &&
+        !await confirmRaModsForRoll(context)) {
+      return;
+    }
+    if (!mounted) return;
     scope.controller.sendIntent(
       RoomIntent.dice,
       <String, Object?>{
@@ -417,18 +426,23 @@ class _GpDiceBarState extends State<GpDiceBar> {
           enabled: gate.can('combat.roll') && !locked,
           hint: locked ? blockedHint : '战技检定：掷 1D100 并广播骰点',
           minSize: RoomBtnSize.diceTile,
-          onTap: () => controller.sendIntent(
-            RoomIntent.dice,
-            <String, Object?>{
-              'expr': '1D100',
-              'label': '战技',
-              'skill': '战技',
-              'direct': true,
-              'bonus': local.bonus,
-              'penalty': local.penalty,
-              if (local.darkRoll) 'secret': true,
-            },
-          ),
+          onTap: () async {
+            // ★ v2.51.13（需求 3）：玩家投骰前确认奖惩骰（战技仅玩家可见）。
+            if (!await confirmRaModsForRoll(context)) return;
+            if (!context.mounted) return;
+            controller.sendIntent(
+              RoomIntent.dice,
+              <String, Object?>{
+                'expr': '1D100',
+                'label': '战技',
+                'skill': '战技',
+                'direct': true,
+                'bonus': local.bonus,
+                'penalty': local.penalty,
+                if (local.darkRoll) 'secret': true,
+              },
+            );
+          },
         ),
       // ★ 2.34.0 / I16（PV-2）：「治疗」从 room_game_page.dart 的 mainActions
       //   移到骰子条尾组，紧邻「战技」右侧。只开本机弹层、不发 intent，

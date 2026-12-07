@@ -29,6 +29,8 @@ import 'package:dice_realm/ui/room/widgets/gp_dice_bar.dart'
 import 'package:dice_realm/ui/room/sheets/sheet_san_check.dart'
     show SanCheckSheet, SanCheckSheetKeys;
 import 'package:dice_realm/ui/room/widgets/room_panel_kit.dart' show RoomTap;
+import 'package:dice_realm/ui/room/widgets/ra_mod_confirm.dart'
+    show RaModConfirmKeys;
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -249,6 +251,13 @@ void main() {
       f.clearSent();
       await tester.tap(find.byKey(GpDiceBarKeys.expr('1D100')));
       await tester.pump();
+      await tester.pump(const Duration(milliseconds: 350));
+      // ★ v2.51.13（需求 3）：玩家带奖惩骰投骰先弹确认（可取消）→ 点「继续投骰」。
+      expect(find.byKey(RaModConfirmKeys.cont), findsOneWidget,
+          reason: '带奖励骰投骰应弹确认弹窗');
+      await tester.tap(find.byKey(RaModConfirmKeys.cont));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 350));
 
       final Map<String, Object?>? wire = f.lastSent(op: 'dice');
       expect(wire, isNotNull, reason: '没发出 dice 意图');
@@ -277,6 +286,12 @@ void main() {
       f.clearSent();
       await tester.tap(find.byKey(GpDiceBarKeys.expr('1D100')));
       await tester.pump();
+      await tester.pump(const Duration(milliseconds: 350));
+      // ★ v2.51.13（需求 3）：带惩罚骰投骰先弹确认 → 继续。
+      expect(find.byKey(RaModConfirmKeys.cont), findsOneWidget);
+      await tester.tap(find.byKey(RaModConfirmKeys.cont));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 350));
 
       final Map<String, Object?> p = asMap(f.lastSent(op: 'dice')!['p']);
       expect(p['bonus'], 0, reason: 'bonus 不是 0：$p');
