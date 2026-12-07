@@ -17,6 +17,7 @@
 //    端口间接持有）；widget / view / painter / sheets 一律不碰 Host。
 // ============================================================
 
+import 'dart:collection';
 import '../../domain/js_compat.dart';
 import '../../domain/room_model_client.dart';
 import '../../domain/room_model_envelope.dart' show cloneRoomMap;
@@ -122,7 +123,10 @@ class LocalLoopbackSession extends RoomSession {
 
   @override
   Map<String, Object?> get state {
-    if (role == RoomRole.kp) return host.state;
+    // ★ 2.51.8 审计 P3-5：KP 视角也只能拿到只读视图，写口只留在 RoomHost。
+    if (role == RoomRole.kp) {
+      return UnmodifiableMapView<String, Object?>(host.state);
+    }
     final c = clients[seat];
     // 未注册时给空态而不是抛异常：房间页/入口页在 attach 之前也可能读。
     return c == null ? const <String, Object?>{} : c.state;

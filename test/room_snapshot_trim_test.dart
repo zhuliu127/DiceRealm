@@ -163,19 +163,22 @@ void main() {
       expect(_seqs(h), <int>[0]);
     });
 
-    test('⑤ adoptSave 只留一条存档点快照：深回退同样退到空状态', () {
+    test('⑤ adoptSave 只留一条存档点快照：回退到存档点之前被拒绝（2.51.8）', () {
       final h = _host(1);
       _attachTwo(h);
       _chat(h, 'a');
       final save = h.save();
       final r = RoomHost(roomHostOpts(snapshotEvery: 1, snapshotLimit: 3))
         ..adoptSave(save);
-      expect(_seqs(r), <int>[h.log.seq],
+      final saveSeq = r.log.seq;
+      expect(_seqs(r), <int>[saveSeq],
           reason: 'adoptSave 只留一条 seq=save.seq 的快照');
-      r.rollback(1); // target=0 早于唯一快照
-      _assertSelfConsistent(r, 0, 'adoptSave 深回退');
-      expect(asList(r.state['chats']), isEmpty);
-      expect(_seqs(r), <int>[0]);
+      r.rollback(1); // target=0 早于唯一快照 → 存档外历史不可重建
+      expect(r.state['seq'], r.log.seq, reason: 'adoptSave 深回退 no-op：水位必须相等');
+      expect(r.log.seq, saveSeq);
+      expect(asList(r.state['chats']), isNotEmpty,
+          reason: '★ 审计 P0-02：不能退成空房');
+      expect(_seqs(r), <int>[saveSeq]);
       expect(() => r.rollback(1), returnsNormally);
     });
   });

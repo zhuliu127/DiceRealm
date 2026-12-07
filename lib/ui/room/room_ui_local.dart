@@ -105,6 +105,11 @@ class RoomUiLocal extends ChangeNotifier {
   // KP 左窄栏的本地候选怪（不进事件流，随 combat.start 送）。
   final List<Map<String, Object?>> pendingActors = <Map<String, Object?>>[];
 
+  /// ★ 2.51.8 审计 P1-29：被移除的候选单位 id 墓碑。
+  /// 没有它时 `_publishPool` 每轮都会从 `hostRead.localActors` 把删掉的怪补回来，
+  /// 权威池永远删不掉。
+  final Set<String> removedActorIds = <String>{};
+
   // ---- 手绘板（块 10 PL） ----
   BoardMode boardMode = BoardMode.draw;
   int boardPage = 0;
@@ -206,6 +211,8 @@ class RoomUiLocal extends ChangeNotifier {
 
   /// 显示一条块级 banner 提示，[ttl] 后自动清除（默认 2s）。
   void showNotice(String text, {Duration ttl = const Duration(seconds: 2)}) {
+    // ★ 2.51.8 审计 P3-4：页面退出时仍在飞的 autoSave 失败提示不得打到已销毁的 notifier。
+    if (_disposed) return;
     _noticeTimer?.cancel();
     notice = text;
     notifyListeners();
@@ -619,8 +626,11 @@ class RoomUiLocal extends ChangeNotifier {
     if (changed) notifyListeners();
   }
 
+  bool _disposed = false;
+
   @override
   void dispose() {
+    _disposed = true;
     _noticeTimer?.cancel();
     _noticeTimer = null;
     for (final Timer? t in _optoastTimers.values) {

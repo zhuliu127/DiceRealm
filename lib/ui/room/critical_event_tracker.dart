@@ -434,6 +434,9 @@ class CriticalEventTracker {
         subtitle: EventBannerCopy.deathSubtitle(),
         art: _artOf(CriticalEventKind.death),
       ));
+    } else if (!cur.dead && prev.dead) {
+      // ★ 2.51.9 审计 P2-06：复活后再次死亡应重新弹一次，不能永久去重。
+      _emitted.remove('death:$seat');
     }
 
     // ---- 永久疯狂（SAN 归零 → 撕卡）----
@@ -445,6 +448,8 @@ class CriticalEventTracker {
         subtitle: EventBannerCopy.rippedSubtitle(),
         art: _artOf(CriticalEventKind.ripped),
       ));
+    } else if (!cur.permanentlyMad && prev.permanentlyMad) {
+      _emitted.remove('ripped:$seat');
     }
 
     // ---- 临时疯狂 ----
@@ -477,7 +482,10 @@ class CriticalEventTracker {
       out.add(CriticalEvent(
         key: 'madness:symptom:$seat:${cur.madnessCount}',
         kind: CriticalEventKind.madness,
-        title: EventBannerCopy.newSymptomTitle(cur.name),
+        title: EventBannerCopy.newSymptomTitle(
+          cur.name,
+          cur.madnessCount - prev.madnessCount,
+        ),
         subtitle: '',
         art: _artOf(CriticalEventKind.madness),
       ));

@@ -233,6 +233,13 @@ class KpDangerAction extends StatefulWidget {
 class _KpDangerActionState extends State<KpDangerAction> {
   bool _armed = false;
 
+  // ★ 2.51.8 审计 P3：enabled 由 false 恢复时复位二次确认，避免一次点击直接执行。
+  @override
+  void didUpdateWidget(KpDangerAction oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.enabled != widget.enabled) _armed = false;
+  }
+
   @override
   Widget build(BuildContext context) {
     return RoomTap(

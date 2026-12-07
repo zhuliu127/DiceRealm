@@ -208,9 +208,20 @@ const List<Map<String, Object?>> summaryTable = <Map<String, Object?>>[
 /// 返回 `{kind:'bout'|'phobia'|'mania', no, src}`：
 ///   1-8 → kind='bout'（src = boutTable 条目）；
 ///   9 → kind='phobia'、10 → kind='mania'（src = 对应 100 表随机一条）。
+/// ★ 2.51.9 审计 P3-2：rng 可能返回 1.0（测试替身/边界），不能让它
+/// 产生越界索引；正常随机 [0,1) 的行为完全不变。
+int _pickIndex(double x, int length) {
+  if (length <= 0) return 0;
+  if (x <= 0) return 0;
+  if (x >= 1) return length - 1;
+  return (x * length).floor();
+}
+
+int _d10(double x) => 1 + _pickIndex(x, 10);
+
 Map<String, Object?> rollTable([JsRng? rng]) {
   final r = rng ?? nowRng;
-  final no = 1 + (r() * 10).floor();
+  final no = _d10(r());
   final row = boutTable[no - 1];
   final link = row['link'];
   if (!jsTruthy(link)) return <String, Object?>{'kind': 'bout', 'no': no, 'src': row};
@@ -219,7 +230,7 @@ Map<String, Object?> rollTable([JsRng? rng]) {
   return <String, Object?>{
     'kind': link,
     'no': no,
-    'src': arr[(r() * arr.length).floor()],
+    'src': arr[_pickIndex(r(), arr.length)],
   };
 }
 
@@ -227,7 +238,7 @@ Map<String, Object?> rollTable([JsRng? rng]) {
 /// 返回 `{kind:'sum'|'phobia'|'mania', no, src}`
 Map<String, Object?> rollSummary([JsRng? rng]) {
   final r = rng ?? nowRng;
-  final no = 1 + (r() * 10).floor();
+  final no = _d10(r());
   final row = summaryTable[no - 1];
   final link = row['link'];
   if (!jsTruthy(link)) return <String, Object?>{'kind': 'sum', 'no': no, 'src': row};
@@ -236,7 +247,7 @@ Map<String, Object?> rollSummary([JsRng? rng]) {
   return <String, Object?>{
     'kind': link,
     'no': no,
-    'src': arr[(r() * arr.length).floor()],
+    'src': arr[_pickIndex(r(), arr.length)],
   };
 }
 
@@ -279,7 +290,7 @@ Map<String, Object?>? roll(Object? type, bool permanent, [JsRng? rng]) {
   } else {
     final src = pool(t);
     if (src.isEmpty) return null;
-    final p = src[((rng ?? nowRng)() * src.length).floor()];
+    final p = src[_pickIndex((rng ?? nowRng)(), src.length)];
     s = <String, Object?>{
       'type': t,
       'name': p['name'],
@@ -296,7 +307,7 @@ Map<String, Object?>? roll(Object? type, bool permanent, [JsRng? rng]) {
     'permanent': permanent,
     // 规则书：临时疯狂持续 1D10 轮。这里随机 1-10 轮。
     // ⚠️ 原码这里用的是 Math.random（不是注入的 rng），照抄。
-    'rounds': permanent ? 0 : (1 + (nowRng() * 10).floor()),
+    'rounds': permanent ? 0 : _d10(nowRng()),
     'at': nowMillis(),
   };
 }
@@ -321,7 +332,7 @@ Map<String, Object?>? make(
     'permanent': permanent,
     'rounds': permanent
         ? 0
-        : ((rounds ?? 0) != 0 ? rounds : (1 + (nowRng() * 10).floor())),
+        : ((rounds ?? 0) != 0 ? rounds : _d10(nowRng())),
     'at': nowMillis(),
   };
 }

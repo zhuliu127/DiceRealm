@@ -143,6 +143,8 @@ class WsCloudSocket implements CloudSocket {
 
   @override
   Future<void> connect(String url) async {
+    // ★ 2.51.8 审计 P2：重复 connect 必须先关旧连接与订阅，否则双监听。
+    await close();
     final WebSocket ws = await WebSocket.connect(url).timeout(timeout);
     _ws = ws;
     ws.listen(
@@ -363,6 +365,17 @@ class CloudRoomHostLink {
   String _wsBase = '';
   bool _started = false;
   bool _disposed = false;
+  // ★ 2.51.8 审计 P2：并发 start（重连 Timer + 手动重进）会产生双 WS 互相覆盖。
+  bool _starting = false;
+
+  // ★ 2.51.8 审计 P1-3：中继 WS 断开后必须自动重连（旧实现只置标志，
+  //   网络一抖就永久掉线，公网房间只能等用户手动重进）。
+  Timer? _retryTimer;
+  int _retryAttempt = 0;
+  String _lastName = '';
+  String _lastKpName = '';
+  int _lastMaxPlayers = 6;
+  bool _lastAllowSpectate = true;
 
   /// cid → seat（中继给的投递地址 → 应用层座位）。
   final Map<String, String> _seatOfCid = <String, String>{};
@@ -460,6 +473,15 @@ class CloudRoomHostLink {
     if (_disposed) {
       return const CloudHostStart(ok: false, error: '已关闭');
     }
+    if (_starting || _started) {
+      return CloudHostStart(ok: false, code: code, base: base, error: '正在连接中');
+    }
+    _starting = true;
+    try {
+    _lastName = name;
+    _lastKpName = kpName;
+    _lastMaxPlayers = maxPlayers;
+    _lastAllowSpectate = allowSpectate;
     if (code.isEmpty || hostToken.isEmpty) {
       final CloudHostStart reg = await registerRoom(
         base: base,
@@ -499,10 +521,14 @@ class CloudRoomHostLink {
     );
     _ready = null;
     _started = ok.ok;
+    if (ok.ok) _retryAttempt = 0;
     // ★ 连上之后立刻上报一次房间状态：中继只在收到 `hub.meta` 时才更新
     //   目录里的 status / last_seen，否则房间会永远显示「招募中」。
     if (ok.ok) _publishMetaIfChanged(force: true);
     return ok;
+    } finally {
+      _starting = false;
+    }
   }
 
   /// 权威端出站计划 → 中继。
@@ -537,6 +563,8 @@ class CloudRoomHostLink {
     if (_disposed) return;
     _disposed = true;
     _started = false;
+    _retryTimer?.cancel();
+    _retryTimer = null;
     _socket.onText = null;
     _socket.onClosed = null;
     await _socket.close();
@@ -585,6 +613,30 @@ class CloudRoomHostLink {
     if (w != null && !w.isCompleted) {
       w.complete(CloudHostStart(ok: false, code: code, base: base, error: '连接被关闭'));
     }
+    _scheduleReconnect();
+  }
+
+  /// ★ 2.51.8 审计 P1-3：指数退避重连（1s→2s→4s→8s→16s→30s 封顶）。
+  void _scheduleReconnect() {
+    if (_disposed || _retryTimer != null || code.isEmpty) return;
+    final int attempt = _retryAttempt++;
+    const List<int> waits = <int>[1000, 2000, 4000, 8000, 16000, 30000];
+    _retryTimer = Timer(Duration(milliseconds: waits[attempt.clamp(0, waits.length - 1)]), () async {
+      _retryTimer = null;
+      if (_disposed) return;
+      final CloudHostStart r = await start(
+        name: _lastName,
+        kpName: _lastKpName,
+        maxPlayers: _lastMaxPlayers,
+        allowSpectate: _lastAllowSpectate,
+      );
+      if (r.ok) {
+        _retryAttempt = 0;
+        _publishMetaIfChanged(force: true);
+      } else if (!_disposed) {
+        _scheduleReconnect();
+      }
+    });
   }
 
   void _onPeerOpen(Map<String, Object?> msg) {
@@ -607,8 +659,8 @@ class CloudRoomHostLink {
     }
     if (bound.isNotEmpty) seat = bound;
     if (seat.isEmpty) return;
-    _seatOfCid[cid] = seat;
-    _cidOfSeat[seat] = cid;
+    // ★ 2.51.8 审计 P2：先 attachPeer，被拒的连接不得写入 cid↔seat 映射
+    //   （旧实现先登记再拒绝，被踢连接仍可按该 seat 路由）。
     // ★ 「谁在房间里」仍然由权威端（room_model_host_core#attachPeer）说了算，
     //   中继只是报告「有个连接来了」。rejoin（同座重连）不动 ready 状态。
     final AttachPeerResult added = host.attachPeer(<String, Object?>{
@@ -786,6 +838,10 @@ class CloudRoomClient {
   bool _disposed = false;
   String _joinKind = '';
 
+  // ★ 2.51.8 审计 P1-3：与 Host 同口径的指数退避重连。
+  Timer? _retryTimer;
+  int _retryAttempt = 0;
+
   /// 本次连接实际使用的稳定设备标识（join body 与 WS `d=` 必须是同一个值）。
   String get _effectiveDeviceId =>
       deviceId.isNotEmpty ? deviceId : ensureCloudDeviceId();
@@ -841,6 +897,7 @@ class CloudRoomClient {
     _ready = null;
     if (r.ok) {
       connected = true;
+      _retryAttempt = 0;
       _flush();
     }
     return r;
@@ -870,6 +927,8 @@ class CloudRoomClient {
   Future<void> dispose() async {
     if (_disposed) return;
     _disposed = true;
+    _retryTimer?.cancel();
+    _retryTimer = null;
     _socket.onText = null;
     _socket.onClosed = null;
     await _socket.close();
@@ -918,6 +977,25 @@ class CloudRoomClient {
       w.complete(const CloudJoinResult(ok: false, error: '连接被关闭'));
     }
     onChange?.call();
+    _scheduleReconnect();
+  }
+
+  /// ★ 2.51.8 审计 P1-3：断线自动重连，成功后补一次全量同步。
+  void _scheduleReconnect() {
+    if (_disposed || _retryTimer != null) return;
+    final int attempt = _retryAttempt++;
+    const List<int> waits = <int>[1000, 2000, 4000, 8000, 16000, 30000];
+    _retryTimer = Timer(Duration(milliseconds: waits[attempt.clamp(0, waits.length - 1)]), () async {
+      _retryTimer = null;
+      if (_disposed) return;
+      final CloudJoinResult r = await connect();
+      if (r.ok) {
+        _retryAttempt = 0;
+        requestSync();
+      } else if (!_disposed) {
+        _scheduleReconnect();
+      }
+    });
   }
 
   void _deliverText(String text) {

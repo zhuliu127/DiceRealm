@@ -335,6 +335,9 @@ class _AvatarPickerState extends State<AvatarPicker> {
       // 路径可能与旧值相同（更换时写回同一个文件）—— 仍要 bump 代次，强制刷新。
       setState(() => _thumbRevision++);
       widget.onChanged(rel);
+    } catch (e) {
+      // ★ 2.51.8 审计 P2：选图/裁切/导入的平台异常不能静默吞掉。
+      if (mounted) _toast('选图失败：$e');
     } finally {
       if (mounted) setState(() => _busy = false);
     }

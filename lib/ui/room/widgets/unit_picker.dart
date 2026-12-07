@@ -270,6 +270,8 @@ class UnitPickerField extends StatelessWidget {
                 title: title,
                 allowAll: allowAll,
               );
+              // ★ 2.51.8 审计 P3：弹层打开期间页面可能已销毁，回调前必须验活。
+              if (!context.mounted) return;
               if (picked != null) onPicked(picked);
             }
           : null,

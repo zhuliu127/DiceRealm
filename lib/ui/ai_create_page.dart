@@ -219,6 +219,8 @@ class AiCreatePage extends StatefulWidget {
 }
 
 class _AiCreatePageState extends State<AiCreatePage> {
+  // ★ 2.51.8 审计 P2：防双击重复落库。
+  bool _saving = false;
   final _desc = TextEditingController();
 
   LiveAiRunner? _live;
@@ -460,6 +462,16 @@ class _AiCreatePageState extends State<AiCreatePage> {
   /// 落库路径与向导末步保存**同一套**（`recalc` → `repo.save` → 提示），
   /// 不另写一份仓库写入；id 撞车时同样换一个，绝不覆盖已有卡。
   Future<void> _useThis(Character c, String note) async {
+    if (_saving) return;
+    _saving = true;
+    try {
+      await _useThisInner(c, note);
+    } finally {
+      _saving = false;
+    }
+  }
+
+  Future<void> _useThisInner(Character c, String note) async {
     final repo = RepoScope.read(context);
     final messenger = ScaffoldMessenger.of(context);
     final navigator = Navigator.of(context);
@@ -469,8 +481,15 @@ class _AiCreatePageState extends State<AiCreatePage> {
       c.raw['id'] = uid();
     }
     recalc(c);
-    await repo.save(c);
+    final bool ok = await repo.save(c);
     if (!mounted) return;
+    if (!ok) {
+      messenger.showSnackBar(SnackBar(
+        content: Text('保存失败：${repo.lastError ?? '写盘错误'}'),
+        backgroundColor: Palette.danger,
+      ));
+      return;
+    }
     messenger.showSnackBar(
       SnackBar(content: Text('已保存「${c.characterName}」')),
     );

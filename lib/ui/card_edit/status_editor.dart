@@ -681,7 +681,8 @@ class _MadnessRow extends StatelessWidget {
                   '${mad.labelOf(entry['type'])}　${jsStr(entry['name'])}',
                   style: TextStyle(fontSize: 13, color: Palette.text),
                 ),
-                if (jsStr(entry['desc']).isNotEmpty)
+                // ★ 2.51.8 审计 P3：缺 desc 时不再渲染一行 'null'。
+                if (entry['desc'] != null && jsStr(entry['desc']).isNotEmpty)
                   Text(
                     jsStr(entry['desc']),
                     style: TextStyle(

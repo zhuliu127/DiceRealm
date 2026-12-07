@@ -73,8 +73,9 @@ class _GpPlNotesState extends State<GpPlNotes> {
   }
 
   /// 本机读写（异步但零 I/O；不产生任何 intent）。
-  Future<void> _reload() async {
-    final scope = RoomScope.read(context);
+  Future<void> _reload([RoomScope? scopeArg]) async {
+    // ★ 2.51.8 审计 P2：允许调用方预先捕获 scope，避免 await 后再读已销毁的 context。
+    final scope = scopeArg ?? RoomScope.read(context);
     final session = scope.session;
     final rows = await scope.controller.notes.load(session.code, session.seat);
     if (!mounted) return;
@@ -88,14 +89,16 @@ class _GpPlNotesState extends State<GpPlNotes> {
     final session = scope.session;
     _draft.clear();
     await scope.controller.notes.add(session.code, session.seat, text);
-    await _reload();
+    if (!mounted) return;
+    await _reload(scope);
   }
 
   Future<void> _remove(String id) async {
     final scope = RoomScope.read(context);
     final session = scope.session;
     await scope.controller.notes.remove(session.code, session.seat, id);
-    await _reload();
+    if (!mounted) return;
+    await _reload(scope);
   }
 
   @override

@@ -139,7 +139,7 @@ void main() {
       expect(h.snapshots.first.seq, 0);
     });
 
-    test('adoptSave 之后深回退到存档点之前：不崩溃、水位相等、基线重建', () {
+    test('adoptSave 之后回退到存档点之前：拒绝且状态不丢（2.51.8 审计 P0-02）', () {
       final h = _host(snapshotEvery: 1);
       _attachTwo(h);
       _chat(h, 'a');
@@ -150,12 +150,14 @@ void main() {
           reason: 'adoptSave 只留一条 seq=save.seq 的快照');
 
       expect(() => restored.rollback(1), returnsNormally,
-          reason: 'F3：存档点之后深回退崩溃');
+          reason: '存档点之前的日志不存在，回退必须是安全的 no-op');
+      expect(restored.log.seq, saveSeq, reason: '不得把日志退到存档点之前');
       expect(restored.state['seq'], restored.log.seq,
-          reason: 'F3：adoptSave + 深回退后水位分叉');
-      expect(restored.log.seq, 0);
-      expect(restored.snapshots, isNotEmpty, reason: 'F3：快照表被清空');
-      expect(restored.snapshots.first.seq, 0, reason: 'F3：应重建 seq0 基线');
+          reason: '状态水位与日志水位必须相等');
+      expect(restored.snapshots.map((s) => s.seq).toList(), <int>[saveSeq],
+          reason: '存档点快照必须保留');
+      expect(asList(restored.state['chats']), isNotEmpty,
+          reason: '★ 审计 P0-02：绝不能退成空房');
       // 再来一次仍然不崩
       expect(() => restored.rollback(1), returnsNormally);
     });

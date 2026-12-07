@@ -25,6 +25,7 @@ import '../../net/cloud_room_backup.dart'
         BackupWriteResult,
         CloudBackupService,
         CloudRoomResumeResult,
+        clearActiveCloudBackup,
         resumeErrorText;
 import '../../repo/recent_room_credential.dart'
     show
@@ -151,6 +152,23 @@ class RoomResumeService {
   // ----------------------------------------------------------
   // 云端：KP / 玩家
   // ----------------------------------------------------------
+  /// ★ 2.51.8 审计 P2-6：openSave 抛错时要先释放已建立的 cloud WS/boot。
+  Future<bool> _openSaveOrDispose(
+    RoomBoot boot,
+    Map<String, Object?> save,
+  ) async {
+    try {
+      await boot.controller.openSave(save);
+      return true;
+    } catch (_) {
+      // ★ 2.51.8 审计 P2-7：仅云端续玩路径清运行时备份上下文（不能放进
+      //   RoomBoot.dispose，否则本机房间 boot 会误清别的云端房上下文）。
+      clearActiveCloudBackup();
+      boot.dispose();
+      return false;
+    }
+  }
+
   Future<ResumeRunResult> _runCloud(
     Map<String, Object?> save,
     RecentRoomCredential cred, {
@@ -196,15 +214,22 @@ class RoomResumeService {
         if (adopt) {
           final Map<String, Object?>? cloudSave = parseSave(fetched.payload);
           if (cloudSave == null) {
-            await roomBoot.controller.openSave(save);
+            if (!await _openSaveOrDispose(roomBoot, save)) {
+              return ResumeRunResult.failure('parse_failed', code);
+            }
             // 解析失败也要收尾：否则已建立的云端 WS + activeCloudBackupContext 会泄漏。
+            clearActiveCloudBackup();
             roomBoot.dispose();
             return ResumeRunResult.failure('parse_failed', code);
           }
-          await roomBoot.controller.openSave(cloudSave);
+          if (!await _openSaveOrDispose(roomBoot, cloudSave)) {
+            return ResumeRunResult.failure('parse_failed', code);
+          }
         } else {
           // 保留本机：后续上传会因 stale 被拒，不伪造成功。
-          await roomBoot.controller.openSave(save);
+          if (!await _openSaveOrDispose(roomBoot, save)) {
+            return ResumeRunResult.failure('parse_failed', code);
+          }
           _refreshCredential(cred, code, 'cloud');
           return ResumeRunResult(
             ok: true,
@@ -215,7 +240,9 @@ class RoomResumeService {
         }
       } else {
         // K1/K3：以本机为准。
-        await roomBoot.controller.openSave(save);
+        if (!await _openSaveOrDispose(roomBoot, save)) {
+          return ResumeRunResult.failure('parse_failed', code);
+        }
         // K5：本机更优 → 立即补一次上传把云端追平
         // （stale 是正常结果，不弹错、不重试风暴）。
         // ⚠️ 云端还没有备份（fetched.ok == false）时更必须上传 —— 旧条件把
@@ -256,6 +283,9 @@ class RoomResumeService {
       base: cred.base,
       code: code,
       deviceId: cred.deviceId,
+      // ★ 2.51.8 审计 P2-9：续玩必须恢复原昵称/角色，否则重连后变成匿名 player。
+      nickname: cred.nickname,
+      role: cred.role,
     );
     if (!out.ok || out.session == null) {
       return ResumeRunResult.failure(_joinErrorKey(out.error), code);
@@ -300,6 +330,7 @@ class RoomResumeService {
       injectedBase: cred.base,
       deviceId: cred.deviceId,
       nickname: cred.nickname,
+      role: cred.role,
     );
     if (!out.ok || out.session == null) {
       return ResumeRunResult.failure('lan_not_found', code);

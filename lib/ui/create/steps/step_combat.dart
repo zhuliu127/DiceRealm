@@ -51,7 +51,9 @@ class _StepCombatState extends State<StepCombat> {
 
   Future<void> _openWeaponForm({int? index}) async {
     final isEdit = index != null;
-    final init = isEdit ? asMap(_weapons[index]) : <String, Object?>{};
+    // ★ 2.51.8 审计 P2：新建武器用标准空条目，避免 jsStr(null)='null'
+    //   把分类/技能写成字面 'null'（会导致武器攻击技能为 0）。
+    final init = isEdit ? asMap(_weapons[index]) : newWeaponEntry();
     final result = await showModalBottomSheet<Map<String, Object?>>(
       context: context,
       isScrollControlled: true,
@@ -269,9 +271,10 @@ class _StepCombatState extends State<StepCombat> {
 
   Widget _weaponRow(int i) {
     final w = asMap(_weapons[i]);
-    final st = jsStr(w['skill']).isEmpty
-        ? null
-        : skillTotalOf(_c, jsStr(w['skill']));
+    // ★ 2.51.8 审计 P3：旧武器缺 skill/category 时 jsStr(null) 会显示 'null'。
+    final String skillName = w['skill'] == null ? '' : jsStr(w['skill']);
+    final String category = w['category'] == null ? '' : jsStr(w['category']);
+    final st = skillName.isEmpty ? null : skillTotalOf(_c, skillName);
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 6),
       child: Column(
@@ -291,8 +294,7 @@ class _StepCombatState extends State<StepCombat> {
                   ),
                 ),
               ),
-              if (jsStr(w['category']).isNotEmpty)
-                Pill(text: jsStr(w['category'])),
+              if (category.isNotEmpty) Pill(text: category),
               const SizedBox(width: 6),
               Text(
                 '×${jsNum(w['qty']) == 0 ? 1 : jsNum(w['qty'])}',
@@ -302,7 +304,7 @@ class _StepCombatState extends State<StepCombat> {
           ),
           const SizedBox(height: 3),
           Text(
-            '技能 ${jsStr(w['skill'])}${st != null && st.total > 0 ? '（${st.total}%）' : ''}'
+            '技能 $skillName${st != null && st.total > 0 ? '（${st.total}%）' : ''}'
             '　伤害 ${jsStr(w['damage'])}${jsStr(w['pierce']) == '√' ? '（贯穿）' : ''}'
             '　射程 ${jsStr(w['range'])}　连发 ${jsStr(w['perRound'])}'
             '　装弹 ${jsStr(w['ammo'])}　故障 ${jsStr(w['malfunction'])}',
@@ -482,7 +484,9 @@ class _WeaponFormState extends State<_WeaponForm> {
     super.initState();
     _name = TextEditingController(text: jsStr(_w['name']));
     _category = TextEditingController(
-      text: jsStr(_w['category']).isEmpty ? '自定义' : jsStr(_w['category']),
+      text: jsStr(_w['category'] ?? '').isEmpty
+          ? '自定义'
+          : jsStr(_w['category']),
     );
     _damage = TextEditingController(text: jsStr(_w['damage']));
     _range = TextEditingController(text: jsStr(_w['range']));
@@ -493,9 +497,13 @@ class _WeaponFormState extends State<_WeaponForm> {
       text: '${jsNum(_w['qty']) == 0 ? 1 : jsNum(_w['qty'])}',
     );
     _note = TextEditingController(text: jsStr(_w['note']));
-    _skill = jsStr(_w['skill']).isEmpty ? '斗殴' : jsStr(_w['skill']);
+    _skill = jsStr(_w['skill'] ?? '').isEmpty ? '斗殴' : jsStr(_w['skill']);
     _skillOptions = weaponSkillOptionsFor(widget.card, _skill);
-    _skill = _skillOptions.first.value;
+    // ★ 2.51.8 审计 P1-35：只有原技能不在选项里时才回退第一项；
+    //   旧实现无条件 first() 会把「步枪/弓」等已选技能静默重置成「斗殴」。
+    if (!_skillOptions.any((WeaponSkillOption o) => o.value == _skill)) {
+      _skill = _skillOptions.first.value;
+    }
     _pierce = jsStr(_w['pierce']) == '√' ? '√' : '×';
   }
 

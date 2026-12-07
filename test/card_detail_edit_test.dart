@@ -64,6 +64,9 @@ void main() {
       );
       await tester.pumpAndSettle();
       await tapKey(tester, 'btn_cancel_edit');
+      // ★ 2.51.8 审计 P0-04：有未保存改动时必须先确认，不能静默丢弃。
+      expect(find.text('放弃未保存的修改？'), findsOneWidget);
+      await tapKey(tester, 'btn_discard_edit');
 
       expect(repo.get('card0001')!.characterName, '测试调查员');
       expect(find.text('测试调查员'), findsWidgets);

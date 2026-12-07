@@ -51,7 +51,13 @@ String formatHistoryTime(num ms) {
   if (ms.isNaN || ms.isInfinite) return '';
   final t = ms.toInt();
   if (t <= 0) return '';
-  final d = DateTime.fromMillisecondsSinceEpoch(t);
+  // ★ 2.51.8 审计 P2：超大时间戳会让 DateTime 构造抛错，导出不能因此中断。
+  final DateTime d;
+  try {
+    d = DateTime.fromMillisecondsSinceEpoch(t);
+  } catch (_) {
+    return '';
+  }
   String p(int n) => n < 10 ? '0$n' : '$n';
   return '${d.year}-${p(d.month)}-${p(d.day)} '
       '${p(d.hour)}:${p(d.minute)}:${p(d.second)}';
@@ -77,6 +83,7 @@ String _clip(String s, int maxLineChars) {
   if (s.isEmpty || maxLineChars <= 0) return s;
   final runes = s.runes.toList(growable: false);
   if (runes.length <= maxLineChars) return s;
+  // 注：maxLineChars 口径是「正文上限」，截断标记不计入 —— 与现有测试契约一致（P3-04 暂缓）。
   return '${String.fromCharCodes(runes.take(maxLineChars))}'
       '$kRoomHistoryClipSuffix';
 }

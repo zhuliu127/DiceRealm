@@ -58,8 +58,18 @@ class _SharePanelState extends State<SharePanel> {
       _error = '';
     });
     try {
+      // ★ 2.51.9 审计 P2-11：shareId 只改内存不落盘，重启后会丢分享记录。
+      final repo = RepoScope.read(context);
       final rec = await _service.create(widget.card);
+      final bool saved = await repo.save(widget.card);
       if (!mounted) return;
+      if (!saved) {
+        _toast(
+          '分享已生成，但 shareId 未能写回本机：${repo.lastError ?? '未知错误'}',
+          error: true,
+        );
+        return;
+      }
       _toast('分享已生成：${rec.url}');
     } on ShareException catch (e) {
       if (!mounted) return;
@@ -115,8 +125,13 @@ class _SharePanelState extends State<SharePanel> {
   }
 
   Future<void> _copy(String url) async {
-    await Clipboard.setData(ClipboardData(text: url));
-    _toast('链接已复制');
+    // ★ 2.51.8 审计 P3：剪贴板不可用时 setData 会抛异常，不能变成未处理异常。
+    try {
+      await Clipboard.setData(ClipboardData(text: url));
+      _toast('链接已复制');
+    } catch (_) {
+      if (mounted) _toast('复制失败，请长按链接手动复制', error: true);
+    }
   }
 
   Future<void> _share(String url) async {
@@ -402,8 +417,13 @@ class _SharePanelState extends State<SharePanel> {
   }
 
   static String _fmtTime(int ms) {
-    if (ms <= 0) return '';
-    final d = DateTime.fromMillisecondsSinceEpoch(ms);
+    if (ms <= 0 || ms.abs() > 8640000000000000) return '';
+    late final DateTime d;
+    try {
+      d = DateTime.fromMillisecondsSinceEpoch(ms);
+    } on ArgumentError {
+      return '';
+    }
     String p(int n) => n < 10 ? '0$n' : '$n';
     return '${d.year}-${p(d.month)}-${p(d.day)} ${p(d.hour)}:${p(d.minute)}';
   }

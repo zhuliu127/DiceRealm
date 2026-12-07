@@ -1164,7 +1164,6 @@ class _FreePicker extends StatefulWidget {
 class _FreePickerState extends State<_FreePicker> {
   late List<Map<String, Object?>> _picked;
   String _kw = '';
-  int _hidden = 0;
 
   @override
   void initState() {
@@ -1178,7 +1177,8 @@ class _FreePickerState extends State<_FreePicker> {
     return f(jsStr(o['skill']), jsStr(o['sub']));
   }
 
-  List<Map<String, Object?>> get _options {
+  /// ★ 2.51.8 审计 P3：build 期间不再写状态字段 `_hidden`。
+  List<Map<String, Object?>> _allOptions() {
     final out = <Map<String, Object?>>[];
     for (final s in cocSkills) {
       if (jsTruthy(s['special'])) {
@@ -1199,15 +1199,24 @@ class _FreePickerState extends State<_FreePicker> {
         });
       }
     }
-    final visible = out.where((o) => !_blocked(o)).toList();
-    _hidden = out.length - visible.length;
+    return out;
+  }
+
+  List<Map<String, Object?>> get _options {
+    final visible = _allOptions().where((o) => !_blocked(o)).toList();
     if (_kw.trim().isEmpty) return visible;
     return visible.where((o) => skillMatchesKeyword(o, _kw)).toList();
+  }
+
+  int get _hiddenCount {
+    final all = _allOptions();
+    return all.length - all.where((o) => !_blocked(o)).length;
   }
 
   @override
   Widget build(BuildContext context) {
     final options = _options;
+    final hidden = _hiddenCount;
     return SizedBox(
       height: MediaQuery.of(context).size.height * 0.8,
       child: Column(
@@ -1264,13 +1273,13 @@ class _FreePickerState extends State<_FreePicker> {
               onChanged: (v) => setState(() => _kw = v),
             ),
           ),
-          if (_hidden > 0)
+          if (hidden > 0)
             Padding(
               padding: const EdgeInsets.fromLTRB(16, 6, 16, 0),
               child: Align(
                 alignment: Alignment.centerLeft,
                 child: Text(
-                  '已自动隐藏 $_hidden 项本职业已有的技能',
+                  '已自动隐藏 $hidden 项本职业已有的技能',
                   key: const Key('free_picker_hidden_hint'),
                   style: TextStyle(fontSize: 11, color: Palette.textMute),
                 ),

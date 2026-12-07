@@ -588,13 +588,26 @@ extension RoomHostActionsCombat on RoomHost {
     if (slot['public'] is! Map) slot['public'] = <String, Object?>{};
     final pub = asMap(slot['public']);
     final beforeHp = raNum(pub['hp'], 0);
-    final dmg = raNum(p['damage'], 0);
+    // 2.51.8 审计：负数伤害不得变成治疗（KP 误填/恶意载荷）。
+    final dmgRaw = raNum(p['damage'], 0);
+    final dmg = dmgRaw > 0 ? dmgRaw : 0;
     pub['hp'] = (beforeHp - dmg) > 0 ? beforeHp - dmg : 0;
     if (p['state'] != null) pub['state'] = p['state'];
     pub['down'] = raNum(pub['hp'], 0) <= 0;
+    // 2.51.8 审计 F-04：同 actorId 的所有行动槽同步同一份 HP。
+    final int syncN = _syncActorSlotsHp(jsStr(slot['actorId'] ?? slot['id']),
+        raNum(pub['hp'], 0), jsTruthy(pub['down']),
+        p['state'] == null ? null : jsStr(p['state']));
     pushInto(out, emit(RoomEvt.actor, <String, Object?>{
       'actor': roomClone(slot),
     }, vis: RoomVis.public));
+    if (syncN > 1) {
+      pushInto(out, emit(RoomEvt.turnstate, <String, Object?>{
+        'turn': c['turn'],
+        'round': c['round'],
+        'order': order,
+      }, vis: RoomVis.public));
+    }
     if (jsTruthy(slot['seat'])) {
       final victim = roster.get(jsStr(slot['seat']));
       if (victim != null) {
@@ -650,10 +663,15 @@ extension RoomHostActionsCombat on RoomHost {
       pushInto(out, sysTo(seat, '只能攻击怪物/NPC，不能攻击队友'));
       return out;
     }
+    final bool isKpAct = seat == kHostSeat;
     var aSlot = cur;
     if (p['slotId'] != null) {
       for (final sRaw in order) {
-        if (asMap(sRaw)['id'] == p['slotId']) aSlot = asMap(sRaw);
+        final cand = asMap(sRaw);
+        if (cand['id'] != p['slotId']) continue;
+        // 2.51.8 审计 F-02：非 KP 只能使用自己的行动槽，不能借用他人武器/技能。
+        if (!isKpAct && cand['seat'] != seat) continue;
+        aSlot = cand;
       }
     }
     final nick = raNick(this, roster.get(seat), seat);
@@ -663,11 +681,22 @@ extension RoomHostActionsCombat on RoomHost {
     final tMem = jsTruthy(tSlot['seat'])
         ? roster.get(jsStr(tSlot['seat']))
         : null;
-    final attackValue = skillBaseOf(aMem, p['skill'], p['base'] ?? 50);
+    // 2.51.8 审计 F-01：非 KP 的基准值一律以角色卡为准，客户端 base 只允许 KP 覆盖。
+    final attackValue =
+        skillBaseOf(aMem, p['skill'], isKpAct ? (p['base'] ?? 50) : null) ?? 50;
     final defenseValue = skillBaseOf(
-        tMem,
-        jsTruthy(p['defenseSkill']) ? p['defenseSkill'] : '闪避',
-        p['defenseBase'] ?? 25);
+            tMem,
+            jsTruthy(p['defenseSkill']) ? p['defenseSkill'] : '闪避',
+            isKpAct ? (p['defenseBase'] ?? 25) : null) ??
+        25;
+    final aPub = asMap(aSlot['public']);
+    var aHp = raNum(aPub['hp'], raNum(aSlot['hp'], 0));
+    var aMaxHp = raNum(aPub['hpMax'], raNum(aSlot['hpMax'], aHp));
+    if (aMem != null && aMem['sheet'] is Map) {
+      final ast = asMap(asMap(aMem['sheet'])['status']);
+      if (ast['currentHP'] != null) aHp = raNum(ast['currentHP'], aHp);
+      if (ast['maxHP'] != null) aMaxHp = raNum(ast['maxHP'], aMaxHp);
+    }
     final tPub = asMap(tSlot['public']);
     var tHp = raNum(tPub['hp'], raNum(tSlot['hp'], 0));
     var tMaxHp = raNum(tPub['hpMax'], raNum(tSlot['hpMax'], tHp));
@@ -696,13 +725,21 @@ extension RoomHostActionsCombat on RoomHost {
             : (p['defense'] == 'none' ? 'none' : 'dodge'),
       },
       'damage': <String, Object?>{
-        'expr': cleanText(p['damage'], 20).isNotEmpty
-            ? cleanText(p['damage'], 20)
-            : '1D3',
-        'db': cleanText(p['db'], 10).isNotEmpty ? cleanText(p['db'], 10) : '0',
+        // 2.51.8 审计 F-01：非 KP 的伤害式只接受合法骰式，DB 从角色卡取。
+        'expr': isKpAct
+            ? (cleanText(p['damage'], 20).isNotEmpty
+                ? cleanText(p['damage'], 20)
+                : '1D3')
+            : _safeDamageExpr(cleanText(p['damage'], 20)),
+        'db': isKpAct
+            ? (cleanText(p['db'], 10).isNotEmpty ? cleanText(p['db'], 10) : '0')
+            : _sheetDb(aMem),
       },
       'armor': <String, Object?>{
-        'value': raNum(p['armor'], raNum(tSlot['armor'], 0)),
+        // 2.51.8 审计 F-01：护甲取目标槽权威值；KP 才允许手动覆盖。
+        'value': isKpAct
+            ? raNum(p['armor'], raNum(tSlot['armor'], 0))
+            : raNum(tSlot['armor'], 0),
       },
       'impale': jsTruthy(p['impale']),
       'difficulty': p['difficulty'] ?? 'REGULAR',
@@ -715,6 +752,13 @@ extension RoomHostActionsCombat on RoomHost {
         'maxHP': tMaxHp,
         'currentHP': tHp,
         'majorWound': jsTruthy(tPub['majorWound']),
+      },
+      // 2.51.8 审计 P1-2/P1-3：反击时伤害打在攻击方身上，需携带攻击方 HP 与护甲。
+      'attackerMaxHP': aMaxHp,
+      'attackerCurrentHP': aHp,
+      'attackerMajorWound': jsTruthy(aPub['majorWound']),
+      'attackerArmor': <String, Object?>{
+        'value': raNum(aSlot['armor'], 0),
       },
       'ranged': jsTruthy(p['ranged']) ||
           jsTruthy(asMap(p['attack'])['ranged']),
@@ -743,6 +787,12 @@ extension RoomHostActionsCombat on RoomHost {
         final before = raNum(pub['hp'], 0);
         pub['hp'] = (before - applied) > 0 ? before - applied : 0;
         pub['down'] = raNum(pub['hp'], 0) <= 0;
+        // 2.51.8 审计 F-04：同 actorId 的所有行动槽同步同一份 HP。
+        final int syncN = _syncActorSlotsHp(
+            jsStr(victim['actorId'] ?? victim['id']),
+            raNum(pub['hp'], 0),
+            jsTruthy(pub['down']),
+            pub['state'] == null ? null : jsStr(pub['state']));
         final flags = asMap(res['flags']);
         if (res['flags'] is Map && flags['unknown'] != true) {
           if (flags['dead'] == true) {
@@ -758,6 +808,13 @@ extension RoomHostActionsCombat on RoomHost {
         pushInto(out, emit(RoomEvt.actor, <String, Object?>{
           'actor': roomClone(victim),
         }, vis: RoomVis.public));
+        if (syncN > 1) {
+          pushInto(out, emit(RoomEvt.turnstate, <String, Object?>{
+            'turn': c['turn'],
+            'round': c['round'],
+            'order': order,
+          }, vis: RoomVis.public));
+        }
         if (jsTruthy(victim['seat'])) {
           final vMem = roster.get(jsStr(victim['seat']));
           if (vMem != null) {
@@ -882,6 +939,10 @@ extension RoomHostActionsCombat on RoomHost {
   /// 战斗结束（旧版 :2965-2972）。
   List<SendPlan> combatEnd() {
     final out = <SendPlan>[];
+    // 2.51.8 审计 F-03：结束战斗必须同时清掉权威状态，
+    // 否则旧行动槽还能被 combat.attack/next/damage 继续结算。
+    state['combat'] = null;
+    state['opposed'] = null;
     asMap(state['meta'])['mode'] = RoomMode.exploration;
     pushInto(out, emit(RoomEvt.combat, <String, Object?>{
       'combat': null,
@@ -980,9 +1041,22 @@ extension RoomHostActionsCombat on RoomHost {
     } else {
       final authBase = skillBaseOf(mem,
           jsTruthy(p['skill']) ? p['skill'] : p['label'], null);
-      final base = authBase == null
-          ? raClampNumber(p['base'], 0, 100, 100)
-          : raClampNumber(authBase, 0, 100, 100);
+      final bool isKpDice = seat == kHostSeat;
+      // 2.51.8 审计 F-07：非 KP 的客户端 base 不可信；只有明确声明是检定
+      // （kind）时才强制走角色卡。夹带的 target/hp/slotId/damage 必须被忽略，
+      // 不得改变广播目标或产生附带结算（qa_p4_b1_authority 的 B1 契约）。
+      if (!isKpDice && authBase == null && p['kind'] != null) {
+        pushInto(out, sysTo(seat, '角色卡未登记该技能，无法检定'));
+        return out;
+      }
+      // 2.51.8 审计 F-07：有目标的检定以角色卡为准（上面已拒绝无卡技能）；
+      // 无目标的快捷/展示骰沿用客户端 base（不产生可被推动/花幸运改写的检定元数据）。
+      final bool isPlainRoll = p['kind'] == null;
+      final base = authBase != null
+          ? raClampNumber(authBase, 0, 100, 100)
+          : (isKpDice || isPlainRoll
+              ? raClampNumber(p['base'], 0, 100, 100)
+              : 50);
       final opts = <String, Object?>{
         ...ruleOptsOf(asMap(state['meta'])),
         'kind': 'skill',
@@ -1719,7 +1793,11 @@ extension RoomHostActionsCombat on RoomHost {
   /// `defender.value` 口径：仅当载荷可选地带合法 1–100 整数时展示。
   List<SendPlan> _autoOpposedCheck(String bySeat, Map<String, Object?> p) {
     final out = <SendPlan>[];
-    final seat = jsTruthy(p['by']) ? jsStr(p['by']) : bySeat;
+    // ★ 2.51.8 审计 F-20：非 KP 一律以调用者 bySeat 为检定者，忽略客户端 p['by']；
+    //   KP 代投必须显式给 asSeat（确认页会显示被代投者）。
+    final seat = (bySeat == kHostSeat && jsTruthy(p['asSeat']))
+        ? jsStr(p['asSeat'])
+        : bySeat;
     final mem = roster.get(seat);
     final nick = raNick(this, mem, seat);
     final skill = cleanText(p['skill'], 30).isNotEmpty
@@ -2009,6 +2087,13 @@ extension RoomHostActionsCombat on RoomHost {
               'value': fv,
             };
           }
+          // ★ 2.51.8 审计 P2 F-11：技能值缺失且没有合法补值时必须明确报错，
+          //   不能静默按 0 结算（否则对抗必败/必胜且无法察觉）。
+          return <String, Object?>{
+            'ok': false,
+            'name': '${cleanText(slot['name'], 40).isNotEmpty ? cleanText(slot['name'], 40) : '未知单位'}·$name',
+            'reason': '「${cleanText(slot['name'], 40).isNotEmpty ? cleanText(slot['name'], 40) : '未知单位'}」未登记技能「$name」，请 KP 补值',
+          };
         }
         return <String, Object?>{
           'ok': true,
@@ -2048,6 +2133,47 @@ extension RoomHostActionsCombat on RoomHost {
       }
     }
     return null;
+  }
+
+  /// 2.51.8 审计 F-01：非 KP 的伤害式白名单（NdM±K，N<=10，M<=100）。
+  String _safeDamageExpr(String raw) {
+    final s = raw.trim().toUpperCase().replaceAll(' ', '');
+    if (s.isEmpty) return '1D3';
+    final m = RegExp(r'^(\d{0,2})D(\d{1,3})([+-]\d{1,3})?$').firstMatch(s);
+    if (m == null) return '1D3';
+    final n = m.group(1) == null || m.group(1)!.isEmpty
+        ? 1
+        : int.parse(m.group(1)!);
+    final sides = int.parse(m.group(2)!);
+    if (n < 1 || n > 10 || sides < 1 || sides > 100) return '1D3';
+    return s;
+  }
+
+  /// 2.51.8 审计 F-01：DB（伤害加成）只从角色卡读，客户端不可伪造。
+  String _sheetDb(Map<String, Object?>? mem) {
+    final sheet = mem?['sheet'];
+    if (sheet is Map) {
+      final v = cleanText(sheet['db'], 10);
+      if (v.isNotEmpty) return v;
+    }
+    return '0';
+  }
+
+  /// 2.51.8 审计 F-04：同一 actorId 的多个行动槽共用一份 HP。
+  int _syncActorSlotsHp(String actorId, num hp, bool down, String? st) {
+    if (actorId.isEmpty || state['combat'] is! Map) return 0;
+    var n = 0;
+    for (final sRaw in asList(asMap(state['combat'])['order'])) {
+      final s = asMap(sRaw);
+      if (s['actorId'] != actorId) continue;
+      if (s['public'] is! Map) s['public'] = <String, Object?>{};
+      final pub = asMap(s['public']);
+      pub['hp'] = hp;
+      pub['down'] = down;
+      if (st != null) pub['state'] = st;
+      n++;
+    }
+    return n;
   }
 
   /// 权威取值：优先角色卡技能/属性，回落 fallback（旧版 :3782-3798）。
@@ -2189,9 +2315,21 @@ extension RoomHostActionsCombat on RoomHost {
       pub['down'] = true;
       pub['state'] = 'dead';
     }
+    // 2.51.8 审计 F-04：同 actorId 的所有行动槽同步同一份 HP。
+    final int syncN = _syncActorSlotsHp(jsStr(slot['actorId'] ?? slot['id']),
+        raNum(pub['hp'], 0), jsTruthy(pub['down']),
+        pub['state'] == null ? null : jsStr(pub['state']));
     pushInto(out, emit(RoomEvt.actor, <String, Object?>{
       'actor': roomClone(slot),
     }, vis: RoomVis.public));
+    if (syncN > 1 && state['combat'] is Map) {
+      final c = asMap(state['combat']);
+      pushInto(out, emit(RoomEvt.turnstate, <String, Object?>{
+        'turn': c['turn'],
+        'round': c['round'],
+        'order': asList(c['order']),
+      }, vis: RoomVis.public));
+    }
     return out;
   }
 
@@ -2612,9 +2750,13 @@ extension RoomHostActionsCombat on RoomHost {
       return out;
     }
     final pierce = cleanText(weapon['pierce'], 4) == '√';
-    final armorValue = raNum(asMap(p['armor'])['value'], 0) > 0
-        ? raNum(asMap(p['armor'])['value'], 0)
-        : 0;
+    // ★ 2.51.8 审计 P2 F-08：玩家发起的攻击必须用服务端目标槽的护甲，
+    //   不能信客户端载荷（旧实现 st 里没有 armor，怪物护甲恒 0）。
+    final armorValue = fromRequest
+        ? raNum(st['armor'], 0)
+        : (raNum(asMap(p['armor'])['value'], 0) > 0
+            ? raNum(asMap(p['armor'])['value'], 0)
+            : 0);
     final perRoundStr = cleanText(weapon['perRound'], 12);
     final burstMax = rules?.burstMaxOf(perRoundStr) ?? 1;
     final shotsReq = fromRequest
@@ -2639,8 +2781,8 @@ extension RoomHostActionsCombat on RoomHost {
     final shotNote = burstMax > 1
         ? '本轮已发射 $priorShots/$burstMax，本次 $shots 发，惩罚骰 +$burstPenalty'
         : '';
-    if (fromRequest) fireUsed[fireKey] = priorShots + shots;
-
+    // ★ 2.51.8 审计 F-14：不在循环前预写 fireUsed（提前 return 会白耗连射次数），
+    //   只在真正发射后按 firedCount 累计。
     final monsters = aliveMonsters();
     final canDefer = fromRequest && !noDefense && shots == 1 && monsters.length >= 2;
     final seatOfAttacker = jsStr(attacker['seat'] ?? st['by'] ?? '');
@@ -2693,6 +2835,9 @@ extension RoomHostActionsCombat on RoomHost {
       };
       final res = rules?.resolveAttack(args);
       if (res == null) {
+        if (fromRequest && burstMax > 1) {
+          fireUsed[fireKey] = priorShots + firedCount;
+        }
         pushInto(out, sysTo(bySeat, '规则服务无法结算攻击对抗'));
         return out;
       }
@@ -2967,6 +3112,7 @@ extension RoomHostActionsCombat on RoomHost {
       'db': db,
       'targetId': slot['actorId'] ?? slot['id'],
       'targetName': slot['name'] ?? '怪物',
+      'armor': raNum(slot['armor'], 0),
       'note': cleanText(p['note'], 80),
       'at': now(),
     };
@@ -3242,13 +3388,27 @@ extension RoomHostActionsCombat on RoomHost {
         final note = cleanText(plan['note'], 120);
         final damageExpr = cleanText(plan['damage'], 20);
         final nick = raNick(this, roster.get(seat), seat);
+        // 2.51.8 审计 F-05：全体步骤也要真正掷伤害并扣血，与单步分支对称。
+        num dmg = 0;
+        if (damageExpr.isNotEmpty) {
+          final rr = rules?.rollExpr(damageExpr, rng);
+          if (rr != null && rr['ok'] == true) {
+            dmg = raNum(rr['total'], 0) > 0 ? raNum(rr['total'], 0) : 0;
+          } else {
+            dmg = raNum(damageExpr, 0) > 0 ? raNum(damageExpr, 0) : 0;
+          }
+          if (dmg > 0) {
+            out.addAll(applyHpChange(m, -dmg,
+                '场景检定「${jsStr(step['title'])}」失败', <String, Object?>{}));
+          }
+        }
         results.add(<String, Object?>{
           'stepId': step['id'],
           'seat': seat,
           'level': level,
           'ok': ok,
           'note': note,
-          'damage': 0,
+          'damage': dmg,
           'damageExpr': damageExpr,
           'at': now(),
         });
@@ -3382,7 +3542,10 @@ extension RoomHostActionsCombat on RoomHost {
           'result': autoChk,
         }));
       } else {
-        level = 2;
+        // ★ 2.51.8 审计 P2 F-13：非疯狂/非撕卡的普通目标必须显式给等级，
+        //   不能默认「常规成功」不掷骰通过。
+        pushInto(out, sysTo(bySeat, '请先选择本次场景检定的难度等级'));
+        return out;
       }
     } else {
       level = raNum(p['level'], 2);

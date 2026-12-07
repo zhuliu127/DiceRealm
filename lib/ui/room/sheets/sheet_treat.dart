@@ -210,9 +210,10 @@ class _TreatSheetState extends State<TreatSheet> {
                 TextField(
                   key: TreatSheetKeys.checkValue,
                   controller: _checkValue,
+                  readOnly: true,
                   keyboardType: TextInputType.number,
                   decoration: const InputDecoration(
-                    labelText: '检定值（可选，留空由角色卡自动读取）',
+                    labelText: '检定值（由角色卡自动读取，此处仅确认）',
                     isDense: true,
                   ),
                   style: const TextStyle(fontSize: 12),

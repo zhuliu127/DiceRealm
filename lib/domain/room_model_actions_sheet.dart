@@ -462,6 +462,17 @@ extension RoomHostActionsSheet on RoomHost {
     writeField('currentHP', 0, 9999, 'hp');
     writeField('currentMP', 0, 9999, 'mp');
     writeField('currentSAN', 0, 999, 'san');
+    // ★ 2.51.8 审计 F-17：只改上限时也要夹取已有现值，避免 currentHP > maxHP。
+    void clampCurrent(String curKey, String maxKey, String runtimeKey) {
+      if (st[maxKey] == null) return;
+      status[curKey] =
+          raClampToMax(raNum(status[curKey], 0), status[maxKey]);
+      runtime[runtimeKey] = status[curKey];
+    }
+
+    clampCurrent('currentHP', 'maxHP', 'hp');
+    clampCurrent('currentMP', 'maxMP', 'mp');
+    clampCurrent('currentSAN', 'maxSAN', 'san');
     if (st['currentLuck'] != null) {
       status['currentLuck'] =
           raClampNumber(st['currentLuck'], 0, 999, raNum(status['currentLuck'], 0));
@@ -646,7 +657,25 @@ extension RoomHostActionsSheet on RoomHost {
       });
       change['madness'] = mdList;
     }
-    if (p['mental'] is List) change['mental'] = p['mental'];
+    // ★ 2.51.8 审计 P2：玩家不得用 state.self 直接消掉「不定/潜在/永久疯狂」，
+    //   否则可绕过需要 KP 确认的 madness.cure。只允许在异常状态之间维持原状或
+    //   由正常主动进入异常（车卡/剧情自述），解除一律走治愈申请。
+    if (p['mental'] is List) {
+      final List<String> curMental = mental_state.normalizeMentalList(asList(sheet['mental']));
+      final List<String> nextMental = mental_state.normalizeMentalList(asList(p['mental']));
+      final bool curAbnormal = curMental.contains(mental_state.kMentalIndefinite) ||
+          curMental.contains(mental_state.kMentalPotential) ||
+          curMental.contains(mental_state.kMentalPermanent);
+      final bool keepsAbnormal = nextMental.contains(mental_state.kMentalIndefinite) ||
+          nextMental.contains(mental_state.kMentalPotential) ||
+          nextMental.contains(mental_state.kMentalPermanent);
+      if (bySeat != kHostSeat && curAbnormal && !keepsAbnormal) {
+        pushInto(out, sysTo(bySeat,
+            '当前精神状态为「${curMental.join('、')}」，不能自行解除 —— 请用「治愈疯狂（需 KP 同意）」或成功的精神分析'));
+        return out;
+      }
+      change['mental'] = p['mental'];
+    }
 
     if (change.isEmpty) {
       pushInto(out, sysTo(bySeat, '没有要修改的内容'));
@@ -678,6 +707,20 @@ extension RoomHostActionsSheet on RoomHost {
     final target = jsStr(p['seat']);
     if (!jsTruthy(p['seat'])) {
       pushInto(out, sysTo(bySeat, '要指定目标玩家'));
+      return out;
+    }
+    // ★ 2.51.8 审计 F-18：目标必须存在、在线、未撕卡，否则请求永远无人消费。
+    final targetMem = roster.get(target);
+    if (targetMem == null) {
+      pushInto(out, sysTo(bySeat, '找不到该玩家'));
+      return out;
+    }
+    if (!jsTruthy(targetMem['online'])) {
+      pushInto(out, sysTo(bySeat, '该玩家已离线，无法发送变更请求'));
+      return out;
+    }
+    if (raMemberRipped(targetMem)) {
+      pushInto(out, sysTo(bySeat, '该玩家已撕卡，无法发送变更请求'));
       return out;
     }
     localSeq += 1;
@@ -774,7 +817,12 @@ extension RoomHostActionsSheet on RoomHost {
             'result': chk['check'],
           }));
           jNote = jsStr(chk['summary']);
-          if (chk['dead'] == true) unconsciousJ = true;
+          // 2.51.8 审计 F-06：CON 失败 = 死亡，不是昏迷（原分支写反）。
+          if (chk['dead'] == true) {
+            bodyJ = '死亡';
+            dyingJ = false;
+            unconsciousJ = false;
+          }
         }
       }
       final bodyChanged = !identical(bodyJ, kRaUnset) && bodyJ != status['body'];
@@ -872,7 +920,12 @@ extension RoomHostActionsSheet on RoomHost {
           'result': chk['check'],
         }));
         conNote = jsStr(chk['summary']);
-        if (chk['dead'] == true) unconscious = true;
+        // 2.51.8 审计 F-06：CON 失败 = 死亡，不是昏迷（原分支写反）。
+        if (chk['dead'] == true) {
+          body = '死亡';
+          dying = false;
+          unconscious = false;
+        }
       }
     }
     final stPatch = <String, Object?>{'currentHP': after};
@@ -1582,7 +1635,8 @@ extension RoomHostActionsSheet on RoomHost {
   /// 队友施救（急救 / 医学；旧版 :4856-4958）。
   List<SendPlan> aidApply(String bySeat, Map<String, Object?> p) {
     final out = <SendPlan>[];
-    final healerSeat = cleanText(p['seat'], 64).isNotEmpty
+    // ★ 2.51.8 审计 P2 F-09：非 KP 不得伪造 p['seat'] 借用他人技能；代他人施救只允许 KP。
+    final healerSeat = bySeat == kHostSeat && cleanText(p['seat'], 64).isNotEmpty
         ? cleanText(p['seat'], 64)
         : bySeat;
     final targetSeat = cleanText(p['targetSeat'], 64);
@@ -1706,7 +1760,8 @@ extension RoomHostActionsSheet on RoomHost {
   /// 精神分析（治愈不定疯狂 + 回 SAN；旧版 :4979-5111）。
   List<SendPlan> psychoAnalyze(String bySeat, Map<String, Object?> p) {
     final out = <SendPlan>[];
-    final srcSeat = cleanText(p['seat'], 64).isNotEmpty
+    // ★ 2.51.8 审计 P2 F-09：精神分析同理，非 KP 只能用自己。
+    final srcSeat = bySeat == kHostSeat && cleanText(p['seat'], 64).isNotEmpty
         ? cleanText(p['seat'], 64)
         : bySeat;
     final targetSeat = cleanText(p['targetSeat'], 64);
@@ -1747,8 +1802,9 @@ extension RoomHostActionsSheet on RoomHost {
     }
     final targetSheet = asMap(target['sheet']);
     final ml = asList(targetSheet['mental']);
-    final alreadyMad = asList(targetSheet['madness']).isNotEmpty ||
-        ml.contains('临时疯狂') ||
+    // ★ 2.51.8 审计 P2 F-10：只按「当前活跃精神状态」判断已疯狂；
+    //   背景/普通症状（madness 非空）不影响 SAN 损失累计与疯狂判定。
+    final alreadyMad = ml.contains('临时疯狂') ||
         ml.contains(kRaMentalIndef) ||
         ml.contains(kRaMentalIndefFaded) ||
         ml.contains(kRaMentalPermanent);
@@ -2024,10 +2080,18 @@ extension RoomHostActionsSheet on RoomHost {
         .mental
         .cast<Object?>();
     if (next.isEmpty) next.add('正常');
+    // ★ 2.51.8 审计 F-15：同步删除 madness 里 from=='不定疯狂' 的症状，避免
+    //   「mental 已正常、madness 仍把角色当疯狂」的状态不同步（背景症状保留）。
+    final List<Object?> md = List<Object?>.from(asList(sheet['madness']));
+    final List<Object?> mdCured = md
+        .where((x) => !(x is Map && asMap(x)['from'] == kRaMentalIndef))
+        .toList();
     sanLostThisRound[target] = 0;
     roundStartSan.remove(target);
-    out.addAll(stateApply(target, <String, Object?>{'mental': next},
-        <String, Object?>{'reason': '治愈不定 / 潜在疯狂'}));
+    out.addAll(stateApply(target, <String, Object?>{
+      'mental': next,
+      'madness': mdCured,
+    }, <String, Object?>{'reason': '治愈不定 / 潜在疯狂'}));
     pending.removeWhere((q) => q['op'] == 'madness.cure' &&
         (q['by'] == target || asMap(q['p'])['seat'] == target));
     pushInto(out, emit(RoomEvt.log, <String, Object?>{

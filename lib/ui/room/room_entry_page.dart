@@ -399,6 +399,7 @@ class _RoomEntryPageState extends State<RoomEntryPage> {
       _busy = true;
       _error = null;
     });
+    String? lanJoinError;
 
     // ① 先定地址：手输优先，否则靠发现
     try {
@@ -453,9 +454,28 @@ class _RoomEntryPageState extends State<RoomEntryPage> {
           await _openRemote(out.session!, banner: kJoinLanBanner);
           return;
         }
+        // ★ 2.51.8 审计 P2-10：明确被拒（满员/已开局/密码错/WRONG_CODE）不能静默
+        //   降级成本机预览 —— 用户会误以为进了朋友的房间。只有「没发现地址」
+        //   才允许继续走离线预览。
+        final String joinErr = out.error ?? '连接被拒绝';
+        const Set<String> explicitReject = <String>{
+          'WRONG_CODE', 'ROOM_FULL', 'SEAT_TAKEN', 'UNKNOWN_SEAT', 'NEED_HELLO',
+        };
+        if (explicitReject.contains(joinErr)) {
+          if (mounted) {
+            setState(() {
+              _busy = false;
+              _error = '加入失败：$joinErr';
+            });
+          }
+          return;
+        }
+        lanJoinError = joinErr;
       }
-    } catch (_) {
-      // 扫描/连接失败不阻止本机预览（可能只是防火墙拦了 UDP）
+    } catch (e) {
+      // 扫描/连接失败不阻止本机预览（可能只是防火墙拦了 UDP），
+      // 但失败原因要记下来在横幅里说明，不能静默降级。
+      lanJoinError = '$e';
     }
 
     if (!mounted) return;
@@ -471,9 +491,19 @@ class _RoomEntryPageState extends State<RoomEntryPage> {
         saveStore: _store,
         cardSink: CharacterRepoRoomCardSink(RepoScope.read(context)),
       );
-      if (!mounted) return;
+      // ★ 2.51.8 审计 P2：页面已卸载时必须释放刚建好的 boot（含 LAN server/session），
+      //   否则回退预览会在后台一直占端口。
+      if (!mounted) {
+        boot.dispose();
+        return;
+      }
       setState(() => _busy = false);
-      await _openRoom(boot, banner: kJoinPreviewBanner);
+      await _openRoom(
+        boot,
+        banner: lanJoinError == null
+            ? kJoinPreviewBanner
+            : '$kJoinPreviewBanner\n原因：$lanJoinError',
+      );
     } catch (e) {
       if (!mounted) return;
       setState(() {
@@ -528,7 +558,11 @@ class _RoomEntryPageState extends State<RoomEntryPage> {
           saveStore: _store,
           cardSink: CharacterRepoRoomCardSink(RepoScope.read(context)),
         );
-        if (!mounted) return;
+        // ★ 2.51.8 审计 P2：页面已卸载时释放刚装配的 boot，避免后台占端口。
+        if (!mounted) {
+          boot.dispose();
+          return;
+        }
         setState(() => _busy = false);
         final String banner;
         if (migrated > 0) {
@@ -572,12 +606,16 @@ class _RoomEntryPageState extends State<RoomEntryPage> {
             save,
             cred,
             choice.mode,
-            confirmCloudNewer: (int cloudSeq, int localSeq) =>
-                showCloudNewerDialog(
-              context,
-              cloudSeq: cloudSeq,
-              localSeq: localSeq,
-            ),
+            // ★ 2.51.8 审计 P3：回调在网络等待后才触发，必须查 mounted，
+            //   否则可能向已卸载的页面 showDialog。
+            confirmCloudNewer: (int cloudSeq, int localSeq) async {
+              if (!mounted) return false;
+              return showCloudNewerDialog(
+                context,
+                cloudSeq: cloudSeq,
+                localSeq: localSeq,
+              );
+            },
           );
       ResumeRunResult result = await runOnce();
       // F2–F7：失败 → 弹「连回失败」（重试 / 仅本机离线副本 / 取消）。
@@ -600,7 +638,15 @@ class _RoomEntryPageState extends State<RoomEntryPage> {
         setState(() => _busy = true);
         result = await runOnce(); // retry
       }
-      if (!mounted) return;
+      if (!mounted) {
+        // ★ 2.51.8 审计 P2：页面已卸载，释放续玩成功但没能进页面的资源。
+        result.boot?.dispose();
+        result.cloudJoin?.session?.closeConnection();
+        // ★ 2.51.8 审计 P2-11：LAN 玩家只 dispose 不关连接，socket/重连会继续跑。
+        result.lanJoin?.session?.closeConnection();
+        result.lanJoin?.session?.dispose();
+        return;
+      }
       if (result.offline) {
         await openOffline();
         return;
@@ -1251,6 +1297,11 @@ class _RoomShellState extends State<_RoomShell> {
       // 关房 / 结团 / 玩家 / LAN：不挂起，且清掉运行时上下文避免残留
       // （D-2：这里**不清**持久化凭据 RecentRoomCredential）。
       clearActiveCloudBackup();
+    }
+    // ★ 2.51.8 审计 P1-23：退出房间前做一次最终自动存档（exportSave 在首个
+    //   await 之前同步取快照，dispose 里 fire-and-forget 也拿得到完整状态）。
+    if (_syncer.isKp) {
+      unawaited(_syncer.autoSave(reason: '退出房间'));
     }
     widget.session.removeListener(_onSessionChanged);
     _syncer.stopTicker();

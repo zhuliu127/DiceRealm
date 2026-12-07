@@ -33,8 +33,23 @@ class _StepGearState extends State<StepGear> {
 
   List<Object?> get _items => asList(_c.raw['items']);
 
+  // ★ 2.51.8 审计 P2：每行一个稳定自增 id 作 Key。列表按位置复用 State，
+  //   删除中间项会让后续输入框串行；用稳定 id 后各行状态互不串位。
+  final List<int> _rowIds = <int>[];
+  int _nextId = 0;
+
+  List<int> _ensureRowIds() {
+    if (_rowIds.length != _items.length) {
+      _rowIds
+        ..clear()
+        ..addAll(List<int>.generate(_items.length, (_) => _nextId++));
+    }
+    return _rowIds;
+  }
+
   void _add(String name) {
     _items.add(newItemEntry(name));
+    _rowIds.add(_nextId++);
     setState(() {});
     widget.onChanged();
     if (name.isNotEmpty) {
@@ -96,6 +111,8 @@ class _StepGearState extends State<StepGear> {
 
   Widget _itemRow(int i) {
     final it = asMap(_items[i]);
+    _ensureRowIds();
+    final String tag = '${_rowIds[i]}';
     return Padding(
       padding: const EdgeInsets.only(bottom: 10),
       child: Column(
@@ -106,7 +123,7 @@ class _StepGearState extends State<StepGear> {
             children: <Widget>[
               Expanded(
                 child: TextFormField(
-                  key: Key('item_name_$i'),
+                  key: Key('item_name_$tag'),
                   initialValue: jsStr(it['name']),
                   decoration: const InputDecoration(
                     hintText: '物品名称',
@@ -122,7 +139,7 @@ class _StepGearState extends State<StepGear> {
               SizedBox(
                 width: 86,
                 child: TextFormField(
-                  key: Key('item_qty_$i'),
+                  key: Key('item_qty_$tag'),
                   initialValue:
                       '${jsNum(it['quantity']) == 0 ? 1 : jsNum(it['quantity'])}',
                   keyboardType: TextInputType.number,
@@ -141,11 +158,12 @@ class _StepGearState extends State<StepGear> {
                 ),
               ),
               IconButton(
-                key: Key('item_remove_$i'),
+                key: Key('item_remove_$tag'),
                 visualDensity: VisualDensity.compact,
                 icon: Icon(Icons.close, size: 16, color: Palette.danger),
                 onPressed: () {
                   _items.removeAt(i);
+                  if (i < _rowIds.length) _rowIds.removeAt(i);
                   setState(() {});
                   widget.onChanged();
                 },
@@ -154,7 +172,7 @@ class _StepGearState extends State<StepGear> {
           ),
           const SizedBox(height: 6),
           TextFormField(
-            key: Key('item_desc_$i'),
+            key: Key('item_desc_$tag'),
             initialValue: jsStr(it['description']),
             minLines: 1,
             maxLines: 3,

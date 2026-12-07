@@ -35,6 +35,8 @@ import 'package:flutter/material.dart';
 import '../../../domain/room_model_actions_room.dart'
     show kRaDifficultyRegular;
 import '../room_keys.dart';
+import '../room_text.dart' show roomText;
+import '../view/room_view.dart' show playersOf;
 import '../room_scope.dart';
 import '../view/scene_view.dart'
     show assetsOf, marksOf, publicAssets, sceneOf, strokesOf;
@@ -71,6 +73,9 @@ class SceneSheetKeys {
   static const Key clueSeat = ValueKey<String>('sceneSheet/clueSeat');
   static const Key checkSeat = ValueKey<String>('sceneSheet/checkSeat');
   static const Key stateSeat = ValueKey<String>('sceneSheet/stateSeat');
+  static const Key stateHp = ValueKey<String>('sceneSheet/stateHp');
+  static const Key stateSan = ValueKey<String>('sceneSheet/stateSan');
+  static const Key stateMp = ValueKey<String>('sceneSheet/stateMp');
 
   // ---- ★ KP-7 / 契约 I10+I12：递线索独立弹层的 3 个独立 ValueKey ----
   // 全部是独立 ValueKey，**绝不**挂 `act/scene.clue` 锚点
@@ -213,6 +218,11 @@ class _SceneSheetState extends State<SceneSheet> {
   String _stateSeat = 'p:p1';
   String _stateLabel = 'p1';
   final TextEditingController _stateReason = TextEditingController();
+  // ★ 2.51.8 审计 P1-28：状态变更请求必须携带 hp/san/mp 至少一项，
+  //   原来固定空 change → 玩家同意后什么也不会变。
+  final TextEditingController _stateHp = TextEditingController();
+  final TextEditingController _stateSan = TextEditingController();
+  final TextEditingController _stateMp = TextEditingController();
 
   final List<_StepDraft> _steps = <_StepDraft>[_StepDraft()];
 
@@ -222,10 +232,49 @@ class _SceneSheetState extends State<SceneSheet> {
     _desc.dispose();
     _checkSkill.dispose();
     _stateReason.dispose();
+    _stateHp.dispose();
+    _stateSan.dispose();
+    _stateMp.dispose();
     for (final s in _steps) {
       s.dispose();
     }
     super.dispose();
+  }
+
+  /// 只收集非空且合法的整数项；空表单返回空 map（按钮点击直接忽略）。
+  /// ★ 2.51.8 审计 P2：房间没有 p1 时不要硬编码 p1；「全体」展开为逐个玩家。
+  void _ensureDefaultSeats(Map<String, Object?> state) {
+    final players = playersOf(state);
+    bool has(String seat) => players.any((m) => roomText(m['seat']) == seat);
+    if (_checkSeat.startsWith('p:') && !has(_checkSeat.substring(2))) {
+      if (players.isNotEmpty) {
+        _checkSeat = 'p:${roomText(players.first['seat'])}';
+        _checkLabel = roomText(players.first['nickname']).isEmpty
+            ? roomText(players.first['seat'])
+            : roomText(players.first['nickname']);
+      }
+    }
+    if (_stateSeat.startsWith('p:') && !has(_stateSeat.substring(2))) {
+      if (players.isNotEmpty) {
+        _stateSeat = 'p:${roomText(players.first['seat'])}';
+        _stateLabel = roomText(players.first['nickname']).isEmpty
+            ? roomText(players.first['seat'])
+            : roomText(players.first['nickname']);
+      }
+    }
+  }
+
+  Map<String, Object?> _stateChange() {
+    final out = <String, Object?>{};
+    void put(TextEditingController c, String key) {
+      final v = int.tryParse(c.text.trim());
+      if (v != null) out[key] = v;
+    }
+
+    put(_stateHp, 'hp');
+    put(_stateSan, 'san');
+    put(_stateMp, 'mp');
+    return out;
   }
 
   @override
@@ -234,6 +283,7 @@ class _SceneSheetState extends State<SceneSheet> {
     final ctl = scope.controller;
     final gate = ctl.gate;
     final state = scope.session.state;
+    _ensureDefaultSeats(state);
     final scene = sceneOf(state) ?? const <String, Object?>{};
 
     return Column(
@@ -420,6 +470,37 @@ class _SceneSheetState extends State<SceneSheet> {
               ),
               Row(
                 children: <Widget>[
+                  Expanded(
+                    child: TextField(
+                      key: SceneSheetKeys.stateHp,
+                      controller: _stateHp,
+                      keyboardType: TextInputType.number,
+                      decoration: const InputDecoration(labelText: 'HP', isDense: true),
+                    ),
+                  ),
+                  const SizedBox(width: 6),
+                  Expanded(
+                    child: TextField(
+                      key: SceneSheetKeys.stateSan,
+                      controller: _stateSan,
+                      keyboardType: TextInputType.number,
+                      decoration: const InputDecoration(labelText: 'SAN', isDense: true),
+                    ),
+                  ),
+                  const SizedBox(width: 6),
+                  Expanded(
+                    child: TextField(
+                      key: SceneSheetKeys.stateMp,
+                      controller: _stateMp,
+                      keyboardType: TextInputType.number,
+                      decoration: const InputDecoration(labelText: 'MP', isDense: true),
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 6),
+              Row(
+                children: <Widget>[
                   RoomTap(
                     key: RoomKeys.action('check.request'),
                     label: '要求检定',
@@ -440,14 +521,27 @@ class _SceneSheetState extends State<SceneSheet> {
                     label: '请求改状态',
                     enabled: gate.can('state.request'),
                     hint: '生成一张需玩家同意的请求卡',
-                    onTap: () => ctl.hostAction(
-                      'state.request',
-                      <String, Object?>{
-                        'seat': unitValueToSeat(_stateSeat),
-                        'change': <String, Object?>{},
-                        'reason': _stateReason.text.trim(),
-                      },
-                    ),
+                    onTap: () {
+                      final change = _stateChange();
+                      if (change.isEmpty) return;
+                      final target = unitValueToSeat(_stateSeat);
+                      final seats = target == '*'
+                          ? playersOf(state)
+                              .map((m) => roomText(m['seat']))
+                              .where((s) => s.isNotEmpty)
+                              .toList()
+                          : <String>[target];
+                      for (final seat in seats) {
+                        ctl.hostAction(
+                          'state.request',
+                          <String, Object?>{
+                            'seat': seat,
+                            'change': change,
+                            'reason': _stateReason.text.trim(),
+                          },
+                        );
+                      }
+                    },
                   ),
                 ],
               ),

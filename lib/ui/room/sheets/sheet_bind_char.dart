@@ -192,12 +192,12 @@ class _BindCharSheetState extends State<BindCharSheet> {
     try {
       final sheet = await cardToRoomSheetForReport(card);
       if (!mounted) return;
-      await scope.controller.sendIntent(RoomIntent.char, <String, Object?>{
+      final bool ok = await scope.controller.sendIntent(RoomIntent.char, <String, Object?>{
         'id': card.id,
         'name': card.characterName,
         'sheet': sheet,
       });
-      if (!mounted) return;
+      if (!mounted || !ok) return;
       scope.local.showNotice('已绑定「${cardDisplayName(card)}」');
       Navigator.of(context).maybePop();
     } finally {
@@ -219,12 +219,12 @@ class _BindCharSheetState extends State<BindCharSheet> {
       final sheet = await cardToRoomSheetForReport(
           Character(<String, Object?>{'characterName': ''}));
       if (!mounted) return;
-      await scope.controller.sendIntent(RoomIntent.char, <String, Object?>{
+      final bool ok = await scope.controller.sendIntent(RoomIntent.char, <String, Object?>{
         'id': '',
         'name': '',
         'sheet': sheet,
       });
-      if (!mounted) return;
+      if (!mounted || !ok) return;
       scope.local.showNotice('已清空房卡数值');
       Navigator.of(context).maybePop();
     } finally {

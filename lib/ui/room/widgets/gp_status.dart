@@ -136,13 +136,17 @@ class GpStatus extends StatelessWidget {
         // 以前这里还要挡 `op == 'null'`：那是 jsStr(null) 的产物。
         // 现在 op 走 roomText（null → 空串），只判空即可。
         if (op.isEmpty) continue;
+        // ★ 2.51.8 审计 P1-33：用 domain 给的稳定 id（同 op 同 by 多条也能逐条确认）；
+        //   老数据没有 id 时才退回 op+by 的旧键。
+        final at = q['at'];
         final id = 'pending:$op:$by';
         cards.add(RoomRequestCard(
           key: GpStatusKeys.request(id),
           id: id,
           title: '待确认：$op',
           text: '来自 $by',
-          onReply: (bool agree) => _confirm(scope.controller, op, by, agree),
+          onReply: (bool agree) =>
+              _confirm(scope.controller, at, op, by, agree),
         ));
       }
       // ② 玩家提交的状态变更请求（逐 seat 汇总）。
@@ -200,7 +204,13 @@ class GpStatus extends StatelessWidget {
     if (!isKp) return null;
     final read = RoomScope.read(context).session.hostRead;
     if (read == null) return null;
-    final n = read.pending.length +
+    // ★ 2.51.8 审计 P2：state.request 同时存在于 pending 与 requestsBySeat，
+    //   原公式会把一条申请数成两条；只统计可操作的 confirm 待办。
+    final int pendingCount = read.pending.where((Map<String, Object?> r) {
+      final String op = (r['op'] ?? '').toString();
+      return op.isNotEmpty && op != 'state.request';
+    }).length;
+    final int n = pendingCount +
         read.requestsBySeat.values.fold<int>(0, (int a, List<Map<String, Object?>> b) => a + b.length);
     if (n <= 0) return null;
     return Padding(
@@ -210,10 +220,11 @@ class GpStatus extends StatelessWidget {
   }
 
   /// 确认一条待办：`INTENT.CONFIRM{p.op, p.by, p.agree}`。
-  void _confirm(RoomController controller, String op, String by, bool agree) {
+  void _confirm(
+      RoomController controller, Object? at, String op, String by, bool agree) {
     controller.sendIntent(
       RoomIntent.confirm,
-      <String, Object?>{'op': op, 'by': by, 'agree': agree},
+      <String, Object?>{'at': at, 'op': op, 'by': by, 'agree': agree},
     );
   }
 

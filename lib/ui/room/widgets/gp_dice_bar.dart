@@ -357,7 +357,10 @@ class _GpDiceBarState extends State<GpDiceBar> {
         enabled: canRoll,
         hint: canRoll ? 'D4 / D6 / D8 / D10 / D12 / D20' : blockedHint,
         minSize: RoomBtnSize.diceTile,
-        onTap: () => _openOtherDice(context, canRoll),
+        onTap: () => _openOtherDice(
+          context,
+          () => scope.session.role != RoomRole.spectator && !widget.locked,
+        ),
       ),
       // ★ 2.49.1（P21）：自定义骰式「输入框 + 掷」视觉上读作**一套**分段控件。
       //   关键：**仍是 2 个独立条目**（customExpr 输入框 + rollCustom 按钮），
@@ -689,7 +692,13 @@ class _GpDiceBarState extends State<GpDiceBar> {
   ///
   /// ★ P17 P-3：入参从「非旁观者」改成「可掷骰 = 非旁观者 && !锁定」，
   ///   弹层已开着时若本人进入锁定态，里面 6 个骰式按钮同样禁用。
-  Future<void> _openOtherDice(BuildContext context, bool canRoll) {
+  Future<void> _openOtherDice(
+    BuildContext context,
+    bool Function() canRollNow,
+  ) {
+    // ★ 2.51.8 审计 P2：弹层不能捕获打开瞬间的 canRoll —— 锁定/角色变化后
+    //   按钮仍可点。改为每次重建时重新求值，并监听本地态 + 会话态。
+    final RoomScope scope = RoomScope.read(context);
     return showGeneralDialog<void>(
       context: context,
       barrierDismissible: true,
@@ -699,7 +708,11 @@ class _GpDiceBarState extends State<GpDiceBar> {
               Animation<double> _) =>
           SafeArea(
         child: Center(
-          child: Dialog(
+          child: ListenableBuilder(
+            listenable: Listenable.merge(<Listenable>[scope.local, scope.session]),
+            builder: (BuildContext context0, Widget? child0) {
+              final bool canRoll = canRollNow();
+              return Dialog(
             insetPadding:
                 const EdgeInsets.symmetric(horizontal: 16, vertical: 24),
             child: Padding(
@@ -734,6 +747,8 @@ class _GpDiceBarState extends State<GpDiceBar> {
                 ],
               ),
             ),
+              );
+            },
           ),
         ),
       ),

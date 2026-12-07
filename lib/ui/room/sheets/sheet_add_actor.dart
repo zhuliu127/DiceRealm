@@ -49,7 +49,7 @@ class AddActorSheetKeys {
 
 /// ★ 契约：打开「新增怪物 / NPC」弹层。
 ///
-/// 确定 → 返回六字段草稿 map；取消 / 点击外部 / 返回键 → 返回 null。
+/// 确定 → 返回七字段草稿 map（含 visibleToPlayers）；取消 / 点击外部 / 返回键 → 返回 null。
 /// 本函数**只返回草稿**，不写 RoomUiLocal、不发包；入列表由调用方
 /// （波2 接线的左栏入口）用返回的 map 决定走哪条 action。
 Future<Map<String, Object?>?> openAddActorSheet(BuildContext context) {
@@ -99,13 +99,14 @@ class _AddActorSheetState extends State<AddActorSheet> {
   /// 七字段草稿（键名即契约键名；前六键逐字不动）。
   Map<String, Object?> _payload() {
     final rawName = _name.text.trim();
-    final hp = _int(_hp, 10);
+    final int hpRaw = _int(_hp, 10);
+    final int hp = hpRaw < 0 ? 0 : hpRaw;
     final ap = _int(_actions, 1);
     final armor = _int(_armor, 0);
     return <String, Object?>{
       'name': rawName.isEmpty ? '单位' : rawName,
       'kind': _kind == 'npc' ? 'npc' : 'monster',
-      'dex': _int(_dex, 50),
+      'dex': _int(_dex, 50) < 0 ? 0 : _int(_dex, 50),
       'hp': hp,
       'actionsPerRound': ap < 1 ? 1 : (ap > 10 ? 10 : ap),
       'armor': armor < 0 ? 0 : armor,

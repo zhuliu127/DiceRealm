@@ -22,6 +22,8 @@
 //    （ChangeNotifier）；但 view/ 子目录必须零框架依赖，见 view/room_view.dart。
 // ============================================================
 
+import 'dart:collection';
+
 import 'package:flutter/foundation.dart';
 
 import '../../domain/room_model_host_core.dart';
@@ -66,7 +68,9 @@ class RoomHostRead {
   final RoomHost host;
 
   /// 只读房间快照（调用方只读，禁止写入 —— C1 铁律）。
-  Map<String, Object?> get state => host.state;
+  /// ★ 2.51.8 审计 P3-5：返回不可变视图，编译期挡不住，但运行期赋值会抛错。
+  Map<String, Object?> get state =>
+      UnmodifiableMapView<String, Object?>(host.state);
 
   /// 待确认队列（owner / all 类高危动作）。
   List<Map<String, Object?>> get pending =>

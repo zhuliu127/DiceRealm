@@ -106,7 +106,11 @@ extension RoomHostSave on RoomHost {
   RoomHost adoptSave(Map<String, Object?> save) {
     final meta = asMap(save['meta']);
     state = emptyRoomState(meta);
-    state['meta'] = roomClone(meta);
+    // ★ 2.51.12 审计 P2-10：老存档 meta 缺键时用默认值补齐，避免 UI 读到 null。
+    state['meta'] = <String, Object?>{
+      ...asMap(state['meta']),
+      ...asMap(roomClone(meta)),
+    };
     state['members'] = _cl(save['members']);
     state['chats'] = _cl(save['chats']);
     state['logs'] = _cl(save['logs']);
@@ -132,7 +136,6 @@ extension RoomHostSave on RoomHost {
       roster.bySeat[seat] = rec;
       if (!roster.order.contains(seat)) roster.order.add(seat);
     }
-
     roundStarts
       ..clear()
       ..addAll(_cl(save['roundStarts']).map(asMap).toList());
@@ -142,6 +145,18 @@ extension RoomHostSave on RoomHost {
     requestsBySeat
       ..clear()
       ..addAll(_seatMapLists(save['requestsBySeat']));
+    // ★ 2.51.8 审计 P1-17：从存档里的请求 id（r1/c1…）反推 localSeq，
+    //   否则新请求会与旧存档重号，consent 结算时一次删掉多条同 id 请求。
+    var maxLocalSeq = 0;
+    final idPat = RegExp(r'^[rc](\d+)\$');
+    for (final list in requestsBySeat.values) {
+      for (final r in list) {
+        final m = idPat.firstMatch(jsStr(r['id']));
+        final n = m == null ? 0 : int.tryParse(m.group(1) ?? '') ?? 0;
+        if (n > maxLocalSeq) maxLocalSeq = n;
+      }
+    }
+    localSeq = maxLocalSeq;
     boardBySeat
       ..clear()
       ..addAll(_seatMaps(save['boardBySeat']));
@@ -156,6 +171,9 @@ extension RoomHostSave on RoomHost {
     log.items.clear();
     log.truncated = 0;
     log.seq = jsNum(save['seq']).toInt();
+    // ★ 审计 P0-02：记下「存档点」作为回退下限。存档只带回存档瞬间的状态，
+    //   之前的事件已被清空；允许回退到更早只会重放空日志得到空房。
+    importedAtSeq = log.seq;
     snapshots
       ..clear()
       ..add(RoomSnapshot(log.seq, asMap(roomClone(state))));
@@ -195,6 +213,22 @@ extension RoomHostSave on RoomHost {
     if (repStatus['body'] == '死亡' || repMental.contains('永久疯狂')) {
       pushInto(out, sysTo(seat, '该角色已撕卡（死亡/永久疯狂），不能进入房间'));
       return out;
+    }
+    // ★ 2.51.12 审计 P1-05：以权威 mem['sheet'] 为准复核撕卡，防客户端上报
+    //   一张「正常」的 sheet 把已死亡/永久疯狂的角色复活。
+    if (mem != null) {
+      final authSheet = asMap(mem['sheet']);
+      final authStatus = asMap(authSheet['status']);
+
+      final authMental = authSheet['mental'] is List
+          ? asList(authSheet['mental']).map(jsStr).toList()
+          : (authSheet['mental'] != null
+              ? <String>[jsStr(authSheet['mental'])]
+              : <String>[]);
+      if (authStatus['body'] == '死亡' || authMental.contains('永久疯狂')) {
+        pushInto(out, sysTo(seat, '该角色已撕卡（死亡/永久疯狂），不能进入房间'));
+        return out;
+      }
     }
 
     if (mem != null) {
@@ -299,8 +333,12 @@ CardWriteResult resolveRoomCardPatch(
   late final String source;
   if (cid.isNotEmpty) {
     final byId = cards[cid];
+    // ★ 2.51.8 审计 P3-17：jsStr(null)=='null' 可能误命中，要求 id 是非空字符串。
+    final Object? curId = current == null ? null : current['id'];
     final byCurrent =
-        (current != null && jsStr(current['id']) == cid) ? current : null;
+        (current != null && curId is String && curId.isNotEmpty && curId == cid)
+            ? current
+            : null;
     final found = byId ?? byCurrent;
     if (found == null) {
       return CardWriteResult(

@@ -225,6 +225,15 @@ class LanServer {
               status: HttpStatus.badRequest);
           return;
         }
+        // ★ 审计 P0-01：`seat=host` 会让 syncFor 返回 KP 全量视图（secret /
+        //   kpOnly / 全员完整卡），而这个 HTTP 端点无鉴权。房主只走本机 WS，
+        //   永远不需要 /state；花名册外的座位同样拒绝，避免探测。
+        if (seat == kHostSeat || !_rosterSeats().contains(seat)) {
+          _writeJson(req.response,
+              <String, Object?>{'ok': false, 'error': 'FORBIDDEN_SEAT'},
+              status: HttpStatus.forbidden);
+          return;
+        }
         // 按 seat 裁剪后的全量（与 WS 的 sync 帧同一份数据源）。
         _writeJson(req.response, host.syncFor(seat).toJson());
         return;
@@ -290,7 +299,7 @@ class LanServer {
         }
         seat ??= _onHello(ws, frame);
         if (seat == null) return; // 还没加入，除 hello 外一律不理
-        _onFrame(seat!, frame);
+        _onFrame(ws, seat!, frame);
       },
       onDone: () => _onSocketGone(ws, seat),
       onError: (Object _) => _onSocketGone(ws, seat),
@@ -366,7 +375,8 @@ class LanServer {
         for (final mRaw in asList(host.state['members'])) {
           final m = asMap(mRaw);
           final s = jsStr(m['seat'] ?? '');
-          if (jsStr(m['cid']) == cid &&
+          if (cid.isNotEmpty &&
+              (m['cid'] == null ? '' : jsStr(m['cid'])) == cid &&
               s.isNotEmpty &&
               !host.roster.kicked.contains(s)) {
             reuseSeat = s;
@@ -407,11 +417,46 @@ class LanServer {
       }
       wantSeat = assigned;
       _dispatchHostPlans(added.out);
-    } else if (!_rosterSeats().contains(wantSeat)) {
-      // 指定了座位但花名册里没有 —— 不能凭空造一个（P4 是权威）。
-      _sendFrame(ws, RoomFrame(RoomFrameKind.error,
-          <String, Object?>{'error': 'UNKNOWN_SEAT', 'seat': wantSeat}));
-      return null;
+    } else {
+      // 2.51.8 审计 P1-1/P1-2：指定座位只允许「同一 cid 的设备」接管；
+      // 重连必须重新 attachPeer（否则成员永久 offline）。
+      final member = host.roster.get(wantSeat);
+      if (member == null) {
+        _sendFrame(ws, RoomFrame(RoomFrameKind.error,
+            <String, Object?>{'error': 'UNKNOWN_SEAT', 'seat': wantSeat}));
+        return null;
+      }
+      final String boundCid =
+          member['cid'] == null ? '' : jsStr(member['cid']);
+      final oldPeer = _peers[wantSeat];
+      if (boundCid.isNotEmpty && cid != boundCid) {
+        _sendFrame(ws, RoomFrame(RoomFrameKind.error,
+            <String, Object?>{'error': 'SEAT_TAKEN', 'seat': wantSeat}));
+        return null;
+      }
+      if (oldPeer != null && cid.isEmpty && code != mine) {
+        // 无凭据（且没带正确房号）不顶号：防同网段任意设备猜 seat 顶替。
+        _sendFrame(ws, RoomFrame(RoomFrameKind.error,
+            <String, Object?>{'error': 'SEAT_TAKEN', 'seat': wantSeat}));
+        return null;
+      }
+      // 显式指定座位时以 seat 为准：只有「该座已绑定同一 cid」才回传 cid，
+      // 否则 attachPeer 会按 cid 把同设备并到别的座上（多开/测试同进程共 cid）。
+      final String attachCid = (boundCid.isNotEmpty && cid == boundCid) ? cid : '';
+      final attached = host.attachPeer(<String, Object?>{
+        'seat': wantSeat,
+        'cid': attachCid,
+        'role': _roleOf(wantSeat),
+        'nickname': nick.isEmpty ? wantSeat : nick,
+        'at': 1,
+      });
+      if (attached.rejected || attached.blocked || attached.seat.isEmpty) {
+        _sendFrame(ws, RoomFrame(RoomFrameKind.error,
+            <String, Object?>{'error': 'SEAT_TAKEN', 'seat': wantSeat}));
+        return null;
+      }
+      wantSeat = attached.seat;
+      _dispatchHostPlans(attached.out);
     }
     // 同 seat 重复连接：踢掉旧连接（重连场景很常见）。
     final old = _peers[wantSeat];
@@ -440,7 +485,9 @@ class LanServer {
     return wantSeat;
   }
 
-  void _onFrame(String seat, RoomFrame f) {
+  void _onFrame(WebSocket ws, String seat, RoomFrame f) {
+    // 2.51.8 审计 P1-1：旧连接的迟到帧不得再以该座位身份执行。
+    if (!identical(_peers[seat], ws)) return;
     switch (f.kind) {
       case RoomFrameKind.intent:
       case RoomFrameKind.act:

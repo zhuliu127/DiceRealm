@@ -265,9 +265,9 @@ class FileRoomSaveStore implements RoomSaveStoreMutable, PersistentSaveStore {
   Future<void> flush() async {
     // 排队的写可能又追加了新写，所以循环到没有未完成的。
     while (_writes.isNotEmpty) {
-      final pending = _writes.values.toList();
-      _writes.clear();
-      await Future.wait(pending);
+      // ★ 2.51.8 审计 P2：不要先 clear —— 同一槽的新 put 必须链在旧写后面，
+      //   否则两次写会并发落到同一个文件。写完由 whenComplete 自行摘除。
+      await Future.wait(_writes.values.toList());
     }
   }
 
@@ -299,14 +299,10 @@ class FileRoomSaveStore implements RoomSaveStoreMutable, PersistentSaveStore {
     try {
       if (!dir.existsSync()) dir.createSync(recursive: true);
       final tmp = File('${file.path}.tmp');
-      // 先写临时文件再覆盖：写到一半掉电只毁 tmp，原存档还完整。
+      // 先写临时文件再**rename** 覆盖：rename 是同一文件系统内的原子替换；
+      // File.copy 会先截断目标再写，掉电/被杀仍可能留下半截 JSON（审计 P1-01）。
       await tmp.writeAsString(jsonEncode(data), flush: true);
-      await tmp.copy(file.path);
-      try {
-        await tmp.delete();
-      } catch (_) {
-        // tmp 删不掉不影响正确性，下次 put 会覆盖它。
-      }
+      await tmp.rename(file.path);
     } catch (e) {
       // ★ 写盘失败不抛：内存里还有数据，本次游玩不受影响。
       //   真机上磁盘满/无权限时，用户至少不会看到崩溃。

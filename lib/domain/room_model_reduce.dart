@@ -38,6 +38,10 @@ void _rCap(List<Object?> list, int max) {
 /// 客户端回放（vis 恒 null）永不触发，因此不需要缓冲。
 final List<RoomWarning> reduceGateWarnings = <RoomWarning>[];
 
+/// ★ 2.51.8 审计 P3-16：当前归约方显式提供的告警桶（Host 每次 apply 前挂上、结束后摘掉），
+/// 避免多 Host/Client 同进程共用 `reduceGateWarnings` 互相吞告警。为 null 时回退全局表。
+List<RoomWarning>? reduceGateSink;
+
 /// 一次状态归约。**纯函数**：只改传入的 state 并返回它（便于链式与断言）。
 Map<String, Object?> reduceRoomState(
   Map<String, Object?> state,
@@ -104,10 +108,15 @@ Map<String, Object?> reduceRoomState(
       //   ⚠️ 暗骰 / KP 暗骰走的是 `RoomEvt.private_`（SEAT），**不是** DICE，
       //      因此本闸门不会误伤正常秘密骰点分发。
       if (evt.vis != null && evt.vis != RoomVis.public) {
-        reduceGateWarnings.add(RoomWarning(
+        final RoomWarning warning = RoomWarning(
           RoomEvt.dice,
           '非 PUBLIC 的 DICE 事件已丢弃（不进公共骰列）',
-        ));
+        );
+        if (reduceGateSink != null) {
+          reduceGateSink!.add(warning);
+        } else {
+          reduceGateWarnings.add(warning);
+        }
         break;
       }
       final dice = asList(state['dice']);
@@ -388,6 +397,9 @@ Map<String, Object?> reduceRoomState(
     case RoomEvt.closed:
       // ⚠️ CLOSED 语义不改：**不写** meta.ended（旧客户端把它当终止）
       meta['status'] = RoomStatus.closed;
+      // 注：P2-11（关房时同步清 combat/requests）会改变 reduce 与 qa_p4
+      //   现造 oracle 的差异集合，进而使 room_oracle_whitelist 的 S:trim
+      //   登记失效（须同时重排白名单与 proof 测试），故独立批次处理。
       break;
 
     case RoomEvt.ended:
@@ -404,8 +416,9 @@ Map<String, Object?> reduceRoomState(
       break;
   }
 
-  // 末尾**无条件**写序号：这条是「重放后 lastSeq 与事件一致」的唯一保证
-  state['seq'] = evt.seq;
+  // 末尾写序号：这条是「重放后 lastSeq 与事件一致」的唯一保证；
+  // ★ 2.51.8 审计 P3-15：evt.seq 为 null（直接调用）时保留旧序号，不能写 null。
+  state['seq'] = evt.seq ?? state['seq'];
   return state;
 }
 

@@ -131,6 +131,8 @@ void main() {
 
       // 取消编辑
       await tapKey(tester, 'btn_cancel_edit');
+      // ★ 2.51.8 审计 P0-04：有改动先确认
+      await tapKey(tester, 'btn_discard_edit');
 
       expect(
         repo.get('card0001')!.raw['avatar'],
@@ -171,6 +173,8 @@ void main() {
       await tester.pumpAndSettle();
       // 取消编辑
       await tapKey(tester, 'btn_cancel_edit');
+      // ★ 2.51.8 审计 P0-04：有改动先确认
+      await tapKey(tester, 'btn_discard_edit');
       await tester.pumpAndSettle();
 
       expect(repo.get('card0001')!.raw['avatar'], 'avatars/existing.png');

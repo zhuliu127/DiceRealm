@@ -431,15 +431,13 @@ void installCloudBackupRuntime() {
       final int now = cloudBackupClock();
       if (seq == _lastUploadSeq) return; // 同 seq 不重传
       if (now - _lastUploadAtMs < 5000 && _lastUploadAtMs > 0) return; // ≥5s 节流
-      _lastUploadSeq = seq;
       _lastUploadAtMs = now;
-      unawaited(CloudBackupService().upload(
-        ctx.base,
-        ctx.code,
-        ctx.hostToken,
-        seq,
-        payload,
-      ));
+      // ★ 2.51.8 审计 P2：成功落云端才记 seq；失败时下一轮仍会重传。
+      unawaited(CloudBackupService()
+          .upload(ctx.base, ctx.code, ctx.hostToken, seq, payload)
+          .then((r) {
+        if (r.ok && !r.stale) _lastUploadSeq = seq;
+      }));
     } catch (_) {
       // 备份是辅助能力，绝不拖垮自动存档主流程。
     }

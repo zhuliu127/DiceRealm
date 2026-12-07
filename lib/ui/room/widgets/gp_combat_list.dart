@@ -130,7 +130,9 @@ class GpCombatList extends StatelessWidget {
       // 待确认的高危动作：与状态条同一份队列，这里给出与战斗相关的快捷入口。
       for (final q in read.pending) {
         final op = roomText(q['op']);
+        if (op.isEmpty || op == 'state.request') continue; // 状态请求走状态条，不在战斗列表渲染空白卡 // state.request 记账项不是 KP 待办
         final by = roomText(q['by']);
+        final at = q['at'];
         final id = 'combat-pending:$op:$by';
         pending.add(RoomRequestCard(
           key: GpCombatKeys.row(id),
@@ -139,7 +141,12 @@ class GpCombatList extends StatelessWidget {
           text: '来自 $by',
           onReply: (bool agree) => scope.controller.sendIntent(
             RoomIntent.confirm,
-            <String, Object?>{'op': op, 'by': by, 'agree': agree},
+            <String, Object?>{
+              'at': at,
+              'op': op,
+              'by': by,
+              'agree': agree,
+            },
           ),
         ));
       }

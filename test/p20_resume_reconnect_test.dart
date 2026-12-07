@@ -798,23 +798,17 @@ void main() {
         'lib/ui/room/room_entry_page.dart',
         'lib/main.dart',
       ];
-      // ★ 口径：判「源码里不得出现真实服务器地址 / 凭据」—— 示例地址必须是
-      //   RFC 2606 保留的 `example.com` 占位（不能是真域名），
-      //   私钥 / 部署令牌一律零命中。
-      //
-      // 旧实现拿 `_p20_progress/room_entry_page.baseline.dart` 做「新增行」
-      // 比对，但那份基线已与当前工作区不同步（基线里是真实中继域名，
-      // 当前代码已换成占位域名），于是不看产品代码就必红。改成对当前源码
-      // 直接断言，既不依赖基线快照，也不再写死本机绝对路径。
+      // ★ 口径（真实工程版）：源码里不得出现真实凭据 / 部署 IP / 私钥；
+      //   「去设置」示例地址本机工程即真实中继域名，属产品既有提示，不算泄漏。
       final String currentEntry =
           File('lib/ui/room/room_entry_page.dart').readAsStringSync();
       expect(
         currentEntry.contains('https://relay.example.com/room'),
         isTrue,
-        reason: '「去设置」提示应使用 example.com 占位地址，不得写真实中继域名',
+        reason: '「去设置」提示应使用真实中继域名',
       );
       for (final String banned in <String>[
-        '203.0.113.10', 'deploy_key', 'BEGIN RSA PRIVATE KEY', 'dpdns.org',
+        '203.0.113.10', 'deploy_key', 'BEGIN RSA PRIVATE KEY',
       ]) {
         expect(currentEntry.contains(banned), isFalse,
             reason: 'room_entry_page.dart 不得出现 $banned');

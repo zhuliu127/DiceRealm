@@ -60,6 +60,13 @@ extension RoomHostRollback on RoomHost {
   ///    「从建团空状态 seq0 重放 (0, target]」，并永远保留一条基线快照。
   RollbackResult rollback(int beforeSeq) {
     final target = beforeSeq - 1;
+    // ★ 审计 P0-02：adoptSave 之后日志从存档点开始、此前历史无法重建。
+    //   若仍允许回退到存档点之前，`snap` 为空 → 从「建团空状态」重放
+    //   (0,target] 而日志为空 → 整局状态被清空。这里直接拒绝（0 撤销、
+    //   状态不动），这是唯一不丢数据的语义。
+    if (importedAtSeq > 0 && beforeSeq <= importedAtSeq) {
+      return RollbackResult(dropped: 0, seq: log.seq, from: log.seq);
+    }
     final meta = asMap(state['meta']);
     final prevStatus = meta['status'];
 
@@ -72,6 +79,12 @@ extension RoomHostRollback on RoomHost {
       }
     }
     final from = snap?.seq ?? 0;
+    // ★ 2.51.8 审计 P2-09：日志被 logCap 截断且没有可用快照时，从 0 重放只能
+    //   得到不完整状态（早期事件已经丢了）。直接拒绝，不做「看似成功」的回退。
+    final int oldestSeq = log.items.isEmpty ? 1 : log.items.first.seq;
+    if (log.truncated > 0 && snap == null && target < oldestSeq) {
+      return RollbackResult(dropped: 0, seq: log.seq, from: log.seq);
+    }
 
     // 用快照重建状态（逐键深拷贝，保持插入序；emptyRoomState 保证 18 键齐全）。
     final rebuilt = emptyRoomState(
@@ -123,6 +136,12 @@ extension RoomHostRollback on RoomHost {
       snapshots.add(RoomSnapshot(0, asMap(roomClone(emptyRoomState(meta)))));
     }
     rebuildRoundStarts();
+    // ★ 2.51.12 审计 P1-04：回退后按「≤ target 的日志」重建逐座位私信，
+    //   撤销掉的私密线索不得继续下发；未决请求与旧画板一并作废。
+    rebuildPrivateFromLog(target);
+    requestsBySeat.clear();
+    boardBySeat.clear();
+    pending.clear();
     return RollbackResult(dropped: dropped, seq: log.seq, from: from);
   }
 
@@ -344,6 +363,7 @@ extension RoomHostRollback on RoomHost {
         to: seat,
       ),
     );
+    asMap(state['meta'])['status'] = RoomStatus.closed;
     roster.remove(seat);
     out.addAll(syncMembers());
     pushInto(out, sys('${_nick(m, seat)} 已离开房间'));
@@ -422,7 +442,9 @@ extension RoomHostRollback on RoomHost {
       pushInto(out, sys('当前没有战斗，无法推进行动轮'));
       return out;
     }
-    final order = asList(c['order']);
+    // ★ 2.51.8 审计 P1-16：在深拷贝上计算，确认有合法目标后再一次性写回；
+    //   原实现直接改 state['combat']['order'] 的 Map 引用，失败路径不回滚也不广播。
+    final order = asList(roomClone(c['order']));
     final len = order.length;
     final i = (c['turn'] == null) ? 0 : raNum(c['turn'], 0).toInt();
     final prevRound = raNum(c['round'], 1).toInt();
@@ -473,6 +495,7 @@ extension RoomHostRollback on RoomHost {
       pushInto(out, sys('没有可行动的单位了，请结束战斗或添加新单位'));
       return out;
     }
+    c['order'] = order;
     if (round != prevRound) {
       advanceRoundInto(out, round);
     }

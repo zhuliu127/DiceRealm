@@ -107,7 +107,8 @@ class StepSummary extends StatelessWidget {
                   Expanded(
                     child: StatTile(
                       label: '伤害加值 DB',
-                      value: jsStr(draft.derivedStats['db']).isEmpty
+                      value: draft.derivedStats['db'] == null ||
+                              jsStr(draft.derivedStats['db']).isEmpty
                           ? '—'
                           : jsStr(draft.derivedStats['db']),
                       compact: true,

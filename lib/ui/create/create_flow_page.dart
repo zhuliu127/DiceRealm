@@ -15,6 +15,8 @@
 // 因为所有步骤挂在 IndexedStack 上，各自的输入控件状态也一直活着。
 // ============================================================
 
+import 'dart:convert' show jsonDecode, jsonEncode;
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
@@ -97,7 +99,11 @@ class _CreateFlowPageState extends State<CreateFlowPage> {
     // ★ P9：id 可能是规则选择页带进来的（[CreateFlowPage.initialRuleId]）——
     //   未开放 / 认不出的一律回退默认规则，占位规则绝不写进卡。
     final String ruleId = RuleRegistry.effectiveId(widget.initialRuleId);
-    _draft = widget.initial ?? Character(newCharacter(ruleId));
+    // ★ 2.51.8 审计 P1-37：带着候选卡进向导时要深拷贝，取消/返回不能污染原卡。
+    _draft = widget.initial == null
+        ? Character(newCharacter(ruleId))
+        : Character(Map<String, Object?>.from(
+            jsonDecode(jsonEncode(widget.initial!.raw)) as Map));
     // 带着一张已有卡进来（AI / 随机卡的「继续完善」）时，规则以**已选为准**：
     // 与 `step_rules.dart` 的写入完全同一条路径，只是玩家不用再点一次。
     if (widget.initial != null && widget.initialRuleId != null) {
@@ -111,7 +117,10 @@ class _CreateFlowPageState extends State<CreateFlowPage> {
     if (widget.initial == null) {
       _draft.raw['attributeMode'] = 'pointbuy';
     }
-    if (jsStr(_draft.raw['pbCap']).isEmpty) _draft.raw['pbCap'] = 480;
+    // ★ 2.51.8 审计 P2：jsStr(null)=='null' 会让缺失字段永远非空，改用数值兜底。
+    if (_draft.raw['pbCap'] == null || jsNum(_draft.raw['pbCap']) <= 0) {
+      _draft.raw['pbCap'] = 480;
+    }
     _steps = WizardSteps(
       draft: _draft,
       onChanged: _rebuild,
@@ -123,14 +132,43 @@ class _CreateFlowPageState extends State<CreateFlowPage> {
   }
 
   void _rebuild() {
+    _dirty = true;
     if (mounted) setState(() {});
+  }
+
+  bool _dirty = false;
+
+  /// ★ 2.51.8 审计 P1-34：新建向导返回前确认，避免整张未保存草稿丢失。
+  Future<bool> _confirmDiscard() async {
+    if (!_dirty) return true;
+    final bool? ok = await showDialog<bool>(
+      context: context,
+      builder: (BuildContext ctx) => AlertDialog(
+        title: const Text('放弃未保存的角色卡？'),
+        content: const Text('当前修改还没有保存，离开后将无法恢复。'),
+        actions: <Widget>[
+          TextButton(
+            key: const Key('createFlow/keepEditing'),
+            onPressed: () => Navigator.of(ctx).pop(false),
+            child: const Text('继续编辑'),
+          ),
+          FilledButton(
+            key: const Key('createFlow/discard'),
+            onPressed: () => Navigator.of(ctx).pop(true),
+            child: const Text('放弃修改'),
+          ),
+        ],
+      ),
+    );
+    return ok == true;
   }
 
   // ---------------- 导航（全部由注册表驱动，无 step == N） ----------------
 
-  void _goBack() {
+  Future<void> _goBack() async {
     if (_index <= 0) {
-      Navigator.of(context).maybePop();
+      final bool leave = await _confirmDiscard();
+      if (leave && mounted) Navigator.of(context).maybePop();
       return;
     }
     setState(() {
@@ -285,8 +323,15 @@ class _CreateFlowPageState extends State<CreateFlowPage> {
         _draft.raw['id'] = uid();
       }
       recalc(_draft);
-      await repo.save(_draft);
+      final bool ok = await repo.save(_draft);
       if (!mounted) return;
+      if (!ok) {
+        messenger.showSlot(SnackBar(
+          content: Text('保存失败：${repo.lastError ?? '写盘错误'}'),
+          backgroundColor: Palette.danger,
+        ));
+        return;
+      }
       messenger.showSlot(
         SnackBar(content: Text('已保存「${_draft.characterName}」')),
       );

@@ -148,21 +148,38 @@ Map<String, Object?> livingLevelOf(int cr) {
 
 /// 当前时代对应的货币表（旧版：按 `basicInfo.era` 找，找不到退回第 2 条）
 Map<String, Object?> currencyOf(Character c) {
-  final era = jsStr(c.basicInfo['era']);
   final all = asList(cocAssets['currencies']).map(asMap).toList();
+  if (all.isEmpty) return <String, Object?>{};
+  // ★ 2.51.8 审计 P1-22：优先按 cards 自己记录的 moneyRef（时代+地区）匹配；
+  //   其次是「资产页已有币种」按 unit 反查；最后才按时代；绝不盲退美元。
+  final ref = asMap(c.basicInfo['moneyRef']);
+  final refEra = jsTruthy(ref['era']) ? jsStr(ref['era']) : jsStr(c.basicInfo['era']);
+  final refRegion = ref['region'] == null ? '' : jsStr(ref['region']);
   for (final cur in all) {
-    if (jsStr(cur['era']) == era) return cur;
+    if (jsStr(cur['era']) == refEra &&
+        (refRegion.isEmpty || jsStr(cur['region']) == refRegion)) {
+      return cur;
+    }
   }
-  return all.length > 1
-      ? all[1]
-      : (all.isEmpty ? <String, Object?>{} : all.first);
+  final existing = jsStr(c.assets['currency']);
+  if (existing.isNotEmpty) {
+    for (final cur in all) {
+      if (jsStr(cur['unit']) == existing) return cur;
+    }
+  }
+  for (final cur in all) {
+    if (jsStr(cur['era']) == refEra) return cur;
+  }
+  return <String, Object?>{};
 }
 
 /// 由信用评级 + 时代推出 `spendingLevel` / `currency`（旧版 `paintLevel` 的副作用）
 void syncAssetDerived(Character c) {
   final cr = jsNum(c.assets['creditRating']);
   c.assets['spendingLevel'] = jsStr(livingLevelOf(cr)['level']);
-  c.assets['currency'] = jsStr(currencyOf(c)['unit']);
+  final cur = currencyOf(c);
+  final unit = jsStr(cur['unit']);
+  if (unit.isNotEmpty) c.assets['currency'] = unit;
 }
 
 /// 建议现金 / 其他资产（旧版 `paintLevel` 里那段参考数值）

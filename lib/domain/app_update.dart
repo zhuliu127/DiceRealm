@@ -83,7 +83,19 @@ int compareVersions(String a, String b) {
 
 /// 是否有更新：远端版本严格大于当前版本才算（相等 / 更旧都不提示）。
 bool isUpdateAvailable({required String current, required String latest}) {
-  return compareVersions(latest, current) > 0;
+  final int cmp = compareVersions(latest, current);
+  if (cmp != 0) return cmp > 0;
+  // ★ 2.51.8 审计 P3：主版本相同时，正式版 > 预发布版（semver）。
+  final bool curPre = _hasPrerelease(current);
+  final bool latestPre = _hasPrerelease(latest);
+  if (curPre == latestPre) return false;
+  return curPre && !latestPre;
+}
+
+bool _hasPrerelease(String raw) {
+  final String s = raw.trim().replaceFirst(RegExp(r'^[vV]'), '');
+  final String core = s.split('+').first;
+  return core.contains('-');
 }
 
 /// 从一个 apk 文件名猜它对应哪条 ABI（用于「有多个 apk asset」时的择优，

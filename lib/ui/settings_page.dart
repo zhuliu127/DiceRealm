@@ -113,15 +113,20 @@ class _SettingsPageState extends State<SettingsPage> {
       _toast('接口地址需要以 http:// 或 https:// 开头', error: true);
       return false;
     }
-    _repo
-      ..aiBase = base
-      ..aiModel = _aiModel.text.trim()
-      ..aiKey = _aiKey.text.trim()
-      ..aiAttrCap = _readCap(_capAttr)
-      ..aiAttrCapWithLuck = _withLuck
-      ..aiOccPtsCap = _readCap(_capOcc)
-      ..aiIntPtsCap = _readCap(_capInt);
-    await _repo.save();
+    _repo.updateAll(<String, Object?>{
+      SettingsKeys.aiBase: base,
+      SettingsKeys.aiModel: _aiModel.text.trim(),
+      SettingsKeys.aiKey: _aiKey.text.trim(),
+      SettingsKeys.aiAttrCap: _readCap(_capAttr),
+      SettingsKeys.aiAttrCapWithLuck: _withLuck,
+      SettingsKeys.aiOccPtsCap: _readCap(_capOcc),
+      SettingsKeys.aiIntPtsCap: _readCap(_capInt),
+    });
+    final bool ok = await _repo.save();
+    if (!ok) {
+      _toast(_repo.lastError ?? '保存设置失败', error: true);
+      return false;
+    }
     if (!quiet) _toast('设置已保存');
     return true;
   }
@@ -132,13 +137,19 @@ class _SettingsPageState extends State<SettingsPage> {
   }
 
   Future<void> _testConnection() async {
+    if (_testing) return;
+    setState(() => _testing = true);
     final ok = await _saveAi(quiet: true);
-    if (!ok) return;
+    if (!mounted) return;
+    if (!ok) {
+      setState(() => _testing = false);
+      return;
+    }
     if (!_repo.aiConfigured) {
+      setState(() => _testing = false);
       _toast('三项都填好才能测试', error: true);
       return;
     }
-    setState(() => _testing = true);
     final r = await _repo.testConnection();
     if (!mounted) return;
     setState(() => _testing = false);
@@ -218,7 +229,10 @@ class _SettingsPageState extends State<SettingsPage> {
       _repo.uiSkin = skin.id;
       _repo.isDarkTheme = eff;
     });
-    await _repo.save();
+    final bool ok = await _repo.save();
+    if (!ok && mounted) {
+      _toast(_repo.lastError ?? '保存失败', error: true);
+    }
   }
 
   /// 一格主题选项卡。
@@ -648,8 +662,8 @@ class _SettingsPageState extends State<SettingsPage> {
               _repo
                 ..shareBase = _shareBase.text
                 ..roomBase = _roomBase.text;
-              await _repo.save();
-              _toast('服务地址已保存');
+              final bool ok = await _repo.save();
+              _toast(ok ? '服务地址已保存' : (_repo.lastError ?? '保存失败'), error: !ok);
             },
             child: const Text('保存服务地址'),
           ),
@@ -704,7 +718,10 @@ class _SettingsPageState extends State<SettingsPage> {
                 value: _repo.autoSave,
                 onChanged: (v) async {
                   _repo.autoSave = v;
-                  await _repo.save();
+                  final bool ok = await _repo.save();
+                  if (!ok && mounted) {
+                    _toast(_repo.lastError ?? '保存失败', error: true);
+                  }
                 },
               ),
             ],
@@ -715,9 +732,9 @@ class _SettingsPageState extends State<SettingsPage> {
             onPressed: () async {
               final n = int.tryParse(_skillCap.text.trim()) ?? 99;
               _repo.skillCap = n;
-              await _repo.save();
+              final bool ok = await _repo.save();
               _skillCap.text = '${_repo.skillCap}';
-              _toast('已保存');
+              _toast(ok ? '已保存' : (_repo.lastError ?? '保存失败'), error: !ok);
             },
             child: const Text('保存技能上限'),
           ),

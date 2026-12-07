@@ -177,10 +177,13 @@ class _MapFullscreenPageState extends State<MapFullscreenPage> {
               _toolButton(
                 icon: Icons.brush,
                 label: '画笔',
-                onTap: () => widget.stageControl.beginStroke(
-                  color: RoomTheme.drawColor(local.toolColorIndex),
-                  width: 3,
-                ),
+                onTap: () {
+                  _disarmClear();
+                  widget.stageControl.beginStroke(
+                    color: RoomTheme.drawColor(local.toolColorIndex),
+                    width: 3,
+                  );
+                },
               ),
               // 2.37.0 / Q2：全屏窄栏补「橡皮」。与主页 `gp_kp_tools` 的
               // 橡皮共用同一个 stageControl；擦除提交仍由 GpMapStage 的
@@ -189,15 +192,18 @@ class _MapFullscreenPageState extends State<MapFullscreenPage> {
                 key: MapFullscreenKeys.eraser,
                 icon: Icons.backspace,
                 label: '橡皮',
-                onTap: () => widget.stageControl.beginErase(),
+                onTap: () {
+                  _disarmClear();
+                  widget.stageControl.beginErase();
+                },
               ),
               _toolButton(
                 icon: Icons.place,
                 label: '标点',
-                onTap: () => widget.stageControl.beginMark(
-                  kind: 'dot',
-                  label: '',
-                ),
+                onTap: () {
+                  _disarmClear();
+                  widget.stageControl.beginMark(kind: 'dot', label: '');
+                },
               ),
               // KP-2c：清 scene.strokes + scene.marks，不动 scene.assets；
               // 二次确认，口径与工具窄栏的「清除标记」一致。
@@ -225,19 +231,30 @@ class _MapFullscreenPageState extends State<MapFullscreenPage> {
                 key: MapFullscreenKeys.zoomOut,
                 icon: null,
                 label: '-',
-                onTap: () => local.setMapZoom(local.mapZoom / 1.25),
+                onTap: () {
+                  _disarmClear();
+                  local.setMapZoom(local.mapZoom / 1.25);
+                },
               ),
               _toolButton(
                 key: MapFullscreenKeys.zoomIn,
                 icon: null,
                 label: '+',
-                onTap: () => local.setMapZoom(local.mapZoom * 1.25),
+                onTap: () {
+                  _disarmClear();
+                  local.setMapZoom(local.mapZoom * 1.25);
+                },
               ),
             ],
           ),
         ),
       ),
     );
+  }
+
+  /// ★ 2.51.8 审计 P3-06：切换其它工具时复位「清除标记」的二次确认。
+  void _disarmClear() {
+    if (_clearArmed) setState(() => _clearArmed = false);
   }
 
   /// 「清除标记」二次确认：第一下只点亮，第二下才真正下发。

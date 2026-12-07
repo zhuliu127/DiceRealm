@@ -54,8 +54,11 @@ class _DiceToolsSheetState extends State<DiceToolsSheet> {
     super.dispose();
   }
 
-  int _intOf(TextEditingController c, int dflt) =>
-      int.tryParse(c.text.trim()) ?? dflt;
+  int _intOf(TextEditingController c, int dflt) {
+    final int v = int.tryParse(c.text.trim()) ?? dflt;
+    // ★ 2.51.8 审计 P3：本地夹到 1–100，与 domain setRoomRules 口径一致。
+    return v < 1 ? 1 : (v > 100 ? 100 : v);
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -78,7 +81,7 @@ class _DiceToolsSheetState extends State<DiceToolsSheet> {
                 controller: _crit,
                 keyboardType: TextInputType.number,
                 decoration: const InputDecoration(
-                  labelText: '大成功上限（1–99）',
+                  labelText: '大成功上限（1–100）',
                   isDense: true,
                 ),
                 style: const TextStyle(fontSize: 12),
@@ -88,7 +91,7 @@ class _DiceToolsSheetState extends State<DiceToolsSheet> {
                 controller: _fumble,
                 keyboardType: TextInputType.number,
                 decoration: const InputDecoration(
-                  labelText: '大失败下限（1–99）',
+                  labelText: '大失败下限（1–100）',
                   isDense: true,
                 ),
                 style: const TextStyle(fontSize: 12),

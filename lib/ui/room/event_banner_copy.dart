@@ -119,9 +119,9 @@ class EventBannerCopy {
 
   // ---------------- ⑤' 新疯狂症（不显示症状名，裁定 D4） ----------------
 
-  /// 「沈砚清 获得 1 项新的疯狂症状」。副行为空（不显示症状名）。
-  static String newSymptomTitle(String charName) =>
-      '${_name(charName)} 获得 1 项新的疯狂症状';
+  /// 「沈砚清 获得 N 项新的疯狂症状」。副行为空（不显示症状名）。
+  static String newSymptomTitle(String charName, [int count = 1]) =>
+      '${_name(charName)} 获得 ${count <= 0 ? 1 : count} 项新的疯狂症状';
 
   // ---------------- 内部 ----------------
 

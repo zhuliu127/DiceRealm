@@ -8,6 +8,7 @@
 // ★ T-43：所有可点元素统一走 RoomTap（≥48dp 热区），禁止裸 IconButton。
 // ============================================================
 
+import 'dart:async';
 import 'dart:math' as math;
 import 'dart:ui' as ui;
 
@@ -739,6 +740,13 @@ class ConfirmTwice extends StatefulWidget {
 
 class _ConfirmTwiceState extends State<ConfirmTwice> {
   bool _armed = false;
+  Timer? _disarmTimer;
+
+  @override
+  void dispose() {
+    _disarmTimer?.cancel();
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -749,8 +757,14 @@ class _ConfirmTwiceState extends State<ConfirmTwice> {
       onTap: () {
         if (!_armed) {
           setState(() => _armed = true);
+          // ★ 2.51.8 审计 P3：armed 状态 3 秒后自动复位，避免隔很久一点就执行。
+          _disarmTimer?.cancel();
+          _disarmTimer = Timer(const Duration(seconds: 3), () {
+            if (mounted && _armed) setState(() => _armed = false);
+          });
           return;
         }
+        _disarmTimer?.cancel();
         setState(() => _armed = false);
         widget.onConfirmed();
       },
@@ -832,6 +846,9 @@ class _NineSliceFrameState extends State<_NineSliceFrame> {
     );
     if (_stream?.key == stream.key) return;
     _detach();
+    // ★ 2.51.8 审计 P3：替换九宫格图时释放旧的 decoded image（原实现只摘监听）。
+    _image?.dispose();
+    _image = null;
     _stream = stream;
     _listener = ImageStreamListener(
       (ImageInfo info, bool sync) {
@@ -856,6 +873,8 @@ class _NineSliceFrameState extends State<_NineSliceFrame> {
   @override
   void dispose() {
     _detach();
+    _image?.dispose();
+    _image = null;
     super.dispose();
   }
 

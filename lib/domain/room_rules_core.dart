@@ -157,7 +157,8 @@ Map<String, Object?> _rollD100(Map<String, Object?> opts) {
   if (ft is List && ft.isNotEmpty) {
     tens = <int>[];
     for (var i = 0; i < ft.length && i < 1 + extra; i++) {
-      tens.add(_num(ft[i]));
+      // ★ 2.51.8 审计 P3-6：forcedTens 也夹到 0–9，测试替身传 10/负数不产生非法 d100。
+      tens.add(_clampDie10(ft[i]));
     }
     // 不足则补足，保证数量与净骰数一致
     while (tens.length < 1 + extra) {
@@ -405,6 +406,10 @@ Map<String, Object?> _spendLuck(Map<String, Object?> opts) {
     return <String, Object?>{'ok': false, 'reason': '幸运点不足（现有 $avail 点）'};
   }
 
+  // ★ 2.51.12 审计 P2：规则书只允许失败后花幸运；已成功的检定不得再花幸运点。
+  if (jsTruthy(r['passed'])) {
+    return <String, Object?>{'ok': false, 'reason': '已经成功，无需花费幸运点'};
+  }
   final before = _num(r['value']);
   // 最低只能压到 1（01 依然是大成功）
   final after = (before - amount) < 1 ? 1 : before - amount;

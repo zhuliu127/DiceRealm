@@ -15,6 +15,7 @@ import 'package:flutter/material.dart';
 
 import '../../../domain/js_compat.dart' show asMap, jsParseInt;
 import '../../../domain/room_ports.dart' show RoomSaveStore;
+import '../../../repo/file_room_save_store.dart' show FileRoomSaveStore;
 import '../../../repo/room_save_store.dart' show RoomSaveStoreMutable;
 import '../room_scope.dart' show RoomScope;
 import '../save_persist_hint.dart' show savePersistHintOf;
@@ -102,7 +103,26 @@ class _SaveSlotsSheetState extends State<SaveSlotsSheet> {
       _keys = <String>[];
       return;
     }
-    final keys = <String>[...store.list()];
+    // ★ 2.51.8 审计 P1-24：只列「本房间」的存档，防止把别的房间存档载入
+    //   当前活动房间导致房号/广播/自动存档串线。
+    final String code = RoomScope.read(context).session.code;
+    bool belongs(String k) {
+      Map<String, Object?>? save;
+      // ★ 2.51.8 审计 P2：单条存档 JSON 损坏不应让整个弹层打不开。
+      try {
+        save = store.get(k);
+      } catch (_) {
+        return false;
+      }
+      final String savedCode = roomText(asMap(save?['meta'])['code']);
+      if (savedCode.isNotEmpty) return savedCode == code;
+      // 老存档没有 meta.code：按键名口径兜底；再认不出就放行（不埋没用户的卡）。
+      return k == code ||
+          k.startsWith('$code-') ||
+          k.startsWith('auto/$code/') ||
+          !(k.startsWith('auto/') || RegExp(r'^[A-Z]{2,}[0-9]').hasMatch(k));
+    }
+    final keys = <String>[...store.list().where(belongs)];
     // 新的在上：按存档自带的 savedAt（毫秒）降序；读不出时间的排最后，不丢。
     int savedAtOf(String key) => jsParseInt(store.get(key)?['savedAt']) ?? 0;
     keys.sort((String a, String b) {
@@ -126,7 +146,12 @@ class _SaveSlotsSheetState extends State<SaveSlotsSheet> {
 
   Future<void> _load(String key) async {
     final store = _store;
-    final save = store?.get(key);
+    Map<String, Object?>? save;
+    try {
+      save = store?.get(key);
+    } catch (_) {
+      save = null;
+    }
     if (save == null) {
       RoomScope.read(context).local.showNotice('这条存档读不出来了');
       return;
@@ -140,11 +165,21 @@ class _SaveSlotsSheetState extends State<SaveSlotsSheet> {
 
   void _remove(String key) {
     final store = _store;
+    var ok = true;
+    String? err;
     if (store is RoomSaveStoreMutable) {
-      store.remove(key);
+      ok = store.remove(key);
+      if (store is FileRoomSaveStore) {
+        final Object? e = store.lastError;
+        if (e != null) {
+          err = '$e';
+          ok = false;
+        }
+      }
     }
     final scope = RoomScope.read(context);
-    scope.local.showNotice('已删除本机存档「$key」');
+    // ★ 2.51.8 审计 P3：删除失败不能假报「已删除」。
+    scope.local.showNotice(ok ? '已删除本机存档「$key」' : '删除失败：${err ?? '未知错误'}');
     setState(_reload);
   }
 

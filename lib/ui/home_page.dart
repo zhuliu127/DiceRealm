@@ -637,6 +637,10 @@ class _RosterBanner extends StatelessWidget {
   }
 }
 
+/// ★ 2.51.8 审计 P3：首页导出/导入的 in-flight 防重（StatelessWidget 用页面级标志）。
+bool _homeExporting = false;
+bool _homeImporting = false;
+
 class _HomeHeader extends StatelessWidget {
   const _HomeHeader({required this.repo});
 
@@ -645,6 +649,9 @@ class _HomeHeader extends StatelessWidget {
   /// 导出全部角色（`{format:'coc7-bundle', version:1, characters:[...]}`，
   /// 顺序与旧版 `Store.listCharacters()` 一致：updatedAt 倒序）
   Future<void> _exportAll(BuildContext context) async {
+    if (_homeExporting) return;
+    _homeExporting = true;
+    try {
     final messenger = ScaffoldMessenger.of(context);
     final cards = repo.all
       ..sort(
@@ -674,10 +681,16 @@ class _HomeHeader extends StatelessWidget {
       if (!context.mounted) return;
       messenger.showSnackBar(SnackBar(content: Text('导出失败：$e')));
     }
+    } finally {
+      _homeExporting = false;
+    }
   }
 
   /// 导入角色 JSON（单卡 / 全量都吃；导入后重新分配 id，不覆盖原卡）
   Future<void> _import(BuildContext context) async {
+    if (_homeImporting) return;
+    _homeImporting = true;
+    try {
     final messenger = ScaffoldMessenger.of(context);
     try {
       final text = await cardTransferIo.importText();
@@ -701,6 +714,9 @@ class _HomeHeader extends StatelessWidget {
     } catch (e) {
       if (!context.mounted) return;
       messenger.showSnackBar(SnackBar(content: Text('导入失败：$e')));
+    }
+    } finally {
+      _homeImporting = false;
     }
   }
 

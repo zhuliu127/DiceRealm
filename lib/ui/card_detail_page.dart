@@ -16,6 +16,7 @@
 // ============================================================
 
 import 'dart:async' show unawaited;
+import 'dart:convert' show jsonEncode;
 
 import 'package:flutter/material.dart';
 
@@ -103,7 +104,45 @@ class _CardDetailPageState extends State<CardDetailPage> {
     setState(() => _draft = card.clone());
   }
 
-  void _cancelEdit() {
+  /// 编辑副本与原卡的差异（点「取消」/系统返回时决定要不要确认）。
+  bool get _hasUnsavedChanges {
+    final draft = _draft;
+    if (draft == null) return false;
+    final orig = RepoScope.read(context).get(widget.cardId);
+    if (orig == null) return true;
+    try {
+      return jsonEncode(draft.toJson()) != jsonEncode(orig.toJson());
+    } catch (_) {
+      return true; // 比不出来就按「有改动」处理，宁可多问一次
+    }
+  }
+
+  /// ★ 审计 P0-04：取消/系统返回不能静默丢弃整页修改，有改动必须先确认。
+  Future<void> _cancelEdit() async {
+    if (_draft == null) return;
+    if (_hasUnsavedChanges) {
+      final ok = await showDialog<bool>(
+        context: context,
+        builder: (ctx) => AlertDialog(
+          title: const Text('放弃未保存的修改？'),
+          content: const Text('当前编辑内容还没有保存，放弃后将无法恢复。'),
+          actions: <Widget>[
+            TextButton(
+              key: const Key('btn_keep_editing'),
+              onPressed: () => Navigator.of(ctx).pop(false),
+              child: const Text('继续编辑'),
+            ),
+            FilledButton(
+              key: const Key('btn_discard_edit'),
+              onPressed: () => Navigator.of(ctx).pop(true),
+              child: const Text('放弃修改'),
+            ),
+          ],
+        ),
+      );
+      if (ok != true) return;
+    }
+    if (!mounted) return;
     setState(() => _draft = null);
   }
 
@@ -155,11 +194,11 @@ class _CardDetailPageState extends State<CardDetailPage> {
           ],
         ),
       );
+      // ★ 2.51.8 审计 P2：对话框期间页面可能被销毁。
+      if (!mounted) return;
       if (ok != true) {
-        if (mounted) {
-          setState(() {});
-          messenger.showSlot(const SnackBar(content: Text('已取消，未保存撕卡判定')));
-        }
+        setState(() {});
+        messenger.showSlot(const SnackBar(content: Text('已取消，未保存撕卡判定')));
         return;
       }
       applyRip(draft, pending);
@@ -167,14 +206,27 @@ class _CardDetailPageState extends State<CardDetailPage> {
 
     setState(() => _busy = true);
     try {
-      await repo.save(draft);
+      final bool ok = await repo.save(draft);
       if (!mounted) return;
+      if (!ok) {
+        messenger.showSlot(SnackBar(
+          content: Text('保存失败：${repo.lastError ?? '写盘错误'}'),
+          backgroundColor: Palette.danger,
+        ));
+        return;
+      }
       // ★ 头像清理放在**保存成功之后**：编辑期间换头像只会落一张带变体后缀的
       //   新图（`avatars/<id>_<token>.png`），旧图原封不动 —— 用户点「取消」
       //   时原卡仍然指得到它。这里才是真正可以扔掉旧图的地方。
       unawaited(
         avatarStore
-            .pruneExcept(draft.id, draft.raw['avatar'] as String?)
+            // ★ 2.51.8 审计 P2：老卡 avatar 可能是 Map/数字，强转会中断保存收尾。
+            .pruneExcept(
+              draft.id,
+              draft.raw['avatar'] is String
+                  ? draft.raw['avatar'] as String
+                  : null,
+            )
             .catchError((Object _) => 0),
       );
       setState(() {
@@ -193,9 +245,13 @@ class _CardDetailPageState extends State<CardDetailPage> {
   Future<void> _export(Character card) async {
     final messenger = ScaffoldMessenger.of(context);
     final json = exportCardJson(card);
-    final safeName = card.characterName.trim().isEmpty
+    // ★ 2.51.8 审计 P2：角色名可能含路径分隔符 / ..，导出前白名单净化。
+    final String rawName = card.characterName.trim().isEmpty
         ? 'character'
         : card.characterName.trim();
+    final String safeName = rawName
+        .replaceAll(RegExp(r'[^A-Za-z0-9_\-\u4e00-\u9fff]'), '_')
+        .replaceAll(RegExp(r'^\.+'), '_');
     try {
       final path = await cardTransferIo.export('coc7-$safeName.json', json);
       if (!mounted) return;
@@ -236,9 +292,18 @@ class _CardDetailPageState extends State<CardDetailPage> {
         ],
       ),
     );
-    if (ok != true) return;
-    await repo.delete(card.id);
+    // ★ 2.51.8 审计 P2：对话框期间页面可能被销毁。
     if (!mounted) return;
+    if (ok != true) return;
+    final bool deleted = await repo.delete(card.id);
+    if (!mounted) return;
+    if (!deleted) {
+      messenger.showSlot(SnackBar(
+        content: Text('删除失败：${repo.lastError ?? '写盘错误'}'),
+        backgroundColor: Palette.danger,
+      ));
+      return;
+    }
     messenger.showSlot(const SnackBar(content: Text('已删除')));
     // 回首页（详情页是从首页 push 上来的）
     navigator.pop();
@@ -266,8 +331,8 @@ class _CardDetailPageState extends State<CardDetailPage> {
       canPop: !_editing,
       onPopInvokedWithResult: (didPop, _) {
         if (didPop || !_editing) return;
-        // 编辑态按返回 = 放弃修改（原卡纹丝不动）
-        setState(() => _draft = null);
+        // 编辑态按返回 = 放弃修改（原卡纹丝不动）；有改动时先确认。
+        unawaited(_cancelEdit());
       },
       child: Scaffold(
         backgroundColor: Palette.bg,

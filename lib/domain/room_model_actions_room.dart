@@ -1165,9 +1165,18 @@ extension RoomHostActionsRoom on RoomHost {
   List<SendPlan> sceneClue(String seat, Map<String, Object?> p) {
     final out = <SendPlan>[];
     final spec = jsStr(p['seat']);
+    // ★ 2.51.8 审计 F-19：空 seat 会生成无接收者的私密事件（线索丢失/空投递）。
+    if (spec.trim().isEmpty) {
+      pushInto(out, sysTo(seat, '请选择线索的接收者'));
+      return out;
+    }
     final targets = spec == '*'
         ? roster.onlinePlayers().map((m) => jsStr(m['seat'])).toList()
         : <String>[spec];
+    if (targets.isEmpty) {
+      pushInto(out, sysTo(seat, '当前没有在线玩家，无法发送线索'));
+      return out;
+    }
     for (final t in targets) {
       pushInto(out, emit(RoomEvt.private_, <String, Object?>{
         'title': jsTruthy(p['title']) ? p['title'] : '线索',
@@ -1282,7 +1291,8 @@ extension RoomHostActionsRoom on RoomHost {
       crit = 1;
     } else {
       crit = raNum(critRaw, double.nan);
-      if (!(crit >= 1 && crit <= 100)) {
+      // ★ 2.51.8 审计 F-16：提示写明「整数」，校验必须一致，拒绝小数阈值。
+      if (!(crit >= 1 && crit <= 100) || crit != crit.roundToDouble()) {
         pushInto(out, sysTo(kHostSeat, '大成功阈值需为 1–100 的整数'));
         return out;
       }
@@ -1293,7 +1303,7 @@ extension RoomHostActionsRoom on RoomHost {
       fumble = 100;
     } else {
       fumble = raNum(fumbleRaw, double.nan);
-      if (!(fumble >= 1 && fumble <= 100)) {
+      if (!(fumble >= 1 && fumble <= 100) || fumble != fumble.roundToDouble()) {
         pushInto(out, sysTo(kHostSeat, '大失败阈值需为 1–100 的整数'));
         return out;
       }

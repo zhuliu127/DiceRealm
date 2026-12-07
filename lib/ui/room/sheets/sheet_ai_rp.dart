@@ -146,8 +146,11 @@ class _AiRpSheetState extends State<AiRpSheet> {
       Navigator.of(context).maybePop();
       return;
     } on AiException catch (e) {
+      // ★ 2.51.8 审计 P2：异常分支同样可能发生在弹层关闭之后。
+      if (!mounted) return;
       setState(() => _status = e.message);
     } catch (e) {
+      if (!mounted) return;
       setState(() => _status = '生成失败：$e');
     } finally {
       if (mounted) setState(() => _busy = false);

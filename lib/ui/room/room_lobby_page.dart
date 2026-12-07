@@ -1120,6 +1120,8 @@ class _RuleCfgBlock extends StatefulWidget {
 class _RuleCfgBlockState extends State<_RuleCfgBlock> {
   late final TextEditingController _crit;
   late final TextEditingController _fumble;
+  final FocusNode _critFocus = FocusNode();
+  final FocusNode _fumbleFocus = FocusNode();
 
   /// 兜底默认：大成功 05（01-05 都算大成功）、大失败 96。
   @override
@@ -1131,6 +1133,31 @@ class _RuleCfgBlockState extends State<_RuleCfgBlock> {
     _fumble = TextEditingController(
       text: _thresholdText(widget.meta['fumbleThreshold'], '96'),
     );
+  }
+
+  // ★ 2.51.8 审计 P3：两个 controller 原先没有 dispose（离开大厅即泄漏）。
+  // ★ 2.51.8 审计 P3-2：外部（骰子工具/其他弹层）改了阈值后，非聚焦的输入框
+  //   跟随权威值回填；正在编辑的框不动，避免抢输入。
+  @override
+  void didUpdateWidget(_RuleCfgBlock oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.meta['critThreshold'] != widget.meta['critThreshold'] &&
+        !_critFocus.hasFocus) {
+      _crit.text = _thresholdText(widget.meta['critThreshold'], '5');
+    }
+    if (oldWidget.meta['fumbleThreshold'] != widget.meta['fumbleThreshold'] &&
+        !_fumbleFocus.hasFocus) {
+      _fumble.text = _thresholdText(widget.meta['fumbleThreshold'], '96');
+    }
+  }
+
+  @override
+  void dispose() {
+    _crit.dispose();
+    _fumble.dispose();
+    _critFocus.dispose();
+    _fumbleFocus.dispose();
+    super.dispose();
   }
 
   /// meta 阈值 → 输入框文本；未设置 / 非法 → 默认值文本。
@@ -1159,6 +1186,7 @@ class _RuleCfgBlockState extends State<_RuleCfgBlock> {
           TextField(
             key: RoomLobbyKeys.ruleCrit,
             controller: _crit,
+            focusNode: _critFocus,
             keyboardType: TextInputType.number,
             decoration: const InputDecoration(
               labelText: '大成功上限（1–99，默认 5 = 01–05）',
@@ -1170,6 +1198,7 @@ class _RuleCfgBlockState extends State<_RuleCfgBlock> {
           TextField(
             key: RoomLobbyKeys.ruleFumble,
             controller: _fumble,
+            focusNode: _fumbleFocus,
             keyboardType: TextInputType.number,
             decoration: const InputDecoration(
               labelText: '大失败下限（1–99，默认 96）',

@@ -26,7 +26,12 @@
 # ============================================================
 set -euo pipefail
 
-source /d/dev/env.sh
+# ★ 2.51.9 审计 P3-15：不写死本机环境文件。存在才 source（可用
+#   DREALM_ENV_FILE 覆盖）；CI/换机时 flutter 在 PATH 里即可直接跑。
+if [ -f "${DREALM_ENV_FILE:-/d/dev/env.sh}" ]; then
+  # shellcheck disable=SC1090
+  source "${DREALM_ENV_FILE:-/d/dev/env.sh}"
+fi
 cd "$(dirname "$0")/.."
 export NO_PROXY=127.0.0.1,localhost,::1
 
@@ -41,6 +46,14 @@ APK="build/app/outputs/flutter-apk/app-release.apk"
 #   没跑完而把全局配置留在「关闭」状态，导致随后的 `flutter test` 也一起崩。
 #   实测：**保持 native-assets 开启也能正常产出三 ABI 的 libapp.so**
 #   （见下面 [2/3] 的强制校验），所以改为「保持开启 + 强校验」。
+# ★ 2.51.9 审计 P3-16：记录出包前的全局配置，结束时恢复，失败也不留副作用。
+NA_PREV="$(flutter config --list 2>/dev/null | sed -n 's/.*enable-native-assets: *//p' | head -1)"
+restore_native_assets() {
+  if [ "${NA_PREV:-}" = "false" ]; then
+    flutter config --no-enable-native-assets >/dev/null 2>&1 || true
+  fi
+}
+trap restore_native_assets EXIT
 flutter config --enable-native-assets >/dev/null 2>&1 || true
 
 echo "[1/4] 出包前校验依赖锁（防镜像漂移）"

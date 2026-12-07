@@ -234,18 +234,20 @@ class _AvatarCropScreenState extends State<AvatarCropScreen> {
   }
 
   Future<void> _decode() async {
+    ui.Codec? codec;
     try {
-      final codec = await ui.instantiateImageCodec(widget.srcBytes);
+      codec = await ui.instantiateImageCodec(widget.srcBytes);
       final frame = await codec.getNextFrame();
       if (!mounted) {
         frame.image.dispose();
-        codec.dispose();
         return;
       }
       setState(() => _image = frame.image);
-      codec.dispose();
     } catch (_) {
       if (mounted) setState(() => _failed = true);
+    } finally {
+      // ★ 2.51.8 审计 P3：getNextFrame 抛异常时 codec 也必须释放。
+      codec?.dispose();
     }
   }
 

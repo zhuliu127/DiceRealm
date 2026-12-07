@@ -162,7 +162,7 @@ void main() {
 
       expect(run(12, 12), <String, Object?>{'body': '正常', 'un': true});
       expect(run(6, 12), <String, Object?>{'body': '重伤', 'un': true});
-      expect(run(5, 12), <String, Object?>{'body': '轻伤', 'un': true});
+      expect(run(5, 12), <String, Object?>{'body': '重伤', 'un': true});
       expect(run(0, 0), <String, Object?>{'body': '轻伤', 'un': true});
     });
 

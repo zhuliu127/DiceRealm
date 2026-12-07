@@ -52,6 +52,8 @@ class _UpdateSheetState extends State<UpdateSheet> {
   _Phase _phase = _Phase.checking;
   UpdateInfo? _info;
   String _error = '';
+  // ★ 2.51.8 审计 P3：错误标题区分「检查/下载」，避免下载失败也显示检查更新失败。
+  String _errorTitle = '检查更新失败';
   double _progress = 0;
   String _progressLabel = '';
   File? _apkFile;
@@ -81,12 +83,14 @@ class _UpdateSheetState extends State<UpdateSheet> {
       if (!mounted) return;
       setState(() {
         _phase = _Phase.error;
+        _errorTitle = '检查更新失败';
         _error = e.message;
       });
     } catch (e) {
       if (!mounted) return;
       setState(() {
         _phase = _Phase.error;
+        _errorTitle = '检查更新失败';
         _error = '$e';
       });
     }
@@ -98,6 +102,7 @@ class _UpdateSheetState extends State<UpdateSheet> {
     if (!info.hasApk) {
       setState(() {
         _phase = _Phase.error;
+        _errorTitle = '下载失败';
         _error = '这个版本没有附带 apk 安装包，请到网页手动下载。';
       });
       return;
@@ -137,12 +142,14 @@ class _UpdateSheetState extends State<UpdateSheet> {
       if (!mounted) return;
       setState(() {
         _phase = _Phase.error;
+        _errorTitle = '下载失败';
         _error = e.message;
       });
     } catch (e) {
       if (!mounted) return;
       setState(() {
         _phase = _Phase.error;
+        _errorTitle = '下载失败';
         _error = '$e';
       });
     }
@@ -171,7 +178,10 @@ class _UpdateSheetState extends State<UpdateSheet> {
   Future<void> _openReleasePage(String url) async {
     final opened = await ApkInstaller.openUrl(url);
     if (!opened) {
-      await Clipboard.setData(ClipboardData(text: url));
+      // ★ 2.51.8 审计 P3：剪贴板不可用时不能让异常打断后续提示。
+      try {
+        await Clipboard.setData(ClipboardData(text: url));
+      } catch (_) {}
       if (!mounted) return;
       setState(() {
         _error = '未能直接打开浏览器，已复制下载页链接：$url';
@@ -267,7 +277,7 @@ class _UpdateSheetState extends State<UpdateSheet> {
             _message(
               icon: Icons.error_outline,
               color: Palette.danger,
-              title: '检查更新失败',
+              title: _errorTitle,
               detail: _error,
             ),
             const SizedBox(height: 12),
@@ -276,7 +286,8 @@ class _UpdateSheetState extends State<UpdateSheet> {
                 Expanded(
                   child: OutlinedButton(
                     key: const Key('update_retry'),
-                    onPressed: _check,
+                    onPressed:
+                        _errorTitle == '检查更新失败' ? _check : _downloadAndInstall,
                     child: const Text('重试'),
                   ),
                 ),

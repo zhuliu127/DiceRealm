@@ -214,14 +214,13 @@ class FileRecentCredentialStorage implements RecentCredentialStorage {
     try {
       if (!dir.existsSync()) dir.createSync(recursive: true);
       final f = _file;
-      final tmp = File('${f.path}.tmp');
+      // ★ 2.51.8 审计 P2：copy 非原子，改 rename（同目录原子替换）。
+      final tmp = File('${f.path}.tmp.${DateTime.now().microsecondsSinceEpoch}');
       tmp.writeAsStringSync(jsonEncode(data), flush: true);
-      tmp.copySync(f.path);
-      try {
-        tmp.deleteSync();
-      } catch (_) {
-        // tmp 删不掉不影响正确性，下次 write 会覆盖它。
+      if (f.existsSync()) {
+        try { f.deleteSync(); } catch (_) {}
       }
+      tmp.renameSync(f.path);
     } catch (_) {
       // 写盘失败静默：凭据是辅助能力，绝不拖垮主流程。
     }

@@ -395,6 +395,25 @@ class _SegmentHelperState extends State<_SegmentHelper> {
     _ctrls = _split().map((s) => TextEditingController(text: s)).toList();
   }
 
+  String get _joined => _ctrls.map((c) => c.text.trim()).join('｜');
+
+  /// ★ 2.51.8 审计 P2：主文本框改动后，展开/重入分段助手必须读到新值，
+  ///   否则旧分段会在任意一段编辑时把主文本覆盖回去。
+  void _refreshFromValue() {
+    final parts = _split();
+    for (var i = 0; i < _ctrls.length; i++) {
+      _ctrls[i].text = parts[i];
+    }
+  }
+
+  @override
+  void didUpdateWidget(covariant _SegmentHelper oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.value != widget.value && widget.value != _joined) {
+      _refreshFromValue();
+    }
+  }
+
   List<String> _split() {
     final parts = widget.value.split('｜');
     return <String>[
@@ -424,7 +443,10 @@ class _SegmentHelperState extends State<_SegmentHelper> {
       children: <Widget>[
         InkWell(
           key: const Key('btn_bg_people_segments'),
-          onTap: () => setState(() => _open = !_open),
+          onTap: () => setState(() {
+            if (!_open) _refreshFromValue();
+            _open = !_open;
+          }),
           child: Padding(
             padding: const EdgeInsets.symmetric(vertical: 4),
             child: Text(

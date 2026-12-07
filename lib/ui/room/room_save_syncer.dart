@@ -101,6 +101,10 @@ class RoomSaveSyncer {
   int skippedStale = 0;
   String lastError = '';
   bool _busy = false;
+
+  /// ★ 2.51.9 审计 P2-4：忙碌期间到达的自动存档触发不能丢，记一笔记账，
+  ///   本轮结束后补跑一次（关房/结团/成员加入都可能撞在落盘窗口里）。
+  bool _dirty = false;
   int _lastRound = -1;
   int _lastMemberCount = -1;
   String? _lastStatus;
@@ -218,7 +222,11 @@ class RoomSaveSyncer {
   /// [maxAutoSlots] 份）；存档本身自带 `savedAt`（秒级），槽键用毫秒避免
   /// 同秒覆盖。
   Future<bool> autoSave({required String reason}) async {
-    if (!isKp || _busy) return false;
+    if (!isKp) return false;
+    if (_busy) {
+      _dirty = true;
+      return false;
+    }
     _busy = true;
     try {
       final code = session.code;
@@ -235,12 +243,25 @@ class RoomSaveSyncer {
       //   不再写 `data!=null` —— 那是个恒真判断（analyzer 会告警）。
       debugPrint('[SAVE] autoSave reason=$reason code=$code keys=${data.length} store=${store.runtimeType}');
       store.put(name, data);
-      if (store is FileRoomSaveStore && store.lastError != null) {
-        debugPrint('[SAVE] autoSave put FAILED name=$name lastError=${store.lastError}');
+      if (store is FileRoomSaveStore) {
+        // ★ 2.51.8 审计 P1-40：put 只是入队，必须等真正落盘才知道成败。
+        await store.flushOne(name);
+        if (store.lastError != null) {
+          lastError = '${store.lastError}';
+          debugPrint('[SAVE] autoSave put FAILED name=$name lastError=${store.lastError}');
+          return false;
+        }
       }
       // ★ GL-1：额外落一份「续玩可见」的房号键。auto/ 槽现在由文件后端
       //   编码落盘，房号键仍作为续玩列表去重锚点与兜底，口径逐字保留。
       store.put(resumeKeyOf(code), data);
+      if (store is FileRoomSaveStore) {
+        await store.flushOne(resumeKeyOf(code));
+        if (store.lastError != null) {
+          lastError = '${store.lastError}';
+          return false;
+        }
+      }
       // ★ P20 B1/B5：本机落盘成功后调全局云端备份钩子（默认 null →
       //   flutter test 零网络、零异常）。只有云端 KP 的 activeCloudBackupContext
       //   有效时才会真正 POST /backup；玩家 / LAN / 本机房间零请求。
@@ -263,22 +284,42 @@ class RoomSaveSyncer {
       return false;
     } finally {
       _busy = false;
+      if (_dirty) {
+        _dirty = false;
+        unawaited(autoSave(reason: 'dirty'));
+      }
     }
   }
 
   /// KP：把快照广播给全员。
   Future<void> shareLatest(Map<String, Object?> data) async {
-    await controller.hostAction('save.share', <String, Object?>{
+    // ★ 2.51.8 审计 P3-1：hostAction 失败不能计为已分发。
+    final bool ok = await controller.hostAction('save.share', <String, Object?>{
       'save': data,
     });
-    sharedCount += 1;
+    if (ok) sharedCount += 1;
   }
 
   /// 滚动淘汰：同房间的自动档超过 [maxAutoSlots] 份时删最旧。
   void _pruneAutoSlots(String code, RoomSaveStoreMutable store) {
     final prefix = autoKeyPrefix(code);
-    final keys =
-        store.list().where((String k) => k.startsWith(prefix)).toList()..sort();
+    // ★ 2.51.8 审计 P2-3：槽键是「auto/<code>/<reason>-<时间戳>」，
+    //   按字符串排序会先删 close/end（字母序靠前）而不是最旧档。
+    //   改为按存档自带的 savedAt 排序（缺失时退回解析键尾时间戳）。
+    final List<String> keys =
+        store.list().where((String k) => k.startsWith(prefix)).toList();
+    int stampOf(String k) {
+      final Map<String, Object?>? d = store.get(k);
+      final int? t = d == null ? null : jsParseInt(d['savedAt']);
+      if (t != null) return t;
+      final int dash = k.lastIndexOf('-');
+      return dash < 0 ? 0 : (jsParseInt(k.substring(dash + 1)) ?? 0);
+    }
+
+    keys.sort((String a, String b) {
+      final int c = stampOf(a).compareTo(stampOf(b));
+      return c != 0 ? c : a.compareTo(b);
+    });
     while (keys.length > maxAutoSlots) {
       store.remove(keys.first);
       keys.removeAt(0);

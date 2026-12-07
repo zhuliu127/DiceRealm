@@ -74,13 +74,20 @@ class CardImportError implements Exception {
 
 /// 一次导入解析出来的结果
 class CardImportResult {
-  const CardImportResult({required this.cards, required this.bundle});
+  const CardImportResult({
+    required this.cards,
+    required this.bundle,
+    this.skipped = 0,
+  });
 
   /// 待导入的原始卡片（**未** normalize；由 [importIntoRepo] 统一处理）
   final List<Map<String, Object?>> cards;
 
   /// 是否来自全量存档（`{format:'coc7-bundle', characters:[...]}`）
   final bool bundle;
+
+  /// 全量存档里不是对象、被跳过的坏条目数（2.51.8 审计 P2：不再静默）。
+  final int skipped;
 
   int get count => cards.length;
 }
@@ -112,14 +119,21 @@ CardImportResult parseCardImport(String text) {
   final bundle = obj['characters'];
   if (bundle is List) {
     final cards = <Map<String, Object?>>[];
+    var skipped = 0;
     for (final item in bundle) {
-      if (item is! Map) continue;
+      if (item is! Map) {
+        skipped += 1;
+        continue;
+      }
       final card = Map<String, Object?>.from(item);
       _requireIdentifiable(card);
       cards.add(card);
     }
-    if (cards.isEmpty) throw CardImportError('全量存档里没有可导入的角色卡');
-    return CardImportResult(cards: cards, bundle: true);
+    if (cards.isEmpty) {
+      throw CardImportError(
+          '全量存档里没有可导入的角色卡${skipped > 0 ? '（跳过 $skipped 条格式不正确的条目）' : ''}');
+    }
+    return CardImportResult(cards: cards, bundle: true, skipped: skipped);
   }
 
   // `obj.data || obj` —— 与旧版逐字一致
@@ -147,8 +161,11 @@ Map<String, Object?> assignFreshId(
   final copy = _deepCopyMap(raw);
   var id = uid();
   var guard = 0;
-  while (takenIds.contains(id) && guard++ < 64) {
-    id = uid();
+  // ★ 2.51.9 审计 P3-17：超过 64 次仍冲突时不能直接返回重复 id；
+  //   追加自增后缀保证最终唯一（takenIds 有限）。
+  while (takenIds.contains(id)) {
+    guard += 1;
+    id = guard <= 64 ? uid() : '${uid()}-$guard';
   }
   copy['id'] = id;
   return copy;
@@ -160,7 +177,9 @@ Map<String, Object?> assignFreshId(
 Future<List<Character>> importIntoRepo(CharacterRepo repo, String text) async {
   final result = parseCardImport(text);
   final taken = repo.all.map((c) => c.id).toSet();
-  final out = <Character>[];
+  // ★ 2.51.8 审计 P2：先把全部卡解析成 Character（可能抛 normalize/recalc 错），
+  //   确认都能构造后再落盘；中途写盘失败则回滚已写入的卡，避免「导入了一半」。
+  final cards = <Character>[];
   for (final raw in result.cards) {
     final withId = assignFreshId(raw, takenIds: taken);
     // ⚠️ 这里**不做 normalize**：`repo.save` 本来就会 normalize，而提前 normalize
@@ -169,8 +188,23 @@ Future<List<Character>> importIntoRepo(CharacterRepo repo, String text) async {
     // 而永远补不回来（QA 的 D1 反面用例）。
     final card = Character(withId);
     taken.add(card.id);
-    await repo.save(card);
-    out.add(card);
+    cards.add(card);
+  }
+  final out = <Character>[];
+  try {
+    for (final card in cards) {
+      final ok = await repo.save(card);
+      if (!ok) {
+        throw StateError(
+            '保存「${jsStr(card.raw['characterName'] ?? card.id)}」失败：${repo.lastError ?? '未知错误'}');
+      }
+      out.add(card);
+    }
+  } catch (e) {
+    for (final c in out) {
+      await repo.delete(c.id);
+    }
+    throw CardImportError('导入失败，已回滚已写入的 ${out.length} 张卡：$e');
   }
   return out;
 }

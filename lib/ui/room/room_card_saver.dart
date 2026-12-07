@@ -29,7 +29,7 @@ import '../../domain/room_types.dart' show RoomRole, RoomStatus;
 import 'room_controller.dart' show RoomController;
 import 'room_session.dart' show RoomSession;
 import 'room_text.dart';
-import 'view/member_view.dart' show memberStats;
+import 'view/member_view.dart' show hasCardVitals, memberStats;
 import 'view/room_view.dart' show findMe, isInGame;
 
 /// 把「我」当前在房间里的状态整理成写回角色卡的 patch。
@@ -44,33 +44,45 @@ RoomCardPatch? roomCardPatchOf(Map<String, Object?> state, String seat) {
       : roomText(sheet['charId']);
   if (charId.isEmpty) return null;
 
+  // 2.51.8 审计 P1-25：数值尚未同步到房间视图时（memberStats 只能回退 0）
+  // 不得写回，否则会把真实角色卡清成 0 血 / 0 精神，且不可逆。
+  if (!hasCardVitals(me)) return null;
   final stats = memberStats(me);
   final st = asMap(sheet['status']);
+  final rt = asMap(me['runtime']);
+  bool hasNum(List<Object?> vals) =>
+      vals.any((v) => v is num && v.isFinite);
+  final hasMp = hasNum(<Object?>[st['currentMP'], rt['mp'], sheet['mp']]);
+  final hasSan =
+      hasNum(<Object?>[st['currentSAN'], rt['san'], sheet['san']]);
   final statusPatch = <String, Object?>{
     if (stats.hpMax > 0) 'maxHP': stats.hpMax,
     if (stats.mpMax > 0) 'maxMP': stats.mpMax,
     if (stats.hasMaxSan) 'maxSAN': stats.sanMax,
     'currentHP': stats.hp,
-    'currentMP': stats.mp,
-    'currentSAN': stats.san,
+    if (hasMp) 'currentMP': stats.mp,
+    if (hasSan) 'currentSAN': stats.san,
     // 身体状态三件套：与房间卡同语义（body 四态 + dying / unconscious 布尔）
-    'body': roomText(st['body']),
+    if (roomText(st['body']).isNotEmpty) 'body': roomText(st['body']),
     'dying': jsTruthy(st['dying']),
     'unconscious': jsTruthy(st['unconscious']),
   };
   if (st.containsKey('currentLuck')) {
     statusPatch['currentLuck'] = st['currentLuck'];
   }
+  // 数组字段只在源头确实是 List 时才写；非 List（脏数据/未同步）保持原样，
+  // 不能用 asList 的「非 List → []」把真实内容清空。
+  bool isListKey(String k) => sheet[k] is List;
 
   return RoomCardPatch(
     charId: charId,
     patch: <String, Object?>{
       'status': statusPatch,
-      'mental': asList(sheet['mental']),
-      'madness': asList(sheet['madness']),
-      'tempStatus': asList(sheet['tempStatus']),
-      'items': asList(sheet['items']),
-      'weapons': asList(sheet['weapons']),
+      if (isListKey('mental')) 'mental': asList(sheet['mental']),
+      if (isListKey('madness')) 'madness': asList(sheet['madness']),
+      if (isListKey('tempStatus')) 'tempStatus': asList(sheet['tempStatus']),
+      if (isListKey('items')) 'items': asList(sheet['items']),
+      if (isListKey('weapons')) 'weapons': asList(sheet['weapons']),
       if (st.containsKey('sanLoss')) 'sanLoss': st['sanLoss'],
     },
   );
@@ -208,10 +220,11 @@ class RoomCardSaver {
     if (roomText(asMap(state['meta'])['status']) == RoomStatus.closed) return;
     if (session.role != RoomRole.player) return;
 
-    // 先占住回合号：即使保存失败也不在同一回合里反复重试（不乱循环）。
-    _lastAutoRound = commitRound;
     if (roomCardPatchOf(state, session.seat) == null) return;
     if (!controller.gate.can('state.self')) return;
+    // ★ 2.51.8 审计 P3-07：只在真正可保存时占回合号；gate 暂 false 时
+    //   不能永久漏掉该回合（门禁恢复后同回合仍会触发）。
+    _lastAutoRound = commitRound;
 
     _busy = true;
     try {

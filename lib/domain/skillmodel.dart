@@ -175,6 +175,11 @@ List<Object?> syncSkills(Character character) {
       seen[key] = true;
     } else if (jsTruthy(s['id'])) {
       final ns = makeSkill(character, jsStr(s['id']), jsStr(s['sub']));
+      // ★ 2.51.12 审计 P3-1：旧存档里数据库已删/改名的非 custom 技能，
+      //   先把原对象字段带过来，再只覆盖 occ/int/growth，避免默认值清零显示名与基础值。
+      for (final MapEntry<String, Object?> e in s.entries) {
+        ns[e.key] = e.value;
+      }
       ns['occ'] = jsNum(s['occ']);
       ns['int'] = jsNum(s['int']);
       ns['growth'] = jsNum(s['growth']);

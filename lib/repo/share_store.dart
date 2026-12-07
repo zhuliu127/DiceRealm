@@ -194,20 +194,31 @@ class JsonFileShareStorage implements ShareStorage {
     }
   }
 
+  /// ★ 2.51.9 审计 P2-11：分享记录的写入串行化，避免并发 put/remove
+  ///   各自读到旧 map 后互相覆盖；临时文件用唯一后缀，防同毫秒竞态。
+  Future<void> _saveChain = Future<void>.value();
+
   @override
-  Future<void> save(Map<String, ShareRecord> records) async {
-    final file = await _resolveFile();
+  Future<void> save(Map<String, ShareRecord> records) {
     final body = <String, Object?>{
       'format': formatTag,
       'version': formatVersion,
       'shares': records.map((k, v) => MapEntry<String, Object?>(k, v.toJson())),
     };
-    final tmp = File('${file.path}.tmp');
-    await tmp.writeAsString(
-      const JsonEncoder.withIndent(' ').convert(body),
-      flush: true,
-    );
-    await tmp.rename(file.path);
+    final next = _saveChain.then((_) async {
+      final file = await _resolveFile();
+      final tmp = File(
+        '${file.path}.tmp.${DateTime.now().microsecondsSinceEpoch}',
+      );
+      await tmp.writeAsString(
+        const JsonEncoder.withIndent(' ').convert(body),
+        flush: true,
+      );
+      await tmp.rename(file.path);
+    });
+    // 失败不阻塞后续写入，但错误仍抛给当前调用方。
+    _saveChain = next.catchError((Object _) {});
+    return next;
   }
 }
 

@@ -670,6 +670,11 @@ class _OpposedSheetState extends State<OpposedSheet> {
       ctl.notice('请先选择通用对抗的甲方与乙方单位');
       return;
     }
+    // ★ 2.51.8 审计 P3：技能名必填，否则空技能按 0 结算、结果失真。
+    if (_aSkill.text.trim().isEmpty || _bSkill.text.trim().isEmpty) {
+      ctl.notice('请填写双方用于对抗的技能名');
+      return;
+    }
     // 有卡单位一律不塞 base：技能值必须由权威端从人物卡取（查不到要明确报错，
     // 不能被输入框里的残留值静默兜底）。
     final aBase = _unitWithoutCard(a) ? _parseBase(_aBase.text) : null;
@@ -803,13 +808,11 @@ class _OpposedSheetState extends State<OpposedSheet> {
   /// ③ 裁定玩家申请：`check.opposed {reqId, attack:true, defender, armor}`。
   void _submitResolve(BuildContext context, Map<String, Object?> state) {
     final ctl = RoomScope.of(context).controller;
-    // 待办 id 只有 `state.opposed.id` 一个真源（老 APP 同口径）；
-    // 没有待办时回落到选中值，保持既有 UI 行为不变。
-    final pendingId = roomText(asMap(state['opposed'])['id']);
-    final reqId =
-        pendingId.isNotEmpty ? pendingId : (_reqUnit?.value ?? '');
+    // 待办 id 只有 `state.opposed.id` 一个真源（老 APP 同口径）。
+    // ★ 2.51.8 审计 P3：删除「回落到选中单位座位值」的伪 reqId（必失败）。
+    final String reqId = roomText(asMap(state['opposed'])['id']);
     if (reqId.isEmpty) {
-      ctl.notice('当前没有待处理的对抗申请（请先让玩家发起，或选择申请单位）');
+      ctl.notice('当前没有待处理的对抗申请');
       return;
     }
     ctl.hostAction('check.opposed', <String, Object?>{

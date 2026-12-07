@@ -133,14 +133,35 @@ class JsonFileStorage implements CharacterStorage {
     if (!await file.exists()) return out;
     final text = await file.readAsString();
     if (text.trim().isEmpty) return out;
-    final decoded = jsonDecode(text);
-    if (decoded is Map) {
-      final cards = decoded['cards'];
-      if (cards is Map) {
-        cards.forEach((k, v) {
-          if (v is Map) out[jsStr(k)] = Map<String, Object?>.from(v);
-        });
+    Object? decoded;
+    try {
+      decoded = jsonDecode(text);
+    } on FormatException catch (e) {
+      // ★ 审计 P0-03：坏档绝不能当成空库后又被下一次保存覆盖 —— 那是
+      //   「新建一张卡 = 全部历史卡消失」。先把坏文件改名留档，再向上抛，
+      //   由 CharacterRepo.load 记录 lastError；之后即便新建卡也覆盖不到它。
+      final bad = File(
+          '${file.path}.corrupt-${DateTime.now().millisecondsSinceEpoch}');
+      try {
+        await file.rename(bad.path);
+      } catch (_) {
+        // 改名失败也不能放弃原文件；原样留着等人工处理。
       }
+      throw FormatException('角色卡文件损坏，已备份到 ${bad.path}：$e');
+    }
+    if (decoded is! Map) {
+      final bad = File(
+          '${file.path}.corrupt-${DateTime.now().millisecondsSinceEpoch}');
+      try {
+        await file.rename(bad.path);
+      } catch (_) {}
+      throw FormatException('角色卡文件格式不正确（顶层不是对象），已备份到 ${bad.path}');
+    }
+    final cards = decoded['cards'];
+    if (cards is Map) {
+      cards.forEach((k, v) {
+        if (v is Map) out[jsStr(k)] = Map<String, Object?>.from(v);
+      });
     }
     return out;
   }
@@ -154,7 +175,8 @@ class JsonFileStorage implements CharacterStorage {
       'cards': cards,
     };
     // 先写临时文件再 rename：中途被杀不会留下半截 JSON
-    final tmp = File('${file.path}.tmp');
+    // ★ 2.51.8 审计 P2：固定 .tmp 名并发写会互相覆盖，加唯一后缀。
+    final tmp = File('${file.path}.tmp.${DateTime.now().microsecondsSinceEpoch}');
     await tmp.writeAsString(
       const JsonEncoder.withIndent(' ').convert(body),
       flush: true,
@@ -221,7 +243,8 @@ class CharacterRepo extends ChangeNotifier {
   ///     这是导入 / 房间外部回写唯一会经过的入口，所以标记点放在这里。
   ///   · normalize 把老结构 / 缺字段补齐（幂等，跑多少遍都一样）
   ///   · recalc 把派生值（HP/MP/SAN/DB/MOV）重算一遍，保证存进去的卡是自洽的
-  Future<void> save(Character card) async {
+  /// ★ 2.51.8 审计 P1-36/38：返回是否真正落盘成功（写盘失败不再谎报成功）。
+  Future<bool> save(Character card) async {
     applyExplicitStatusMarks(card);
     final c = normalize(card);
     recalc(c);
@@ -231,21 +254,23 @@ class CharacterRepo extends ChangeNotifier {
     }
     _cards[c.id] = c.toJson();
     notifyListeners();
-    await _flush();
+    return _flush();
   }
 
-  Future<void> delete(String id) async {
+  Future<bool> delete(String id) async {
     _cards.remove(id);
     notifyListeners();
-    await _flush();
+    return _flush();
   }
 
-  Future<void> _flush() async {
+  Future<bool> _flush() async {
     try {
       await _storage.save(_cards);
       lastError = null;
+      return true;
     } catch (e) {
       lastError = '$e';
+      return false;
     }
   }
 

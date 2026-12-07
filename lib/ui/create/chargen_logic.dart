@@ -32,7 +32,9 @@ String? attrFieldError(String raw) {
   final t = raw.trim();
   if (t.isEmpty) return '未填写';
   if (!RegExp(r'^\d+$').hasMatch(t)) return '必须是整数';
-  final v = int.parse(t);
+  // ★ 2.51.8 审计 P3：19 位以上纯数字会让 int.parse 抛 FormatException。
+  final int? v = int.tryParse(t);
+  if (v == null) return '必须是整数';
   if (v < genMin || v > genMax) return '必须在 $genMin-$genMax 之间';
   if (v % genStep != 0) return '必须是 $genStep 的倍数';
   return null;

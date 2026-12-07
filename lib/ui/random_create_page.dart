@@ -65,6 +65,8 @@ class RandomCreatePage extends StatefulWidget {
 }
 
 class _RandomCreatePageState extends State<RandomCreatePage> {
+  // ★ 2.51.8 审计 P2：防双击重复落库。
+  bool _saving = false;
   List<Character> _cards = const <Character>[];
   int _batch = 0;
 
@@ -121,6 +123,8 @@ class _RandomCreatePageState extends State<RandomCreatePage> {
   void _reroll() {
     setState(() {
       _batch++;
+      // ★ 2.51.8 审计 P3：旧批次对象已丢弃，清掉自动头像缓存防长期重随机内存增长。
+      _autoAvatar.clear();
       _cards = _buildBatch();
       // 换了一批 = 新对象，头像要重新贴上去（玩家选的那张继续生效）
       _applyAvatar();
@@ -154,6 +158,16 @@ class _RandomCreatePageState extends State<RandomCreatePage> {
   /// 落库与向导末步保存同一套（`recalc` → `repo.save`），id 撞车时换一个，
   /// 绝不覆盖已有卡。
   Future<void> _useThis(Character c) async {
+    if (_saving) return;
+    _saving = true;
+    try {
+      await _useThisInner(c);
+    } finally {
+      _saving = false;
+    }
+  }
+
+  Future<void> _useThisInner(Character c) async {
     final repo = RepoScope.read(context);
     final messenger = ScaffoldMessenger.of(context);
     final navigator = Navigator.of(context);
@@ -163,8 +177,15 @@ class _RandomCreatePageState extends State<RandomCreatePage> {
       c.raw['id'] = uid();
     }
     recalc(c);
-    await repo.save(c);
+    final bool ok = await repo.save(c);
     if (!mounted) return;
+    if (!ok) {
+      messenger.showSnackBar(SnackBar(
+        content: Text('保存失败：${repo.lastError ?? '写盘错误'}'),
+        backgroundColor: Palette.danger,
+      ));
+      return;
+    }
     messenger.showSnackBar(
       SnackBar(content: Text('已保存「${c.characterName}」')),
     );

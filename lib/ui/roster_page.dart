@@ -174,9 +174,14 @@ class _RosterCard extends StatelessWidget {
   final bool ripped;
 
   static String _updatedAt(Character c) {
-    final ms = jsNum(c.raw['updatedAt']);
-    if (ms <= 0) return '—';
-    final t = DateTime.fromMillisecondsSinceEpoch(ms);
+    final num ms = jsNum(c.raw['updatedAt']);
+    if (ms <= 0 || ms.abs() > 8640000000000000) return '—';
+    late final DateTime t;
+    try {
+      t = DateTime.fromMillisecondsSinceEpoch(ms.toInt());
+    } on ArgumentError {
+      return '—';
+    }
     String two(int v) => v.toString().padLeft(2, '0');
     return '${t.year}-${two(t.month)}-${two(t.day)} ${two(t.hour)}:${two(t.minute)}';
   }

@@ -492,9 +492,15 @@ extension RoomHostIntent on RoomHost {
       return out;
     }
     final op = jsStr(p['op']);
+    // 审计 P1-33：同一 op+by 可能有多条，用 at（毫秒时间戳）精确匹配。
+    final wantAt = p['at'];
     var idx = -1;
     for (var i = 0; i < pending.length; i++) {
-      if (pending[i]['op'] == op && pending[i]['by'] == p['by']) {
+      final atHit = wantAt != null && pending[i]['at'] == wantAt;
+      final legacyHit = wantAt == null &&
+          pending[i]['op'] == op &&
+          pending[i]['by'] == p['by'];
+      if (atHit || legacyHit) {
         idx = i;
         /* ★ P17 KP-1②：摘到**第一条**匹配就必须停（原来这里没有 break，
            `idx` 会被循环覆写成最后一条匹配项）。

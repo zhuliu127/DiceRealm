@@ -108,7 +108,9 @@ class GpCombatStrip extends StatelessWidget {
       final x = (seen[base] ?? 0) + 1;
       seen[base] = x;
       final slotNo = r.actionsPerRound > 1 ? '$x/${r.actionsPerRound} · ' : '';
-      Widget tile = _slotTile(context, r, scheme, slotNo);
+      // ★ 2.51.8 审计 P3：老存档重复 id（无 #n）时用出现序号补唯一 key。
+      final String keyId = x == 1 ? r.id : '${r.id}#$x';
+      Widget tile = _slotTile(context, r, scheme, slotNo, keyId);
       if (r.isCurrent) {
         // 两个 key 都要能查到：槽自身用 slot(id)，当前态额外包一层 current。
         tile = KeyedSubtree(key: GpCombatStripKeys.current, child: tile);
@@ -130,6 +132,7 @@ class GpCombatStrip extends StatelessWidget {
     CombatRow r,
     ColorScheme scheme,
     String slotNo,
+    String keyId,
   ) {
     final theme = Theme.of(context);
 
@@ -206,7 +209,7 @@ class GpCombatStrip extends StatelessWidget {
     );
 
     return Container(
-      key: GpCombatStripKeys.slot(r.id),
+      key: GpCombatStripKeys.slot(keyId),
       width: 104,
       margin: const EdgeInsets.only(right: 4),
       padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 4),

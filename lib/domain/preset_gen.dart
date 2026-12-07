@@ -550,10 +550,9 @@ void _fillOccupationPicks(
                 !(used['${jsStr(p['skill'])}::${_subOf(p['sub'])}'] ?? false),
           )
           .toList();
-      final rawCount = jsParseInt(r['count']);
-      final take = rawCount == null
-          ? double.nan
-          : math.min(rawCount, pool.length).toDouble();
+      // ★ 2.51.8 审计 P3-4：count 缺失按 0 处理，不用 NaN（NaN 让循环永不成立/永真）。
+      final int rawCount = jsParseInt(r['count']) ?? 0;
+      final int take = math.min(rawCount, pool.length);
       final arr = <Object?>[];
       for (var i = 0; i < pool.length && i < take; i++) {
         final p = pool[i];
@@ -574,10 +573,8 @@ void _fillOccupationPicks(
       }
       if (arr.isNotEmpty) picks[jsStr(r['id'])] = arr;
     } else if (type == 'free') {
-      final rawCount = jsParseInt(r['count']);
-      final want = rawCount == null
-          ? double.nan
-          : math.min(8, rawCount).toDouble();
+      final int rawCount = jsParseInt(r['count']) ?? 0;
+      final int want = math.min(8, rawCount);
       final arr2 = <Object?>[];
 
       // 先用 AI 指定的（自定义职业专用路径）
@@ -1275,7 +1272,7 @@ void _fillEquipment(Character c, Map<String, Object?> setting, PickCtx? ctx) {
   if (m != null) weapons.add(_copyWeapon(asMap(m)));
   final gunChance = setting['gunChance'];
   if (pools.gun.isNotEmpty &&
-      nowRng() < (jsTruthy(gunChance) ? (gunChance as num).toDouble() : 0)) {
+      nowRng() < jsNum(gunChance)) {
     final g = per.pickFrom(pools.gun, ctx, 'w_gun');
     if (g != null) weapons.add(_copyWeapon(asMap(g)));
   }

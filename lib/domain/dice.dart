@@ -64,9 +64,16 @@ int d100Bonus(int bonus, [JsRng? rng]) {
   for (var i = 0; i < n; i++) {
     tens.add(d(10, rng) - 1);
   }
-  final t = bonus > 0 ? jsMin(tens) : jsMax(tens);
-  final v = t * 10 + ones;
-  return v == 0 ? 100 : v;
+  // ★ 2.51.8 审计 P3-3：先组合成 1–100 的百分骰再比较。
+  //   旧实现先挑十位再组合，个位为 0 时会把 00 当 100，奖励骰反而取到最差。
+  final combos = <int>[
+    for (final t in tens) (t * 10 + ones) == 0 ? 100 : t * 10 + ones,
+  ];
+  var picked = combos.first;
+  for (final c in combos.skip(1)) {
+    if (bonus > 0 ? c < picked : c > picked) picked = c;
+  }
+  return picked;
 }
 
 /// 成功等级判定

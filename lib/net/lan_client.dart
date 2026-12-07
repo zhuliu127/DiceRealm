@@ -96,15 +96,19 @@ class LanClient {
   // ----------------------------------------------------------
 
   /// 建连并完成 hello/joined 握手。失败返回 `ok:false`（不抛）。
+  bool _connecting = false;
+
   Future<RoomJoinResult> connect() async {
     if (_disposed) return RoomJoinResult.denied;
+    if (_connecting) return RoomJoinResult(ok: false, error: 'CONNECTING');
+    _connecting = true;
+    try {
     _setLink(RoomLinkState.connecting);
     try {
       final ws = await WebSocket.connect(_wsUrl()).timeout(
         const Duration(seconds: 6),
       );
       _ws = ws;
-      _retry = 0;
       _sub = ws.listen(_onData, onDone: _onClosed, onError: (Object _) => _onClosed(), cancelOnError: true);
 
       // ★ 先备好 waiter，再发 hello —— 服务端可能回得比我们挂监听还快，
@@ -136,6 +140,7 @@ class LanClient {
         _scheduleRetry();
         return joined;
       }
+      _retry = 0; // ★ 2.51.8 审计 P2：握手成功才归零，TCP 连通不算
       _setLink(RoomLinkState.connected);
       _flushQueue();
       return joined;
@@ -143,6 +148,9 @@ class LanClient {
       _setLink(RoomLinkState.offline);
       _scheduleRetry();
       return RoomJoinResult(ok: false, error: '$e');
+    }
+    } finally {
+      _connecting = false;
     }
   }
 
@@ -186,7 +194,10 @@ class LanClient {
       final text = raw is String ? raw : utf8.decode(raw as List<int>);
       final obj = jsonDecode(text);
       if (!RoomFrame.versionOk(obj)) {
+        // ★ 2.51.8 审计 P2：版本不匹配不能只置 offline，否则永远不再重连。
         _setLink(RoomLinkState.offline);
+        unawaited(_closeSocket());
+        _scheduleRetry();
         return;
       }
       f = RoomFrame.parse(obj);

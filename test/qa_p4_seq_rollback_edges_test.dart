@@ -407,21 +407,23 @@ void main() {
       expect(h.snapshots.map((s) => s.seq).toList(), <int>[0]);
     });
 
-    test('adoptSave 之后回退到存档点之前：F3 修复回归（同一根因）', () {
+    test('adoptSave 之后回退到存档点之前：拒绝且不丢档（2.51.8 审计 P0-02）', () {
       final h = _host(snapshotEvery: 1);
       _attachTwo(h);
       _chat(h, 'a');
       final save = h.save();
       final r = RoomHost(roomHostOpts(snapshotEvery: 1))..adoptSave(save);
-      expect(r.snapshots.map((s) => s.seq).toList(), <int>[h.log.seq],
+      final saveSeq = r.log.seq;
+      expect(r.snapshots.map((s) => s.seq).toList(), <int>[saveSeq],
           reason: 'adoptSave 只留一条 seq=save.seq 的快照');
-      // rollback(1)：target=0 早于唯一快照 → 从建团空状态重放空集 (0,0]
+      // rollback(1)：target=0 早于唯一快照 → 存档外历史无法重建，必须 no-op
       r.rollback(1);
-      expect(r.log.seq, 0);
-      expect(r.state['seq'], 0,
-          reason: 'F3 修复：状态水位与日志水位恒等（旧版这里仍是存档时点）');
-      expect(r.snapshots.map((s) => s.seq).toList(), <int>[0],
-          reason: 'F3 修复：空快照表会重建基线，下一次回退不抛');
+      expect(r.log.seq, saveSeq, reason: '不得退到存档点之前');
+      expect(r.state['seq'], saveSeq,
+          reason: '状态水位与日志水位恒等');
+      expect(r.snapshots.map((s) => s.seq).toList(), <int>[saveSeq],
+          reason: '存档点快照必须保留');
+      expect(asList(r.state['chats']), isNotEmpty, reason: '★ 不得退成空房');
       expect(() => r.rollback(1), returnsNormally);
     });
   });

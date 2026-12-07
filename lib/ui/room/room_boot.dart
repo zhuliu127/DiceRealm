@@ -630,6 +630,12 @@ Future<RoomBoot> resumeLanHostedRoom(
   );
   // `openSave` → `importSave` → `host.adoptSave(save)`：灌回进度，
   // 花名册 members[].cid 原样恢复（含 P19 视角标记 meta.role/seat）。
-  await boot.controller.openSave(save);
+  try {
+    await boot.controller.openSave(save);
+  } catch (e) {
+    // ★ 2.51.8 审计 P2-6：openSave 异常时已启动的 LAN 服务必须释放。
+    boot.dispose();
+    rethrow;
+  }
   return boot;
 }

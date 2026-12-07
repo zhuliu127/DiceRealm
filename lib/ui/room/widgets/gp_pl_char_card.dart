@@ -62,6 +62,11 @@ class GpPlCharCardKeys {
 }
 
 /// 块 2：玩家角色卡。
+/// ★ 2.51.9 审计 P3-10：手动保存的防重入必须跨按钮实例生效 —— 原先每次
+/// 点击都 new 一个 RoomCardSaver，实例内 `_busy` 形同虚设。同页只有一张
+/// 角色卡，用文件级标志即可；失败/异常也会在 finally 复位。
+bool _manualSaveInFlight = false;
+
 class GpPlCharCard extends StatelessWidget {
   const GpPlCharCard({super.key, this.skillLimit = 6});
 
@@ -345,15 +350,21 @@ class GpPlCharCard extends StatelessWidget {
                     ? '昏迷 / 疯狂发作期间不可保存（只能「推进 1 轮」或申请治愈）'
                     : '把当前 HP/MP/SAN、物品、状态写回本机这张角色卡（覆盖同一张）',
                 onTap: () async {
-                  final messenger = ScaffoldMessenger.maybeOf(context);
-                  final outcome =
-                      await RoomCardSaver(
-                    controller: scope.controller,
-                    session: scope.session,
-                  ).saveNow();
-                  messenger?.showSnackBar(
-                    SnackBar(content: Text(outcome.message)),
-                  );
+                  if (_manualSaveInFlight) return;
+                  _manualSaveInFlight = true;
+                  try {
+                    final messenger = ScaffoldMessenger.maybeOf(context);
+                    final outcome =
+                        await RoomCardSaver(
+                      controller: scope.controller,
+                      session: scope.session,
+                    ).saveNow();
+                    messenger?.showSnackBar(
+                      SnackBar(content: Text(outcome.message)),
+                    );
+                  } finally {
+                    _manualSaveInFlight = false;
+                  }
                 },
               ),
             ),

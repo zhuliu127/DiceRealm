@@ -96,6 +96,10 @@ class RoomHost {
   /// 角色卡写回的独立单调序号（`stateApply` 每次 +1，客户端据此幂等）。
   int stateSeq = 0;
 
+  /// 最近一次从存档灌回的水位（`adoptSave`）。回退不得早于该点 ——
+  /// 存档之外的事件已不存在，硬退只能重放空日志得到空房（审计 P0-02）。
+  int importedAtSeq = 0;
+
   /// 回合边界表 `[{round, seq}]`（回退点从这里取）。
   final List<Map<String, Object?>> roundStarts = <Map<String, Object?>>[];
 
@@ -164,14 +168,17 @@ class RoomHost {
       }
       rec = LogRecord(s, evt);
     }
-    reduceRoomState(state, rec.evt);
-    // ★ P10 第 3 期 B：把 reduce 侧机械闸门产生的告警汇进权威端既有的
-    //   `warnings`（与 `emit()` scrub / SEAT 缺收件人告警同一出口）。
-    //   重放（persist:false）只清空、不重复记，避免回退一次告警翻倍。
-    if (reduceGateWarnings.isNotEmpty) {
-      if (persist) warnings.addAll(reduceGateWarnings);
-      reduceGateWarnings.clear();
+    final gateWarnings = <RoomWarning>[];
+    final previousSink = reduceGateSink;
+    reduceGateSink = gateWarnings;
+    try {
+      reduceRoomState(state, rec.evt);
+    } finally {
+      reduceGateSink = previousSink;
     }
+    // ★ P10 第 3 期 B / 2.51.8 P3-16：每条归约自带告警桶，不再用进程级全局表；
+    //   重放（persist:false）只丢弃、不重复记，避免回退一次告警翻倍。
+    if (gateWarnings.isNotEmpty && persist) warnings.addAll(gateWarnings);
     if (persist) {
       _accumulatePrivate(rec);
       _onRoundBoundary(rec);
@@ -195,6 +202,14 @@ class RoomHost {
       'kind': jsTruthy(evt.p['kind']) ? evt.p['kind'] : 'info',
     });
     if (list.length > 100) list.removeAt(0);
+  }
+
+  /// 回退后用剩余日志重建逐座位私信（审计 P1-14）。
+  void rebuildPrivateFromLog(int target) {
+    privateBySeat.clear();
+    for (final r in log.items) {
+      if (r.seq <= target) _accumulatePrivate(r);
+    }
   }
 
   /// 回合边界簿记（由**事件**驱动，而不是命令式赋值）。
@@ -440,6 +455,9 @@ class RoomHost {
     final isKp = self == kHostSeat;
     final isSelf = self == out['seat'];
     if (isKp || isSelf) return out;
+    // ★ 2.51.12 审计 P1-08：成员对外视图不得携带设备标识 cid 与 runtime（含被隐藏的 SAN 上限）。
+    out.remove('cid');
+    out.remove('runtime');
 
     final sh = asMap(sheet);
     final st = asMap(sh['status']);
@@ -636,7 +654,8 @@ class RoomHost {
           : <Object?>[],
       'rewind': roomClone(st['rewind']),
       'requests': _requestsView(seat),
-      'board': jsTruthy(branch) ? roomClone(boardBySeat[seat]) : null,
+      // ★ 2.51.8 审计 P3-13：用 branch（显式 board 或本座兜底），不再重读 boardBySeat。
+      'board': jsTruthy(branch) ? roomClone(branch) : null,
       'seq': log.seq,
       'version': 1,
     };
@@ -709,8 +728,10 @@ class RoomHost {
       for (final Object? raw in asList(combat['order'])) {
         final Map<String, Object?> slot = asMap(raw);
         for (final String key in const <String>['id', 'actorId']) {
-          final String v = jsStr(slot[key]);
-          if (v.isEmpty) continue;
+          // ★ 2.51.8 审计 P3-14：jsStr(null)=='null' 会造幽灵 id，先判类型。
+          final Object? rawV = slot[key];
+          if (rawV is! String || rawV.isEmpty) continue;
+          final String v = rawV;
           inCombat.add(v);
           final int hash = v.indexOf('#');
           if (hash > 0) inCombat.add(v.substring(0, hash));
@@ -770,7 +791,8 @@ class RoomHost {
     //   新座，就把 seat 归一到该 cid 已绑定的旧座复用，避免新增第二个成员。
     //   ⚠️ 不推翻 RoomRoster 的 seat 键语义、不改 syncMembers 广播口径：
     //     这里只归一入参，去重 / 上线仍由 roster.open(seat) 完成。
-    final cid = jsStr(m0['cid']);
+    // ★ 2.51.8 审计 P2：jsStr(null)=='null' 会把无 cid 的成员互相误绑。
+    final cid = m0['cid'] == null ? '' : jsStr(m0['cid']);
     var m = m0;
     if (cid.isNotEmpty) {
       final requested = jsStr(m0['seat']);
@@ -791,6 +813,18 @@ class RoomHost {
       return const AttachPeerResult(seat: '', rejected: true, blocked: false);
     }
     final seat = jsStr(seatRaw);
+    // ★ 审计 P0-01：`role` 来自客户端 hello，绝不能被原样采信 —— 否则任何
+    //   玩家都能自称 `kp` 拿到全部权限（策略表按 role 判）。花名册只允许
+    //   两种角色：player / spectator；其它（含 kp / 空 / 伪造值）一律降级为
+    //   player。房主座位 `host` 也绝不能出现在花名册里。
+    if (seat == kHostSeat) {
+      return const AttachPeerResult(seat: '', rejected: true, blocked: false);
+    }
+    final roleRaw = jsStr(m['role']);
+    m = <String, Object?>{
+      ...m,
+      'role': roleRaw == RoomRole.spectator ? RoomRole.spectator : RoomRole.player,
+    };
     if (roster.kicked.contains(seat)) {
       return AttachPeerResult(seat: seat, rejected: true, blocked: true);
     }

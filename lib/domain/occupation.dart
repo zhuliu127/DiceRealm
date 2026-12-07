@@ -1122,8 +1122,11 @@ List<Map<String, Object?>> validateCreditRating(Character c) {
   if (occ == null || occ['creditMin'] == null || occ['creditMax'] == null) return errs;
   final creditMin = jsNum(occ['creditMin']);
   final creditMax = jsNum(occ['creditMax']);
+  // ★ 2.51.12 审计 P2-3：区分「未设置」与「合法 0」—— 0 是规则允许的信用评级
+  // （身无分文）；只有真正缺字段才算未分配，0 低于 creditMin 时按越界报。
+  final hasCr = c.assets['creditRating'] != null;
   final cr = jsNum(c.assets['creditRating']);
-  if (cr == 0) {
+  if (!hasCr) {
     errs.add(<String, Object?>{
       'step': 3,
       'target': 'creditRating',

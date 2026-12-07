@@ -394,7 +394,13 @@ class _RoomRequestWatcherState extends State<RoomRequestWatcher> {
     if (!mounted) return;
     final s = _session;
     if (s == null) return;
-    for (final r in collectRoomPushRequests(s)) {
+    final all = collectRoomPushRequests(s);
+    // ★ 2.51.9 审计 P2-05：排队中的请求可能已被撤销/处理，先按当前集合修剪
+    //   队列，避免稍后弹出一条早已不存在的旧请求。
+    final ids = all.map((RoomPushRequest r) => r.id).toSet();
+    _queue.removeWhere((RoomPushRequest r) => !ids.contains(r.id));
+    _queued.removeWhere((String id) => !ids.contains(id));
+    for (final r in all) {
       // `_seen` = 已弹过；`_queued` = 已排队等弹。两者任一命中都不重复入队。
       if (_seen.contains(r.id) || !_queued.add(r.id)) continue;
       _queue.add(r);
@@ -437,9 +443,8 @@ class _RoomRequestWatcherState extends State<RoomRequestWatcher> {
       while (mounted && _queue.isNotEmpty) {
         final r = _queue.removeAt(0);
         _queued.remove(r.id);
-        // 记账点放在**开弹之前一跳**（不是入队时）：这一条确实要被呈现了，
-        // 「同一 id 只弹一次」到此生效（既有 5D 口径不变）。
-        _seen.add(r.id);
+        // ★ 2.51.8 审计 P3-08：记账点移到弹窗成功呈现之后 ——
+        //   弹窗本身异常时要能从 _seen 移除、保留重试机会。
         try {
           await showGeneralDialog<void>(
             context: context,
@@ -469,7 +474,9 @@ class _RoomRequestWatcherState extends State<RoomRequestWatcher> {
                   ),
                 ),
           );
+          _seen.add(r.id);
         } catch (e, st) {
+          _seen.remove(r.id);
           // 不吞：走 FlutterError 上报（debug 会打成红字 / 测试里进
           // `takeException`），但**不中断**后面的排队项。
           FlutterError.reportError(FlutterErrorDetails(
@@ -598,7 +605,8 @@ class _RoomRequestWatcherState extends State<RoomRequestWatcher> {
         op,
         <String, Object?>{...r.payload, 'agree': agree},
       );
-      Navigator.of(ctx).pop();
+      // ★ 2.51.8 审计 P3-09：页面可能在发送后同帧被销毁。
+      if (ctx.mounted) Navigator.of(ctx).pop();
       return;
     }
     final MonsterValueResult? mv = await showMonsterValueSheet(

@@ -611,6 +611,8 @@ Future<void> openRoomSlotFullscreen(
 class _PaneFlash {
   final FeedFlashTracker tracker = FeedFlashTracker();
   int checkedSeq = -1;
+  String checkedSeat = '';
+  String checkedMySeat = '';
   bool flash = false;
 
   /// 与 `GpFeeds._deriveFlash` 同口径：只把「末条 seq / 末条 seat / 我的 seat」
@@ -620,8 +622,15 @@ class _PaneFlash {
     required String lastSeat,
     required String mySeat,
   }) {
-    if (lastSeq == checkedSeq) return flash;
+    // ★ 2.51.8 审计 P3：缓存键要含末条座位与我的座位，换座/切视角后重新判定。
+    if (lastSeq == checkedSeq &&
+        lastSeat == checkedSeat &&
+        mySeat == checkedMySeat) {
+      return flash;
+    }
     checkedSeq = lastSeq;
+    checkedSeat = lastSeat;
+    checkedMySeat = mySeat;
     flash = tracker.check(
           lastSeq: lastSeq,
           lastSeat: lastSeat,
@@ -634,6 +643,8 @@ class _PaneFlash {
   void reset() {
     tracker.reset();
     checkedSeq = -1;
+    checkedSeat = '';
+    checkedMySeat = '';
     flash = false;
   }
 }

@@ -20,10 +20,16 @@ String? avatarImageRel(Character c) => localAvatarRel(c.raw['avatar']);
 bool hasAvatarImage(Character c) => avatarImageRel(c) != null;
 
 /// 职业名：优先用 id 反查职业表（老卡可能只存了 occupationName 文本）
+/// ★ 2.51.8 审计 P2：`jsStr(null)` 是字符串 'null'，展示层必须当成空。
+String _disp(Object? v) {
+  final s = jsStr(v);
+  return s == 'null' ? '' : s;
+}
+
 String occupationLabel(Character c) {
   final occ = getOccupationById(c.occupationId);
-  if (occ != null) return jsStr(occ['name']);
-  final txt = jsStr(c.basicInfo['occupationName']);
+  if (occ != null) return _disp(occ['name']);
+  final txt = _disp(c.basicInfo['occupationName']);
   return txt.isEmpty ? '未选择职业' : txt;
 }
 
@@ -33,8 +39,8 @@ String ageLabel(Character c) {
 }
 
 String genderLabel(Character c) {
-  final g = jsStr(c.basicInfo['gender']);
-  final custom = jsStr(c.basicInfo['genderCustom']);
+  final g = _disp(c.basicInfo['gender']);
+  final custom = _disp(c.basicInfo['genderCustom']);
   if (g == '其他' && custom.isNotEmpty) return custom;
   return g.isEmpty ? '—' : g;
 }
@@ -83,7 +89,7 @@ String mentalText(Character c) => mentalList(c).join('　');
 ///
 /// 与老产品 `bodyView` 的优先级一致：死亡 > 濒死 > 昏迷 > body。
 String bodyView(Character c) {
-  final body = jsStr(c.status['body']);
+  final body = _disp(c.status['body']);
   if (body == '死亡') return '死亡';
   if (jsTruthy(c.status['dying'])) return '濒死';
   if (jsTruthy(c.status['unconscious'])) return '昏迷';

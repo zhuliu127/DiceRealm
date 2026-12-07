@@ -448,12 +448,18 @@ void main() {
       final RoomTap resolve =
           tester.widget<RoomTap>(find.byKey(OpposedSheetKeys.resolve));
       expect(resolve.enabled, isTrue, reason: 'KP 应能裁定（前置）');
+      // ★ 2.51.8 审计 P3：reqId 只认 state.opposed.id，不再回落到选中座位值。
+      //   先验证无待办时不发包，再植入待办验证真 reqId 透传。
       f.clearSent();
       await tester.tap(find.byKey(OpposedSheetKeys.resolve));
       await tester.pump();
+      expect(f.lastSent(action: 'check.opposed'), isNull,
+          reason: '没有待处理的对抗申请时不得发出伪 reqId');
+      f.host.state['opposed'] = <String, Object?>{'id': 'req-9'};
+      await tester.tap(find.byKey(OpposedSheetKeys.resolve));
+      await tester.pump();
       final req = asMap(f.lastSent(action: 'check.opposed')!['p']);
-      expect(req['reqId'], 'p:p1',
-          reason: '对抗口径保留统一 value（p:<seat>），不是空串');
+      expect(req['reqId'], 'req-9', reason: 'reqId 必须取 state.opposed.id');
       expect(req['attack'], true);
 
       // ② 伤害目标 → targetId（走 INTENT.opposed phase:target）。

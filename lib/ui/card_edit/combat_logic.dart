@@ -230,7 +230,8 @@ class MeleeSummary {
   static MeleeSummary of(Character c) {
     final d = c.derivedStats;
     return MeleeSummary(
-      db: jsStr(d['db']).isEmpty ? '0' : jsStr(d['db']),
+      // ★ 2.51.8 审计 P3：缺 db 时 jsStr(null)=='null' 会显示字面量 null。
+      db: d['db'] == null || jsStr(d['db']).isEmpty ? '0' : jsStr(d['db']),
       build: jsNum(d['build']),
       strSiz: jsNum(c.attributes['str']) + jsNum(c.attributes['siz']),
     );

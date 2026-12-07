@@ -317,7 +317,9 @@ void main() {
       expect(asList(ghost.state['chats']).length, 1);
       expect(p1.hostRead, isNull, reason: '玩家视角拿不到 KP 只读面');
       expect(kp.hostRead, isNotNull);
-      expect(kp.hostRead!.state, same(kp.host.state));
+      // ★ 2.51.8 审计 P3-5：hostRead.state 是只读视图（不再是同一个可写 Map）。
+      expect(kp.hostRead!.state['seq'], kp.host.state['seq']);
+      expect(() => kp.hostRead!.state['x'] = 1, throwsUnsupportedError);
       expect(p1.role, RoomRole.player);
       expect(p1.seat, 'p1');
       expect(p1.code, 'p5t01');

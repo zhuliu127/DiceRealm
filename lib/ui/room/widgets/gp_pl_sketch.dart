@@ -265,6 +265,8 @@ class _GpPlSketchState extends State<GpPlSketch> {
 
   /// 擦除前的已提交段快照（手势末尾一次提交，不在中途发包）。
   List<Map<String, Object?>> _snapshot = <Map<String, Object?>>[];
+  // ★ 2.51.8 审计 P2：拖拽起始模式固化，避免拖到一半切橡皮导致清板。
+  BoardMode _panMode = BoardMode.draw;
 
   bool _dragging = false;
 
@@ -361,6 +363,7 @@ class _GpPlSketchState extends State<GpPlSketch> {
     final mode = scope.local.boardMode;
     final at = stageNormOf(d.localPosition, size);
     _dragging = true;
+    _panMode = mode;
     _pendingPts.clear();
     _path.clear();
     _path.add(at);
@@ -375,12 +378,21 @@ class _GpPlSketchState extends State<GpPlSketch> {
 
   void _onPanUpdate(DragUpdateDetails d, Size size) {
     if (!_dragging) return;
-    final scope = RoomScope.read(context);
     final at = stageNormOf(d.localPosition, size);
     _path.add(at);
-    if (scope.local.boardMode == BoardMode.draw) {
+    if (_panMode == BoardMode.draw) {
       _pendingPts.add(at);
     }
+    setState(() {});
+  }
+
+  void _onPanCancel() {
+    // ★ 2.51.8 审计 P2：手势被取消时清掉全部临时状态，避免下次沿用幽灵笔迹。
+    if (!_dragging) return;
+    _dragging = false;
+    _pendingPts.clear();
+    _path.clear();
+    _snapshot = <Map<String, Object?>>[];
     setState(() {});
   }
 
@@ -388,7 +400,7 @@ class _GpPlSketchState extends State<GpPlSketch> {
     if (!_dragging) return;
     _dragging = false;
     final scope = RoomScope.read(context);
-    if (scope.local.boardMode == BoardMode.erase) {
+    if (_panMode == BoardMode.erase) {
       final next = eraseBoardSegments(_snapshot, _path);
       _path.clear();
       _commit(next);
@@ -486,6 +498,7 @@ class _GpPlSketchState extends State<GpPlSketch> {
             onPanStart: locked ? null : (DragStartDetails d) => _onPanStart(d, size),
             onPanUpdate: locked ? null : (DragUpdateDetails d) => _onPanUpdate(d, size),
             onPanEnd: locked ? null : (DragEndDetails _) => _onPanEnd(),
+            onPanCancel: locked ? null : _onPanCancel,
             child: CustomPaint(
               // 分段笔迹（旧扁平点已由 boardSegmentsFromRaw 归一）。
               painter: BoardPainter(segments),

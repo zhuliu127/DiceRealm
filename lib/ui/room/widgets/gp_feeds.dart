@@ -1098,6 +1098,9 @@ class _ChatInputRowState extends State<ChatInputRow> {
             onTap: () => openAiRpSheet(
               context,
               onFilled: (String text) {
+                // ★ 2.51.8 审计 P2：弹层是独立路由，回填时输入行可能已被
+                //   KeyedSubtree 重建销毁 —— 必须确认 State 仍存活再写 controller。
+                if (!mounted) return;
                 // 只回填 + 聚焦到末尾，发送仍由玩家自己决定。
                 _text.text = text;
                 _text.selection = TextSelection.collapsed(offset: text.length);

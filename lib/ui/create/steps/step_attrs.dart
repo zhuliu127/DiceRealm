@@ -601,7 +601,9 @@ class _StepAttrsState extends State<StepAttrs> {
                   attrKey: k,
                   controller: _ctl[k]!,
                   error: check.errors[k],
-                  readOnly: !_pointBuy,
+                  // ★ 2.51.8 审计 P2：随机/天命模式文案说明「选定后可手动微调」，
+                  //   旧实现非 pointbuy 一律只读，与文案矛盾。
+                  readOnly: false,
                   onChanged: (v) => _write(k, v),
                   onBump: _pointBuy ? (d) => _bump(k, d) : null,
                 ),

@@ -308,9 +308,10 @@ class _ActorFieldsState extends State<ActorFields> {
 // 纯逻辑：本地加怪 + 橡皮一次提交
 // ------------------------------------------------------------
 
-String _nextLocalActorId(List<Map<String, Object?>> rows) {
+String _nextLocalActorId(List<Map<String, Object?>> rows,
+    [Iterable<Map<String, Object?>> extra = const <Map<String, Object?>>[]]) {
   var max = 0;
-  for (final r in rows) {
+  for (final r in <Map<String, Object?>>[...rows, ...extra]) {
     final raw = roomText(r['id']);
     final n = int.tryParse(raw.startsWith('la') ? raw.substring(2) : raw) ?? 0;
     if (n > max) max = n;
@@ -329,6 +330,7 @@ String _nextLocalActorId(List<Map<String, Object?>> rows) {
 Map<String, Object?> addLocalActor(
   RoomUiLocal local, {
   required String name,
+  Iterable<Map<String, Object?>> existing = const <Map<String, Object?>>[],
   String kind = 'monster',
   num hp = 10,
   num dex = 50,
@@ -338,7 +340,7 @@ Map<String, Object?> addLocalActor(
 }) {
   final trimmed = name.trim();
   final rec = <String, Object?>{
-    'id': _nextLocalActorId(local.pendingActors),
+    'id': _nextLocalActorId(local.pendingActors, existing),
     'name': trimmed.isEmpty ? '单位' : trimmed,
     'kind': kind == 'npc' ? 'npc' : 'monster',
     'hp': hp,

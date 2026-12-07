@@ -34,7 +34,8 @@ String bodyForHp(Object? hp, Object? maxHP) {
   final h = jsParseInt(hp) ?? 0;
   final m = jsParseInt(maxHP) ?? 0;
   if (m > 0 && h >= m) return '正常';
-  if (m > 0 && h * 2 >= m) return '重伤';
+  // 2.51.8 审计 P1-1：<= 一半血才是重伤（原判据方向反了）。
+  if (m > 0 && h * 2 <= m) return '重伤';
   return '轻伤';
 }
 

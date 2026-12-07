@@ -143,7 +143,7 @@ String buildPrompt(String desc, {AiCaps? caps}) {
     '}',
     '',
     '数值要求（重要，请严格遵守）：',
-    '· str/con/siz/dex/app/int/pow 取值 20-90；edu 取值 40-95；luck 取值 15-90。',
+    '· str/con/siz/dex/app/int/pow 取值 20-90；edu 取值 40-90；luck 取值 15-90。',
     '· 数值要与职业和年龄相称：学者型 int/edu 高，运动员与体力职业 str/con/dex 高，',
     '  年长者 edu 可以高但 dex 偏低。不要所有人都是相同的数字。',
   ];

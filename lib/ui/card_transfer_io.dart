@@ -40,6 +40,11 @@ class PlatformCardTransferIo implements CardTransferIo {
 
   @override
   Future<String?> export(String fileName, String json) async {
+    // ★ 2.51.8 审计 P2：全部调用方的文件名都在此统一净化，防路径穿越。
+    final String safeFileName = fileName
+        .replaceAll(RegExp(r'[^A-Za-z0-9_\-\u4e00-\u9fff.]'), '_')
+        .replaceAll(RegExp(r'^\.+'), '_');
+    fileName = safeFileName;
     // 1) 先落一份副本到应用文档目录（分享面板不可用时至少文件还在）
     String? copyPath;
     try {
@@ -81,6 +86,10 @@ class PlatformCardTransferIo implements CardTransferIo {
     );
     if (picked == null) return null;
     final bytes = await picked.readAsBytes();
-    return utf8.decode(bytes, allowMalformed: true);
+    // ★ 2.51.8 审计 P2：明确上限，拒绝非法 UTF-8（原来 allowMalformed 会静默替换 U+FFFD）。
+    if (bytes.length > 5 * 1024 * 1024) {
+      throw const FormatException('导入文件超过 5MB 上限');
+    }
+    return utf8.decode(bytes);
   }
 }

@@ -219,7 +219,8 @@ void main() {
     await tester.tap(find.byKey(const Key('update_download')));
     await tester.pumpAndSettle();
 
-    expect(find.text('检查更新失败'), findsOneWidget);
+    // ★ 2.51.8 审计 P3：下载阶段的错误标题应为「下载失败」，不再是检查更新失败。
+    expect(find.text('下载失败'), findsOneWidget);
     expect(find.textContaining('连接被重置'), findsOneWidget);
   });
 

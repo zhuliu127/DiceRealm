@@ -33,6 +33,9 @@ Future<void> _seedPool(RoomUiFixture f) =>
           'kind': 'monster',
           'hp': 10,
           'dex': 50,
+          // ★ 2.51.8 P2 F-11：无技能值的单位现在会明确要求 KP 补值，
+          //   这里给候选池单位登记技能，保持本条只验证「la* 可解析」。
+          'skills': <String, Object?>{'格斗': 50},
         },
         <String, Object?>{
           'id': 'la2',
@@ -40,6 +43,7 @@ Future<void> _seedPool(RoomUiFixture f) =>
           'kind': 'monster',
           'hp': 10,
           'dex': 50,
+          'skills': <String, Object?>{'格斗': 50},
         },
       ],
     });
@@ -48,8 +52,10 @@ Future<void> _generalOpposed(RoomUiFixture f, String a, String b) =>
     f.kpSession.hostAction('check.opposed', <String, Object?>{
       'aSeat': a,
       'aSkill': '格斗',
+      'aBase': 50,
       'bSeat': b,
       'bSkill': '格斗',
+      'bBase': 50,
     });
 
 void main() {

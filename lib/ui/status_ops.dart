@@ -47,7 +47,18 @@ int statusMaxOf(Character c, String field) {
   final maxKey = statusMaxKeys[field];
   if (maxKey == null) return 99;
   final max = jsNum(c.status[maxKey]);
-  return max <= 0 ? 0 : max;
+  if (max > 0) return max;
+  // ★ 2.51.8 审计 P3：旧卡/未 recalc 的卡 maxHP/maxMP 可能为 0，
+  //   若上限返回 0，用户输入任何 HP/MP 都会被 clamp 成 0。这里回退合理默认。
+  switch (field) {
+    case 'currentHP':
+      return 10;
+    case 'currentMP':
+      return 10;
+    case 'currentSAN':
+      return 99;
+  }
+  return 99;
 }
 
 /// 提交一个「输入框暂存值」到状态。

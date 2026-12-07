@@ -127,6 +127,10 @@ List<Map<String, String>> buildRpMessages({
   ];
 }
 
-/// 截断到 [n] 个字符（不切碎代理对）。
-String _clip(String s, int n) =>
-    s.length <= n ? s : '${s.substring(0, n)}…';
+/// 截断到 [n] 个字符（按码点，不切碎代理对）。
+String _clip(String s, int n) {
+  if (s.isEmpty || n <= 0) return '';
+  final List<int> runes = s.runes.toList(growable: false);
+  if (runes.length <= n) return s;
+  return '${String.fromCharCodes(runes.take(n))}…';
+}

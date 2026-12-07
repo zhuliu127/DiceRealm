@@ -162,7 +162,7 @@ void main() {
     for (final seat in <String>['p1', 'p2']) {
       final env = h.syncFor(seat).toJson();
       expect(env['k'], 'sync');
-      _expectClean(env, 'syncFor($seat)', forbidClue: seat != 'p1');
+      _expectClean(env, 'syncFor($seat)', forbidClue: true);
       final state = env['state']! as Map<String, Object?>;
       final syncLogs = state['logs']! as List<Object?>;
       expect((syncLogs[1]! as Map)['redacted'], isTrue,
@@ -172,8 +172,9 @@ void main() {
     // p1 是收件人：他自己的 privates 允许有密信，但 p2 一个字都拿不到
     final p1Privates =
         (h.syncFor('p1').toJson()['state']! as Map)['privates']! as List;
-    expect(p1Privates.length, 1);
-    expect((p1Privates.single! as Map)['text'], _clue);
+    // ★ 2.51.12 审计 P1-04：seq4 的私信已被 rollback(4) 撤销，收件人也不得再看到。
+    expect(p1Privates, isEmpty,
+        reason: 'P1-04：回滚掉的定向私密不得继续下发（含收件人本人）');
     final p2Privates =
         (h.syncFor('p2').toJson()['state']! as Map)['privates']! as List;
     expect(p2Privates, isEmpty);

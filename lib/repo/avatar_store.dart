@@ -333,9 +333,12 @@ String? localAvatarRel(Object? raw) {
   // 绝对路径（历史存档 / 桌面调试）不当相对路径用：换设备直接失效，
   // 与其读到一个"碰巧存在"的文件，不如老老实实退化成首字圆点。
   if (s.startsWith('/') || s.contains(':\\') || s.contains(':/')) return null;
-  final parts = s.split('/');
+  // ★ 2.51.8 审计 P2：Windows 反斜杠必须先归一，否则 `..\..\x.png`
+  //   会绕过下面的逐段检查，删图时越出头像目录。
+  final norm = s.replaceAll('\\', '/');
+  final parts = norm.split('/');
   for (final p in parts) {
     if (p == '..' || p == '.') return null;
   }
-  return s;
+  return norm;
 }

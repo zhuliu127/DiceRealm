@@ -193,7 +193,8 @@ String bodyForHp(Object? hp, Object? maxHP) {
   final max = roomNumber(maxHP, 0);
   final cur = roomNumber(hp, 0);
   if (max > 0 && cur >= max) return '正常';
-  if (max > 0 && cur * 2 >= max) return '重伤';
+  // 2.51.8 审计 P1-1：<= 一半血才是重伤（原判据方向反了）。
+  if (max > 0 && cur * 2 <= max) return '重伤';
   return '轻伤';
 }
 
@@ -276,8 +277,13 @@ Map<String, Object?> readInvite(Object? str) {
       final i = kv.indexOf('=');
       final k = i < 0 ? kv : kv.substring(0, i);
       final raw = i < 0 ? '' : kv.substring(i + 1);
-      // 旧版 `decodeURIComponent(v.replace(/\+/g,' '))`
-      q[k] = Uri.decodeComponent(raw.replaceAll('+', ' '));
+      // 旧版 `decodeURIComponent(v.replace(/\+/g,' '))`；
+      // ★ 2.51.8 审计 P3-18：畸形百分号转义不能让整个邀请/二维码解析抛 FormatException。
+      try {
+        q[k] = Uri.decodeComponent(raw.replaceAll('+', ' '));
+      } on FormatException {
+        q[k] = raw;
+      }
     }
     return <String, Object?>{
       'code': (q['room'] ?? '').toLowerCase(),

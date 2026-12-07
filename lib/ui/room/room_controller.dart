@@ -66,20 +66,25 @@ class RoomController {
   RoomGate get gate => RoomGate(session.role);
 
   /// 发一个 13 个 INTENT 之一。失败不抛，一律转 notice（K2 第 4 条 / K7）。
-  Future<void> sendIntent(String op, Map<String, Object?> p) async {
+  Future<bool> sendIntent(String op, Map<String, Object?> p) async {
     try {
       await session.sendIntent(op, p);
+      return true;
     } catch (e) {
+      // ★ 2.51.8 审计 P2：把失败返回给调用方，调用方不得再提示「已成功」。
       notice('操作失败：$e');
+      return false;
     }
   }
 
   /// 发一个 61 个 action 之一（双层信封由 session 组装）。
-  Future<void> hostAction(String action, [Map<String, Object?>? p]) async {
+  Future<bool> hostAction(String action, [Map<String, Object?>? p]) async {
     try {
       await session.hostAction(action, p);
+      return true;
     } catch (e) {
       notice('操作失败：$e');
+      return false;
     }
   }
 
@@ -163,6 +168,15 @@ class RoomController {
     //   的单一真源，绝不复制第二份实现。
     final resumeKey = resumeKeyOf(session.code);
     if (resumeKey.isNotEmpty) store.put(resumeKey, data);
+    if (store is FileRoomSaveStore) {
+      // ★ 2.51.8 审计 P2：必须等真正落盘，磁盘满/只读时要返回 false。
+      await store.flushOne(key);
+      if (resumeKey.isNotEmpty) await store.flushOne(resumeKey);
+      if (store.lastError != null) {
+        notice('保存失败：${store.lastError}');
+        return false;
+      }
+    }
     return true;
   }
 

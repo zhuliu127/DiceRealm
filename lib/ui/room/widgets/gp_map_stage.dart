@@ -217,6 +217,8 @@ class GpMapStage extends StatefulWidget {
 class _GpMapStageState extends State<GpMapStage> {
   final List<NormPoint> _draft = <NormPoint>[];
   bool _dragging = false;
+  // ★ 2.51.8 审计 P3：pan 起始固化模式，结束/取消都按起始模式处理。
+  MapStageMode? _dragMode;
 
   /// ★ P12 KP-1c/KP-2b：舞台缩放上提到 `RoomUiLocal.mapZoom`（本机态），
   ///   主页与真全屏共享同一份；夹 [0.5,3.0] 由 `setMapZoom` 负责，
@@ -268,6 +270,7 @@ class _GpMapStageState extends State<GpMapStage> {
     final m = widget.controller.mode;
     if (m != MapStageMode.stroke && m != MapStageMode.erase) return;
     _dragging = true;
+    _dragMode = m;
     _draft
       ..clear()
       ..add(stageNormOf(d.localPosition, size));
@@ -290,16 +293,25 @@ class _GpMapStageState extends State<GpMapStage> {
     setState(() {});
   }
 
+  void _onPanCancel() {
+    if (!_dragging) return;
+    _dragging = false;
+    _dragMode = null;
+    _draft.clear();
+    setState(() {});
+  }
+
   void _onPanEnd() {
     if (!_dragging) return;
     _dragging = false;
     final points = List<NormPoint>.of(_draft);
     _draft.clear();
+    final m = _dragMode ?? widget.controller.mode;
+    _dragMode = null;
     setState(() {});
     if (points.isEmpty) return;
 
     final scope = RoomScope.read(context);
-    final m = widget.controller.mode;
     if (m == MapStageMode.stroke) {
       scope.controller.hostAction('map.stroke', <String, Object?>{
         'color': widget.controller.strokeColor,
@@ -426,6 +438,7 @@ class _GpMapStageState extends State<GpMapStage> {
                                   onPanUpdate: (DragUpdateDetails d) =>
                                       _onPanUpdate(d, size),
                                   onPanEnd: (DragEndDetails _) => _onPanEnd(),
+                                  onPanCancel: widget.readOnly ? null : _onPanCancel,
                                   child: Container(
                                     decoration: BoxDecoration(
                                       // ★ P10 第 7 期修复（真 bug）：这一层 Container 画在

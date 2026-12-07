@@ -138,7 +138,7 @@ class _GpKpLeftState extends State<GpKpLeft> {
   /// 避免把之前已落库的单位冲掉。加怪 / 切显示 / 移除 三处都要调它：
   /// 否则玩家看不到「显示给玩家」的怪、对抗也解析不到 `la*` 单位
   /// （会报「找不到对抗单位」）。
-  void _publishPool(RoomScope scope, RoomUiLocal local) {
+  List<Map<String, Object?>> _candidateRows(RoomScope scope, RoomUiLocal local) {
     final seen = <String>{};
     final actors = <Map<String, Object?>>[];
     for (final a in local.pendingActors) {
@@ -150,10 +150,18 @@ class _GpKpLeftState extends State<GpKpLeft> {
     if (hostRead != null) {
       for (final a in hostRead.localActors) {
         final id = roomText(a['id']);
-        if (id.isEmpty || !seen.add(id)) continue;
+        if (id.isEmpty || local.removedActorIds.contains(id)) continue;
+        if (!seen.add(id)) continue;
         actors.add(Map<String, Object?>.from(a));
       }
     }
+    return actors;
+  }
+
+  /// ★ 2.51.8 审计 P1-29/30/31：合并「本地草稿 + 权威已存档池」，带墓碑过滤；
+  /// 计数、渲染、发布都用同一份视图，重启后已存档怪物也可见、可删、可开战。
+  void _publishPool(RoomScope scope, RoomUiLocal local) {
+    final actors = _candidateRows(scope, local);
     scope.controller.hostAction('combat.pool.set', <String, Object?>{
       'actors': actors,
     });
@@ -190,6 +198,7 @@ class _GpKpLeftState extends State<GpKpLeft> {
               if (m == null || !context.mounted) return;
               addLocalActor(
                 local,
+                existing: scope.session.hostRead?.localActors ?? const <Map<String, Object?>>[],
                 name: roomText(m['name']),
                 kind: roomText(m['kind']),
                 dex: (m['dex'] as num?) ?? 50,
@@ -204,15 +213,20 @@ class _GpKpLeftState extends State<GpKpLeft> {
             },
           ),
         ),
-        Text('候选 ${local.pendingActors.length} 个',
-            key: const ValueKey<String>('gpKpLeft/actorCount'),
-            style: const TextStyle(fontSize: 11)),
-        for (var i = 0; i < local.pendingActors.length; i++)
+        Builder(builder: (BuildContext context) {
+          final candidates = _candidateRows(scope, local);
+          return Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: <Widget>[
+              Text('候选 ${candidates.length} 个',
+                  key: const ValueKey<String>('gpKpLeft/actorCount'),
+                  style: const TextStyle(fontSize: 11)),
+              for (var i = 0; i < candidates.length; i++)
           Row(
             children: <Widget>[
               Expanded(
                 child: Text(
-                  actorSummaryText(local.pendingActors[i]),
+                  actorSummaryText(candidates[i]),
                   style: const TextStyle(fontSize: 11),
                 ),
               ),
@@ -222,14 +236,23 @@ class _GpKpLeftState extends State<GpKpLeft> {
               clampBtnText(
                 RoomTap(
                   key: GpKpLeftKeys.toggleActorVisible(
-                      roomText(local.pendingActors[i]['id'])),
-                  label: local.pendingActors[i]['visibleToPlayers'] == true
+                      roomText(candidates[i]['id'])),
+                  label: candidates[i]['visibleToPlayers'] == true
                       ? '已显示'
                       : '不显示',
                   enabled: ctl.gate.can('combat.start'),
                   hint: '切换是否显示给玩家（只影响玩家裁剪态 actors）',
                   onTap: () {
-                    final rec = local.pendingActors[i];
+                    final id = roomText(candidates[i]['id']);
+                    Map<String, Object?>? rec;
+                    for (final r in local.pendingActors) {
+                      if (roomText(r['id']) == id) { rec = r; break; }
+                    }
+                    rec ??= (() {
+                      final r = Map<String, Object?>.from(candidates[i]);
+                      local.pendingActors.add(r);
+                      return r;
+                    })();
                     rec['visibleToPlayers'] =
                         !(rec['visibleToPlayers'] == true);
                     local.setTool(local.toolMode);
@@ -240,12 +263,14 @@ class _GpKpLeftState extends State<GpKpLeft> {
               ),
               RoomTap(
                 key: GpKpLeftKeys.removeActor(
-                    roomText(local.pendingActors[i]['id'])),
+                    roomText(candidates[i]['id'])),
                 label: '移除',
                 enabled: ctl.gate.can('combat.start'),
-                hint: '从本地候选池移除',
+                hint: '从候选池移除（含已存档单位）',
                 onTap: () {
-                  local.pendingActors.removeAt(i);
+                  final id = roomText(candidates[i]['id']);
+                  local.removedActorIds.add(id);
+                  local.pendingActors.removeWhere((r) => roomText(r['id']) == id);
                   local.setTool(local.toolMode);
                   // ★ v2.51.6：移除后同步权威端，撤下玩家可见与对抗可选项。
                   _publishPool(scope, local);
@@ -253,6 +278,9 @@ class _GpKpLeftState extends State<GpKpLeft> {
               ),
             ],
           ),
+            ],
+          );
+        }),
       ],
     );
   }

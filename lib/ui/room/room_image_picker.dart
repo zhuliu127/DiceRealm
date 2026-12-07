@@ -37,15 +37,21 @@ class FilePickerImagePicker implements ImagePickerPort {
 
   @override
   Future<String?> pickImage({int maxBytes = 2 * 1024 * 1024}) async {
-    final picked = await FilePicker.pickFile(
-      dialogTitle: '选择图片素材',
-      type: FileType.image,
-    );
-    if (picked == null) return null; // 用户取消
-    final bytes = await picked.readAsBytes();
-    if (maxBytes > 0 && bytes.length > maxBytes) return null; // S9：2MB 上限
-    final ext = _mimeExt(picked.extension);
-    return 'data:image/$ext;base64,${base64Encode(bytes)}';
+    // ★ 2.51.8 审计 P3-02：端口契约是「返回 dataURL 或 null」，
+    //   平台异常/权限失败必须吞掉返回 null，不能抛给调用方。
+    try {
+      final picked = await FilePicker.pickFile(
+        dialogTitle: '选择图片素材',
+        type: FileType.image,
+      );
+      if (picked == null) return null; // 用户取消
+      final bytes = await picked.readAsBytes();
+      if (maxBytes > 0 && bytes.length > maxBytes) return null; // S9：2MB 上限
+      final ext = _mimeExt(picked.extension);
+      return 'data:image/$ext;base64,${base64Encode(bytes)}';
+    } catch (_) {
+      return null;
+    }
   }
 
   /// 扩展名 → dataURL 的 mime 子类型。未知一律按 png（1×1 假图也是 png）。

@@ -103,7 +103,8 @@ List<CombatRow> combatRows(Map<String, Object?> state, {required bool isKp}) {
       isCurrent: i == turn,
       actionsPerRound: roomNumber(slot['totalSlots'], 1).toInt(),
       // ★ P13 COMBAT-1：玩家侧怪物/NPC 只显名字；KP 与玩家 PC 行不裁剪。
-      playerNameOnly: !isKp && jsStr(slot['kind']) != 'pc',
+      // ★ 2.51.8 审计 P2：jsStr(null)=='null' 会把缺 kind 的老 PC 槽误判成怪物。
+      playerNameOnly: !isKp && (slot['kind'] ?? '').toString() != 'pc',
     ));
   }
   return rows;
@@ -128,10 +129,13 @@ List<Map<String, Object?>> visibleCombatActors(Map<String, Object?> state) {
   for (final raw in order) {
     final slot = asMap(raw);
     final kind = jsStr(slot['kind']);
-    if (kind == 'pc' || kind.isEmpty) continue;
-    final rawId = jsStr(slot['actorId']).isNotEmpty
-        ? jsStr(slot['actorId'])
-        : jsStr(slot['id']);
+    // 2.51.8 审计：缺 kind 的老存档按怪物处理（只排除 pc），否则整条战斗条消失。
+    if (kind == 'pc') continue;
+    // 2.51.8 审计：jsStr(null) 会得到字符串 'null'，必须先判 null。
+    final String aidRaw =
+        slot['actorId'] == null ? '' : jsStr(slot['actorId']);
+    final String ridRaw = slot['id'] == null ? '' : jsStr(slot['id']);
+    final rawId = aidRaw.isNotEmpty ? aidRaw : ridRaw;
     // 去掉多行动 #n 后缀，同一单位只列一次。
     final hash = rawId.indexOf('#');
     final baseId = hash >= 0 ? rawId.substring(0, hash) : rawId;

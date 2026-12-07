@@ -391,14 +391,22 @@ class _CombatSheetState extends State<CombatSheet> {
                     RoomScope.read(context).local.showNotice('请先选择槽位');
                     return;
                   }
+                  // ★ 2.51.8 审计 P3：结算后清空伤害与槽位，防连点重复扣血。
+                  final int dmg = int.tryParse(_damage.text.trim()) ?? 0;
+                  if (dmg <= 0) {
+                    RoomScope.read(context).local.showNotice('请输入大于 0 的伤害值');
+                    return;
+                  }
                   ctl.hostAction(
                     'combat.damage',
                     <String, Object?>{
                       'slotId': _slotId,
-                      'damage': int.tryParse(_damage.text.trim()) ?? 0,
+                      'damage': dmg,
                       'summary': '',
                     },
                   );
+                  _damage.clear();
+                  setState(() => _slotId = '');
                 },
               ),
             ],
@@ -541,6 +549,8 @@ class _CombatSheetState extends State<CombatSheet> {
     };
   }
 
+  static int _unitSeq = 0;
+
   /// 一个战斗单位记录（字段与 `setActorPool` 白名单一致）。
   ///
   /// ★ 逐字段对齐 `addLocalActor` / 加单位弹层的口径 ——
@@ -551,18 +561,27 @@ class _CombatSheetState extends State<CombatSheet> {
     final String rawName = roomText(m['name']).trim();
     final int rawAp = _intOf(m['actionsPerRound'], 1);
     final int ap = rawAp < 1 ? 1 : (rawAp > 10 ? 10 : rawAp);
-    final int hp = _intOf(m['hp'], 10);
+    final int rawHp = _intOf(m['hp'], 10);
+    final int hp = rawHp < 0 ? 0 : rawHp;
+    final int rawDex = _intOf(m['dex'], 50);
     final int armor = _intOf(m['armor'], 0);
-    return <String, Object?>{
-      'id': 'u${rawName.hashCode.abs()}',
+    final Map<String, Object?> payload = <String, Object?>{
+      // 2.51.8 审计：同名单位曾经 hashCode 相同互相覆盖，改用时间戳+序号。
+      'id': 'u${DateTime.now().microsecondsSinceEpoch.toRadixString(36)}${_unitSeq++}',
       'name': rawName.isEmpty ? '单位' : rawName,
       'kind': roomText(m['kind']) == 'npc' ? 'npc' : 'monster',
-      'dex': _intOf(m['dex'], 50),
+      'dex': rawDex < 0 ? 0 : rawDex,
       'hp': hp,
       'hpMax': hp,
       'actionsPerRound': ap,
       'armor': armor < 0 ? 0 : armor,
     };
+    // ★ 2.51.8 审计 P2：KP「显示给玩家」必须随候选池落库，否则战斗面板
+    //   这条路径永远公开不了 NPC（回归 2.51.6 的问题）。
+    if (m.containsKey('visibleToPlayers')) {
+      payload['visibleToPlayers'] = m['visibleToPlayers'] == true;
+    }
+    return payload;
   }
 
   /// 取整数键：缺键 / 非数字回落 [fallback]（不编别的默认值）。

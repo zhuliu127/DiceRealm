@@ -116,6 +116,9 @@ class JsonFileSettingsStorage implements SettingsStorage {
   final Directory? _dirOverride;
   File? _file;
 
+  /// 最近一次读写失败/损坏留档的诊断信息（不抛给调用方）。
+  String? lastError;
+
   @override
   String? get location => _file?.path ?? _dirOverride?.path;
 
@@ -155,6 +158,21 @@ class JsonFileSettingsStorage implements SettingsStorage {
         return out;
       }
       return <String, Object?>{};
+    } on FormatException catch (e) {
+      // ★ 2.51.9 审计 P3-13：损坏的 settings.json 不能静默当空设置、
+      //   下一次保存直接覆盖原文件。先留档再回落默认值。
+      try {
+        final file = await _resolveFile();
+        if (await file.exists()) {
+          final bad = await file.rename(
+            '${file.path}.corrupt-${DateTime.now().millisecondsSinceEpoch}',
+          );
+          lastError = '设置文件损坏，已备份到 ${bad.path}：${maskSecrets('$e')}';
+        }
+      } catch (_) {
+        lastError = '设置文件损坏：${maskSecrets('$e')}';
+      }
+      return <String, Object?>{};
     } catch (_) {
       return <String, Object?>{};
     }
@@ -169,7 +187,8 @@ class JsonFileSettingsStorage implements SettingsStorage {
       'settings': settings,
     };
     // 先写临时文件再 rename：中途被杀不会留下半截 JSON
-    final tmp = File('${file.path}.tmp');
+    // ★ 2.51.8 审计 P2：固定 .tmp 名并发写会互相覆盖，加唯一后缀。
+    final tmp = File('${file.path}.tmp.${DateTime.now().microsecondsSinceEpoch}');
     await tmp.writeAsString(
       const JsonEncoder.withIndent(' ').convert(body),
       flush: true,
@@ -222,16 +241,20 @@ class SettingsRepo extends ChangeNotifier {
     notifyListeners();
   }
 
-  /// 落盘（失败只记 [lastError]，不抛 —— 设置写不进去不该崩掉页面）
-  Future<void> save() async {
+  /// 落盘（失败只记 [lastError]，不抛 —— 设置写不进去不该崩掉页面）。
+  /// ★ 2.51.8 审计 P1-39：返回是否成功，调用方据此提示，不再一律「已保存」。
+  Future<bool> save() async {
+    var ok = true;
     try {
       await _storage.save(_settings);
       lastError = null;
     } catch (e) {
+      ok = false;
       lastError = '保存设置失败：${maskSecrets('$e')}';
     }
     applyToDomain();
     notifyListeners();
+    return ok;
   }
 
   /// 把当前设置喂给规则层（`preset_gen` 的房规数值上限是**每次生成现读**的）
@@ -372,6 +395,14 @@ class SettingsRepo extends ChangeNotifier {
 
   void _set(String key, Object? value) {
     _settings[key] = value;
+    applyToDomain();
+    notifyListeners();
+  }
+
+  /// ★ 2.51.8 审计 P3：批量写多字段只 apply+notify 一次（原 _saveAi 连写 7 次
+  /// 会触发 7 次全局重建与多帧主题中间态）。
+  void updateAll(Map<String, Object?> values) {
+    _settings.addAll(values);
     applyToDomain();
     notifyListeners();
   }
