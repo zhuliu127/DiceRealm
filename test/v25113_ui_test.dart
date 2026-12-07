@@ -5,11 +5,14 @@
 //   需求 3：玩家场景检定栏不再有奖惩骰步进器
 // ============================================================
 
-import 'package:dice_realm/ui/room/widgets/gp_dice_bar.dart' show GpDiceBar, GpDiceBarKeys;
+import 'package:dice_realm/ui/room/widgets/gp_dice_bar.dart'
+    show GpDiceBar, GpDiceBarKeys;
 import 'package:dice_realm/ui/room/widgets/gp_scene_check_pl.dart'
     show GpSceneCheckPl, GpSceneCheckPlKeys;
-import 'package:dice_realm/ui/room/widgets/gp_toolbar.dart' show GpToolbar, GpToolbarKeys;
-import 'package:dice_realm/ui/room/widgets/ra_mod_confirm.dart' show RaModConfirmKeys;
+import 'package:dice_realm/ui/room/widgets/gp_toolbar.dart'
+    show GpToolbar, GpToolbarKeys;
+import 'package:dice_realm/ui/room/widgets/ra_mod_confirm.dart'
+    show RaModConfirmKeys;
 import 'package:dice_realm/domain/js_compat.dart' show asMap, jsStr;
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -77,8 +80,11 @@ void main() {
       // 点手柄 → 收起：quickRow 消失，手柄仍在（窄条）
       await tester.tap(find.byKey(GpToolbarKeys.toggle));
       await tester.pump();
-      expect(find.byKey(GpToolbarKeys.quickRow), findsNothing,
-          reason: '收起后应只剩窄工具条');
+      expect(
+        find.byKey(GpToolbarKeys.quickRow),
+        findsNothing,
+        reason: '收起后应只剩窄工具条',
+      );
       expect(find.byKey(GpToolbarKeys.toggle), findsOneWidget);
 
       // 再点 → 展开
@@ -87,12 +93,9 @@ void main() {
       expect(find.byKey(GpToolbarKeys.quickRow), findsOneWidget);
     });
 
-    testWidgets('不可收起档（平板横屏）不渲染手柄，且 quickRow 始终在',
-        (WidgetTester tester) async {
+    testWidgets('不可收起档（平板横屏）不渲染手柄，且 quickRow 始终在', (WidgetTester tester) async {
       final RoomUiFixture f = await _boot(tester);
-      await tester.pumpWidget(
-        _boundedHost(f, 'p1', const GpToolbar()),
-      );
+      await tester.pumpWidget(_boundedHost(f, 'p1', const GpToolbar()));
       await tester.pump();
       expect(find.byKey(GpToolbarKeys.toggle), findsNothing);
       expect(find.byKey(GpToolbarKeys.quickRow), findsOneWidget);
@@ -100,8 +103,7 @@ void main() {
   });
 
   group('需求 3 · 玩家带奖惩骰投骰前确认', () {
-    testWidgets('有奖励骰 → 弹确认；取消则不发送、奖惩骰保留',
-        (WidgetTester tester) async {
+    testWidgets('有奖励骰 → 弹确认；取消则不发送、奖惩骰保留', (WidgetTester tester) async {
       final RoomUiFixture f = await _boot(tester);
       await tester.pumpWidget(_scrollHost(f, 'p1', const GpDiceBar()));
       await tester.pump();
@@ -116,8 +118,11 @@ void main() {
       await tester.tap(find.byKey(GpDiceBarKeys.expr('1D100')));
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 350));
-      expect(find.byKey(RaModConfirmKeys.cancel), findsOneWidget,
-          reason: '带奖励骰投骰应弹确认');
+      expect(
+        find.byKey(RaModConfirmKeys.cancel),
+        findsOneWidget,
+        reason: '带奖励骰投骰应弹确认',
+      );
 
       await tester.tap(find.byKey(RaModConfirmKeys.cancel));
       await tester.pump();
@@ -160,6 +165,33 @@ void main() {
       expect(find.byKey(RaModConfirmKeys.cancel), findsNothing);
       expect(f.lastSent(op: 'dice'), isNotNull);
     });
+
+    testWidgets('弹窗标题横排（窄屏竖屏不再被挤成竖排单字）', (WidgetTester tester) async {
+      final RoomUiFixture f = await _boot(tester);
+      // 模拟手机竖屏窄宽（真机曾在此复现「标题竖排」）
+      useRoomScreen(tester, 360, 640);
+      await tester.pumpWidget(_scrollHost(f, 'p1', const GpDiceBar()));
+      await tester.pump();
+
+      await tester.tap(find.byKey(GpDiceBarKeys.bonus));
+      await tester.pump();
+      await tester.tap(find.byKey(GpDiceBarKeys.expr('1D100')));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 350));
+
+      final Finder titleFinder = find.text('奖励 / 惩罚骰确认');
+      expect(titleFinder, findsOneWidget);
+      final Size titleSize = tester.getSize(titleFinder);
+      expect(
+        titleSize.width,
+        greaterThan(titleSize.height * 3),
+        reason: '标题应为横向一行；竖排时高度会远大于宽度',
+      );
+
+      // 三个动作按钮改到正文列式铺满：宽度接近整屏，而非挤在头部一行
+      final Size contSize = tester.getSize(find.byKey(RaModConfirmKeys.cont));
+      expect(contSize.width, greaterThan(200), reason: '按钮应在正文铺满整行');
+    });
   });
 
   group('需求 3 · 场景检定栏移除奖惩骰', () {
@@ -169,10 +201,16 @@ void main() {
       await tester.pump();
 
       expect(find.byKey(GpSceneCheckPlKeys.root), findsOneWidget);
-      expect(find.byKey(GpSceneCheckPlKeys.bonus), findsNothing,
-          reason: '场景检定栏不应再有奖励骰步进器');
-      expect(find.byKey(GpSceneCheckPlKeys.penalty), findsNothing,
-          reason: '场景检定栏不应再有惩罚骰步进器');
+      expect(
+        find.byKey(GpSceneCheckPlKeys.bonus),
+        findsNothing,
+        reason: '场景检定栏不应再有奖励骰步进器',
+      );
+      expect(
+        find.byKey(GpSceneCheckPlKeys.penalty),
+        findsNothing,
+        reason: '场景检定栏不应再有惩罚骰步进器',
+      );
     });
   });
 
@@ -202,8 +240,11 @@ void main() {
       await tester.pump(const Duration(milliseconds: 350));
 
       final Map<String, Object?> entry = _lastDice(f);
-      expect(jsStr(entry['detail']).startsWith('奖励骰 2 次取最高'), isTrue,
-          reason: '$entry');
+      expect(
+        jsStr(entry['detail']).startsWith('奖励骰 2 次取最高'),
+        isTrue,
+        reason: '$entry',
+      );
       final int total = entry['total']! as int;
       expect(total >= 1 && total <= 6, isTrue, reason: '1D6 结果越界：$total');
     });
@@ -230,8 +271,11 @@ void main() {
       await tester.pump(const Duration(milliseconds: 350));
 
       final Map<String, Object?> entry = _lastDice(f);
-      expect(jsStr(entry['detail']).startsWith('惩罚骰 2 次取最低'), isTrue,
-          reason: 'detail=${entry['detail']}');
+      expect(
+        jsStr(entry['detail']).startsWith('惩罚骰 2 次取最低'),
+        isTrue,
+        reason: 'detail=${entry['detail']}',
+      );
       final int total = entry['total']! as int;
       expect(total >= 1 && total <= 6, isTrue, reason: '1D6 结果越界：$total');
     });

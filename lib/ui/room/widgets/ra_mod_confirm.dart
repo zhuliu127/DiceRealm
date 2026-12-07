@@ -10,6 +10,8 @@
 //   才把 bonus / penalty 归零（复用 `RoomUiLocal.setBonus/setPenalty(0)`）。
 // ★ 项目门禁「零裸 showDialog」→ 走统一入口 `showRoomSheet`。
 // ★ 玩家没有任何奖惩骰时直接放行（不弹窗）；KP / 旁观者不弹（调用方自行跳过）。
+// ★ 2.51.14：三个动作按钮从弹层头部 actions 移到正文（列式铺满），避免头部
+//   一行里三个长文字按钮把 Expanded 标题挤成竖排单字一行（真机竖屏曾复现）。
 // ============================================================
 
 import 'package:flutter/material.dart';
@@ -42,38 +44,44 @@ Future<bool> confirmRaModsForRoll(BuildContext context) async {
   final bool? ok = await showRoomSheet<bool>(
     context: context,
     title: '奖励 / 惩罚骰确认',
-    body: (BuildContext _) => Padding(
-      padding: const EdgeInsets.symmetric(vertical: 8),
-      child: Text(
-        '本次掷骰将带 $parts（来自底部工具栏已选项）。\n'
-        '确认继续投骰？若为误选，可取消本次操作，或清空奖惩骰后再掷。',
-        style: const TextStyle(fontSize: 13, height: 1.5),
-      ),
+    body: (BuildContext _) => Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: <Widget>[
+        const SizedBox(height: 4),
+        Text(
+          '本次掷骰将带 $parts（来自底部工具栏已选项）。\n'
+          '确认继续投骰？若为误选，可取消本次操作，或清空奖惩骰后再掷。',
+          style: const TextStyle(fontSize: 13, height: 1.5),
+        ),
+        const SizedBox(height: 14),
+        RoomTap(
+          key: RaModConfirmKeys.cont,
+          label: '继续投骰',
+          hint: '带着当前已选的奖惩骰继续',
+          onTap: () => Navigator.of(context).pop<bool>(true),
+        ),
+        const SizedBox(height: 8),
+        RoomTap(
+          key: RaModConfirmKeys.cancel,
+          label: '取消本次投骰',
+          hint: '撤回本次操作，保留已选奖惩骰',
+          onTap: () => Navigator.of(context).pop<bool>(false),
+        ),
+        const SizedBox(height: 8),
+        RoomTap(
+          key: RaModConfirmKeys.clear,
+          label: '清空奖惩骰并取消',
+          hint: '把奖励骰 / 惩罚骰归零，然后取消本次投骰',
+          onTap: () {
+            local.setBonus(0);
+            local.setPenalty(0);
+            Navigator.of(context).pop<bool>(false);
+          },
+        ),
+        const SizedBox(height: 4),
+      ],
     ),
-    actions: <Widget>[
-      RoomTap(
-        key: RaModConfirmKeys.cont,
-        label: '继续投骰',
-        hint: '带着当前已选的奖惩骰继续',
-        onTap: () => Navigator.of(context).pop<bool>(true),
-      ),
-      RoomTap(
-        key: RaModConfirmKeys.cancel,
-        label: '取消本次投骰',
-        hint: '撤回本次操作，保留已选奖惩骰',
-        onTap: () => Navigator.of(context).pop<bool>(false),
-      ),
-      RoomTap(
-        key: RaModConfirmKeys.clear,
-        label: '清空奖惩骰并取消',
-        hint: '把奖励骰 / 惩罚骰归零，然后取消本次投骰',
-        onTap: () {
-          local.setBonus(0);
-          local.setPenalty(0);
-          Navigator.of(context).pop<bool>(false);
-        },
-      ),
-    ],
   );
   return ok ?? false;
 }
