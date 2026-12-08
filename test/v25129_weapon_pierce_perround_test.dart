@@ -76,6 +76,31 @@ void main() {
     });
   });
 
+  group('贯穿（pierce）按网站“武器类型标题”校正', () {
+    test('霰弹枪全不贯穿；步枪/突击步枪/冲锋枪/机枪全贯穿', () {
+      expect(jsStr(_w('12号泵动霰弹枪')['pierce']), '×');
+      expect(jsStr(_w('.30 卡宾枪')['pierce']), '√');
+      expect(jsStr(_w('Galil Assault Rifle')['pierce']), '√');
+      expect(jsStr(_w('乌兹微型冲锋枪')['pierce']), '√');
+      expect(jsStr(_w('M1882加特林机枪')['pierce']), '√');
+    });
+
+    test('爆炸物/炮术/重武器/火焰喷射器 一律不贯穿', () {
+      for (final n in <String>[
+        '手榴弹', '炸药棒', '塑胶炸弹(C4) 100克', '管状炸弹', '阔剑地雷',
+        '反步兵地雷', '雷管', '81mm迫击炮', '火焰喷射器',
+        'M79 40mm 榴弹发射器', '轻型反坦克武器', '燃烧瓶', '信号枪',
+      ]) {
+        expect(jsStr(_w(n)['pierce']), '×', reason: '「$n」应不贯穿');
+      }
+    });
+
+    test('手枪全部贯穿（含电击枪(远程)）', () {
+      expect(jsStr(_w('电击枪(远程)')['pierce']), '√');
+      expect(jsStr(_w('.45 自动手枪')['pierce']), '√');
+    });
+  });
+
   group('解析层能正确解读连发 / 射速写法', () {
     test('burstMaxOf', () {
       expect(rules.burstMaxOf('1'), 1);
