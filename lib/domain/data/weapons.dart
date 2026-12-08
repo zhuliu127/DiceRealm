@@ -386,7 +386,7 @@ const List<Map<String, Object?>> cocWeapons = [
     'skill': '手枪',
     'damage': '1D3+眩晕',
     'range': '15步',
-    'pierce': '√',
+    'pierce': '×',
     'perRound': '1',
     'ammo': '3',
     'malfunction': '95',
