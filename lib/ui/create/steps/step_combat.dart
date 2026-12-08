@@ -80,8 +80,11 @@ class _StepCombatState extends State<StepCombat> {
         items: cocWeapons,
         subtitleOf: (w) {
           final st = skillTotalOf(_c, jsStr(w['skill']));
+          final pierce = jsStr(w['pierce']) == '√' ? '贯穿' : '不贯穿';
+          final per = jsStr(w['perRound']);
           return '技能 ${jsStr(w['skill'])}${st.total > 0 ? ' ${st.total}%' : ''}'
-              ' · 伤害 ${jsStr(w['damage'])} · 射程 ${jsStr(w['range'])}';
+              ' · 伤害 ${jsStr(w['damage'])} · 射程 ${jsStr(w['range'])}'
+              ' · $pierce${per.isEmpty ? '' : ' · 每轮 $per'}';
         },
         keyPrefix: 'weapon_lib',
       ),
@@ -885,6 +888,7 @@ class _LibraryPickerState extends State<_LibraryPicker> {
                       return ListTile(
                         key: Key('${widget.keyPrefix}_$i'),
                         dense: true,
+                        isThreeLine: true,
                         contentPadding: EdgeInsets.zero,
                         title: Text(
                           jsStr(item['name']),
@@ -895,7 +899,7 @@ class _LibraryPickerState extends State<_LibraryPicker> {
                         ),
                         subtitle: Text(
                           widget.subtitleOf(item),
-                          maxLines: 1,
+                          maxLines: 2,
                           overflow: TextOverflow.ellipsis,
                           style: TextStyle(
                             fontSize: 11,
