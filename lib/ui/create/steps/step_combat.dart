@@ -26,10 +26,19 @@ import '../../widgets.dart';
 import '../../notice.dart';
 
 class StepCombat extends StatefulWidget {
-  const StepCombat({super.key, required this.draft, required this.onChanged});
+  const StepCombat({
+    super.key,
+    required this.draft,
+    required this.onChanged,
+    this.embedded = false,
+  });
 
   final Character draft;
   final VoidCallback onChanged;
+
+  /// true = 作为「已保存角色卡编辑页」里的一节内嵌渲染（返回 Column，不再自带
+  /// ListView / 内边距），避免与外层 ListView 嵌套滚动；车卡向导里保持默认 false。
+  final bool embedded;
 
   @override
   State<StepCombat> createState() => _StepCombatState();
@@ -140,9 +149,7 @@ class _StepCombatState extends State<StepCombat> {
   Widget build(BuildContext context) {
     final melee = MeleeSummary.of(_c);
 
-    return ListView(
-      padding: const EdgeInsets.fromLTRB(16, 4, 16, 24),
-      children: <Widget>[
+    final children = <Widget>[
         SectionCard(
           title: '近战修正（自动）',
           subtitle: '力量+体型合计值每超过一个 80，再 +1D6 伤害加成与 +1 体格',
@@ -268,7 +275,17 @@ class _StepCombatState extends State<StepCombat> {
             ],
           ),
         ),
-      ],
+    ];
+
+    if (widget.embedded) {
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: children,
+      );
+    }
+    return ListView(
+      padding: const EdgeInsets.fromLTRB(16, 4, 16, 24),
+      children: children,
     );
   }
 

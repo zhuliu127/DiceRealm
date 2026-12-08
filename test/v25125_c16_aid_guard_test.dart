@@ -6,8 +6,6 @@
 //    B. 同一目标每回合最多被施救一次（多名治疗者同回合不得叠加治疗）。
 //  （拒绝提示只在 KP 私聊可见，测试脚手架无 KP 在线端，故以「不掷骰 + HP 不变」断言。）
 import 'package:dice_realm/domain/js_compat.dart' show asMap;
-import 'package:dice_realm/domain/room_model_actions_sheet.dart'
-    show RoomHostActionsSheet;
 import 'package:dice_realm/domain/room_model_host_core.dart' show RoomHost;
 import 'package:dice_realm/domain/room_model_host_intent.dart'
     show RoomHostIntent;

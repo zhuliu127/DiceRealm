@@ -37,6 +37,8 @@ import 'card_edit/skills_editor.dart';
 import 'card_edit/status_editor.dart';
 import 'card_transfer_io.dart';
 import 'card_view.dart';
+import 'create/steps/step_combat.dart';
+import 'create/steps/step_gear.dart';
 import 'share_panel.dart';
 import 'status_ops.dart';
 import 'widgets.dart';
@@ -479,6 +481,12 @@ class _CardDetailPageState extends State<CardDetailPage> {
           showPresets: false,
           showMadnessTable: true,
         ),
+        const SizedBox(height: 12),
+        // ---------- 战斗装备（武器 / 防具 / 载具）----------
+        StepCombat(draft: card, onChanged: _rebuild, embedded: true),
+        const SizedBox(height: 12),
+        // ---------- 随身物品 ----------
+        StepGear(draft: card, onChanged: _rebuild, embedded: true),
       ],
     );
   }
@@ -711,6 +719,49 @@ class _CardDetailPageState extends State<CardDetailPage> {
         ),
         const SizedBox(height: 12),
 
+        // ---------- 战斗装备 ----------
+        SectionCard(
+          title: '战斗装备',
+          subtitle:
+              '武器 ${asList(card.raw['weapons']).length} 件 · '
+              '防具 ${asList(card.raw['armors']).length} 项 · '
+              '载具 ${asList(card.raw['vehicles']).length} 项',
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: <Widget>[
+              if (asList(card.raw['weapons']).isEmpty &&
+                  asList(card.raw['armors']).isEmpty &&
+                  asList(card.raw['vehicles']).isEmpty)
+                Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 4),
+                  child: Text(
+                    '暂无战斗装备（可在「编辑」中添加武器、防具、载具）',
+                    style: TextStyle(fontSize: 12.5, color: Palette.textMute),
+                  ),
+                ),
+              ..._equipGroup(
+                '武器',
+                asList(card.raw['weapons']),
+                (w) =>
+                    '技能 ${jsStr(w['skill'])} · 伤害 ${jsStr(w['damage'])}'
+                    '${jsStr(w['pierce']) == '√' ? '（贯穿）' : ''}'
+                    ' · 射程 ${jsStr(w['range'])} · 连发 ${jsStr(w['perRound'])}',
+              ),
+              ..._equipGroup(
+                '防具',
+                asList(card.raw['armors']),
+                (a) => '护甲 ${jsStr(a['armor'])} · 覆盖 ${jsStr(a['cover'])}',
+              ),
+              ..._equipGroup(
+                '载具',
+                asList(card.raw['vehicles']),
+                (v) => 'MOV ${jsStr(v['mov'])} · 技能 ${jsStr(v['skill'])}',
+              ),
+            ],
+          ),
+        ),
+        const SizedBox(height: 12),
+
         // ---------- 技能 ----------
         SectionCard(
           title: '技能',
@@ -758,10 +809,98 @@ class _CardDetailPageState extends State<CardDetailPage> {
         ),
         const SizedBox(height: 12),
 
+        // ---------- 随身物品 ----------
+        SectionCard(
+          title: '随身物品',
+          subtitle: '共 ${asList(card.raw['items']).length} 项',
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: <Widget>[
+              if (asList(card.raw['items']).isEmpty)
+                Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 4),
+                  child: Text(
+                    '背包是空的',
+                    style: TextStyle(fontSize: 12.5, color: Palette.textMute),
+                  ),
+                )
+              else
+                for (final raw in asList(card.raw['items']))
+                  Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 3),
+                    child: Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: <Widget>[
+                        Expanded(
+                          child: Text(
+                            jsStr(asMap(raw)['name']),
+                            style: TextStyle(
+                              fontSize: 13.5,
+                              color: Palette.text,
+                            ),
+                          ),
+                        ),
+                        Text(
+                          '×${jsNum(asMap(raw)['quantity']) == 0 ? 1 : jsNum(asMap(raw)['quantity'])}',
+                          style: TextStyle(fontSize: 12, color: Palette.gold),
+                        ),
+                      ],
+                    ),
+                  ),
+            ],
+          ),
+        ),
+        const SizedBox(height: 12),
+
         // ---------- 云分享 ----------
         SharePanel(key: _shareKey, card: card),
       ],
     );
+  }
+
+  /// 只读态「战斗装备」分组：一组标题 + 若干条目（武器/防具/载具共用）。
+  static List<Widget> _equipGroup(
+    String label,
+    List<Object?> items,
+    String Function(Map<String, Object?>) detail,
+  ) {
+    if (items.isEmpty) return <Widget>[];
+    final out = <Widget>[
+      Padding(
+        padding: const EdgeInsets.only(top: 6, bottom: 2),
+        child: Text(
+          label,
+          style: TextStyle(
+            fontSize: 12,
+            color: Palette.gold,
+            fontWeight: FontWeight.w600,
+          ),
+        ),
+      ),
+    ];
+    for (final raw in items) {
+      final m = asMap(raw);
+      final qty = jsNum(m['qty']);
+      out.add(
+        Padding(
+          padding: const EdgeInsets.symmetric(vertical: 3),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: <Widget>[
+              Text(
+                '${jsStr(m['name'])}${qty > 1 ? ' ×$qty' : ''}',
+                style: TextStyle(fontSize: 13.5, color: Palette.text),
+              ),
+              Text(
+                detail(m),
+                style: TextStyle(fontSize: 11, color: Palette.textMute),
+              ),
+            ],
+          ),
+        ),
+      );
+    }
+    return out;
   }
 
   static String _lossText(Map<String, Object?> loss) {

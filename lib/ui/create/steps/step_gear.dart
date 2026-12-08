@@ -19,10 +19,18 @@ import '../../widgets.dart';
 import '../../notice.dart';
 
 class StepGear extends StatefulWidget {
-  const StepGear({super.key, required this.draft, required this.onChanged});
+  const StepGear({
+    super.key,
+    required this.draft,
+    required this.onChanged,
+    this.embedded = false,
+  });
 
   final Character draft;
   final VoidCallback onChanged;
+
+  /// true = 内嵌进「已保存角色卡编辑页」（返回 Column，不自带 ListView）。
+  final bool embedded;
 
   @override
   State<StepGear> createState() => _StepGearState();
@@ -60,9 +68,7 @@ class _StepGearState extends State<StepGear> {
 
   @override
   Widget build(BuildContext context) {
-    return ListView(
-      padding: const EdgeInsets.fromLTRB(16, 4, 16, 24),
-      children: <Widget>[
+    final children = <Widget>[
         SectionCard(
           title: '常用物品快捷添加',
           subtitle: '10 个预设，点一下加一条',
@@ -105,7 +111,17 @@ class _StepGearState extends State<StepGear> {
             ],
           ),
         ),
-      ],
+    ];
+
+    if (widget.embedded) {
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: children,
+      );
+    }
+    return ListView(
+      padding: const EdgeInsets.fromLTRB(16, 4, 16, 24),
+      children: children,
     );
   }
 
