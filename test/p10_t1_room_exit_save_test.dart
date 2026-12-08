@@ -338,7 +338,7 @@ void main() {
       expect(_member(f, 'p1')['online'], isTrue);
     });
 
-    test('被踢者的房间状态：CLOSED + 不在名单 → 判定 kicked（B4 客户端行动依据）', () async {
+    test('被踢者的房间状态：RECRUITING + KICK 信封 → 判定 kicked（B4 客户端行动依据）', () async {
       final RoomUiFixture f = RoomUiFixture();
       await f.boot(players: 2, spectators: 0);
       await f.kpSession.hostAction('room.kick', <String, Object?>{'seat': 'p1'});
@@ -346,8 +346,8 @@ void main() {
       final Map<String, Object?> p1 = f.stateOf('p1');
       expect(
         asMap(p1['meta'])['status'],
-        RoomStatus.closed,
-        reason: 'KICK 事件在 reduce 里把 status 置 CLOSED（旧客户端把它当终止）',
+        RoomStatus.recruiting,
+        reason: 'P1-5：踢人不再关房，房间对其他玩家保持开放',
       );
       expect(f.sessionOf('p1').kickedByHost, isTrue,
           reason: 'B4：被踢者必须收到"只发给他"的 kick 信封（这才是判据）');

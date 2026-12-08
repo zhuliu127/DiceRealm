@@ -259,23 +259,34 @@ class ShareStore extends ChangeNotifier {
   }
 
   Future<void> put(String charId, ShareRecord rec) async {
+    final prev = _records[charId];
     _records[charId] = rec;
+    final ok = await _flush();
+    if (!ok) {
+      if (prev == null) {
+        _records.remove(charId);
+      } else {
+        _records[charId] = prev;
+      }
+    }
     notifyListeners();
-    await _flush();
   }
 
   Future<void> remove(String charId) async {
-    _records.remove(charId);
+    final prev = _records.remove(charId);
+    final ok = await _flush();
+    if (!ok && prev != null) _records[charId] = prev;
     notifyListeners();
-    await _flush();
   }
 
-  Future<void> _flush() async {
+  Future<bool> _flush() async {
     try {
       await _storage.save(_records);
       lastError = null;
+      return true;
     } catch (e) {
       lastError = '保存分享记录失败：$e';
+      return false;
     }
   }
 

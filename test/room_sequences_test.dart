@@ -407,12 +407,12 @@ void main() {
     expect(m3['status'], RoomStatus.suspended);
     expect(m3.containsKey('ended'), isFalse);
 
-    // KICK 置 CLOSED，同样不写 ended
+    // KICK 只移除玩家，不关房（房间沿用原状态）
     final h4 = RoomHost(roomHostOpts());
     h4.attachPeer(<String, Object?>{'seat': 'p1', 'at': 1});
     h4.kick('p1');
     final m4 = asMap(h4.state['meta']);
-    expect(m4['status'], RoomStatus.closed);
+    expect(m4['status'], RoomStatus.recruiting);
     expect(m4.containsKey('ended'), isFalse);
   });
 }

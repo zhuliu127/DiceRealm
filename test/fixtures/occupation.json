@@ -9836,27 +9836,27 @@
      "label": "生存（任选子类）"
     },
     {
-     "type": "fixed",
-     "skill": "first_aid",
-     "sub": null,
-     "weight": 2,
-     "id": "r6",
-     "label": "急救"
-    },
-    {
-     "type": "fixed",
-     "skill": "mech_repair",
-     "sub": null,
-     "id": "r7",
-     "label": "机械维修"
-    },
-    {
-     "type": "fixed",
-     "skill": "language_other",
-     "sub": null,
-     "isGroup": true,
-     "id": "r8",
-     "label": "其他语言（任选子类）"
+     "type": "choice",
+     "count": 2,
+     "pool": [
+      {
+       "skill": "first_aid",
+       "sub": null,
+       "name": "急救"
+      },
+      {
+       "skill": "mech_repair",
+       "sub": null,
+       "name": "机械维修"
+      },
+      {
+       "skill": "language_other",
+       "sub": null,
+       "name": "其他语言"
+      }
+     ],
+     "label": "任选两项（急救、机械维修、其他语言）",
+     "id": "r6"
     }
    ],
    "randUsed": 0,
@@ -10079,44 +10079,32 @@
      "label": "游泳"
     },
     {
-     "type": "fixed",
-     "skill": "diving",
-     "sub": null,
-     "weight": 1,
-     "id": "r7",
-     "label": "潜水"
-    },
-    {
-     "type": "fixed",
-     "skill": "drive_auto",
-     "sub": null,
-     "id": "r8",
-     "label": "汽车驾驶"
-    },
-    {
      "type": "choice",
      "count": 1,
      "pool": [
       {
-       "skill": "pilot",
-       "sub": "飞行器",
-       "name": "飞行器"
+       "skill": "diving",
+       "sub": null,
+       "name": "潜水"
+      },
+      {
+       "skill": "drive_auto",
+       "sub": null,
+       "name": "汽车驾驶"
       },
       {
        "skill": "pilot",
-       "sub": "船",
-       "name": "船"
+       "sub": null,
+       "name": "驾驶"
+      },
+      {
+       "skill": "ride",
+       "sub": null,
+       "name": "骑术"
       }
      ],
-     "label": "一项驾驶",
-     "id": "r9"
-    },
-    {
-     "type": "fixed",
-     "skill": "ride",
-     "sub": null,
-     "id": "r10",
-     "label": "骑术"
+     "label": "任选一项（潜水、汽车驾驶、驾驶、骑术）",
+     "id": "r7"
     }
    ],
    "randUsed": 0,
@@ -17401,27 +17389,27 @@
      "label": "生存（任选子类）"
     },
     {
-     "type": "fixed",
-     "skill": "first_aid",
-     "sub": null,
-     "weight": 2,
-     "id": "r6",
-     "label": "急救"
-    },
-    {
-     "type": "fixed",
-     "skill": "mech_repair",
-     "sub": null,
-     "id": "r7",
-     "label": "机械维修"
-    },
-    {
-     "type": "fixed",
-     "skill": "language_other",
-     "sub": null,
-     "isGroup": true,
-     "id": "r8",
-     "label": "其他语言（任选子类）"
+     "type": "choice",
+     "count": 2,
+     "pool": [
+      {
+       "skill": "first_aid",
+       "sub": null,
+       "name": "急救"
+      },
+      {
+       "skill": "mech_repair",
+       "sub": null,
+       "name": "机械维修"
+      },
+      {
+       "skill": "language_other",
+       "sub": null,
+       "name": "其他语言"
+      }
+     ],
+     "label": "任选两项（急救、机械维修、其他语言）",
+     "id": "r6"
     }
    ],
    "randUsed": 0,
@@ -17491,27 +17479,27 @@
      "label": "生存（任选子类）"
     },
     {
-     "type": "fixed",
-     "skill": "first_aid",
-     "sub": null,
-     "weight": 2,
-     "id": "r6",
-     "label": "急救"
-    },
-    {
-     "type": "fixed",
-     "skill": "mech_repair",
-     "sub": null,
-     "id": "r7",
-     "label": "机械维修"
-    },
-    {
-     "type": "fixed",
-     "skill": "language_other",
-     "sub": null,
-     "isGroup": true,
-     "id": "r8",
-     "label": "其他语言（任选子类）"
+     "type": "choice",
+     "count": 2,
+     "pool": [
+      {
+       "skill": "first_aid",
+       "sub": null,
+       "name": "急救"
+      },
+      {
+       "skill": "mech_repair",
+       "sub": null,
+       "name": "机械维修"
+      },
+      {
+       "skill": "language_other",
+       "sub": null,
+       "name": "其他语言"
+      }
+     ],
+     "label": "任选两项（急救、机械维修、其他语言）",
+     "id": "r6"
     }
    ],
    "randUsed": 0,
@@ -18803,27 +18791,27 @@
      "label": "生存（任选子类）"
     },
     {
-     "type": "fixed",
-     "skill": "first_aid",
-     "sub": null,
-     "weight": 2,
-     "id": "r6",
-     "label": "急救"
-    },
-    {
-     "type": "fixed",
-     "skill": "mech_repair",
-     "sub": null,
-     "id": "r7",
-     "label": "机械维修"
-    },
-    {
-     "type": "fixed",
-     "skill": "language_other",
-     "sub": null,
-     "isGroup": true,
-     "id": "r8",
-     "label": "其他语言（任选子类）"
+     "type": "choice",
+     "count": 2,
+     "pool": [
+      {
+       "skill": "first_aid",
+       "sub": null,
+       "name": "急救"
+      },
+      {
+       "skill": "mech_repair",
+       "sub": null,
+       "name": "机械维修"
+      },
+      {
+       "skill": "language_other",
+       "sub": null,
+       "name": "其他语言"
+      }
+     ],
+     "label": "任选两项（急救、机械维修、其他语言）",
+     "id": "r6"
     }
    ],
    "randUsed": 0,
@@ -21593,10 +21581,26 @@
      "id": "r6"
     },
     {
-     "type": "free",
-     "count": 1,
-     "label": "任选两种：（攀爬，斗殴，手艺（任意），马车驾驶，驾驶：船）",
-     "raw": "任选两种：（攀爬，斗殴，手艺（任意），马车驾驶，驾驶：船）",
+     "type": "choice",
+     "count": 2,
+     "pool": [
+      {
+       "skill": "climb",
+       "sub": null,
+       "name": "攀爬"
+      },
+      {
+       "skill": "art_craft",
+       "sub": null,
+       "name": "技艺"
+      },
+      {
+       "skill": "pilot",
+       "sub": null,
+       "name": "驾驶"
+      }
+     ],
+     "label": "任选两项（攀爬、技艺、驾驶）",
      "id": "r7"
     }
    ],
@@ -42844,29 +42848,27 @@
      "picked": []
     },
     {
-     "type": "fixed",
-     "skill": "first_aid",
-     "sub": null,
-     "weight": 2,
+     "type": "choice",
+     "count": 2,
+     "pool": [
+      {
+       "skill": "first_aid",
+       "sub": null,
+       "name": "急救"
+      },
+      {
+       "skill": "mech_repair",
+       "sub": null,
+       "name": "机械维修"
+      },
+      {
+       "skill": "language_other",
+       "sub": null,
+       "name": "其他语言"
+      }
+     ],
+     "label": "任选两项（急救、机械维修、其他语言）",
      "id": "r6",
-     "label": "急救",
-     "picked": []
-    },
-    {
-     "type": "fixed",
-     "skill": "mech_repair",
-     "sub": null,
-     "id": "r7",
-     "label": "机械维修",
-     "picked": []
-    },
-    {
-     "type": "fixed",
-     "skill": "language_other",
-     "sub": null,
-     "isGroup": true,
-     "id": "r8",
-     "label": "其他语言（任选子类）",
      "picked": []
     }
    ],
@@ -43545,7 +43547,13 @@
      "updatedAt": 1700000000000
     }
    },
-   "expect": [],
+   "expect": [
+    {
+     "step": 2,
+     "target": "occ_r6",
+     "text": "任选两项（急救、机械维修、其他语言） 还需选择 2 项"
+    }
+   ],
    "randUsed": 0,
    "seed": 154213761,
    "error": null
@@ -43760,10 +43768,26 @@
      ]
     },
     {
-     "type": "free",
-     "count": 1,
-     "label": "任选两种：（攀爬，斗殴，手艺（任意），马车驾驶，驾驶：船）",
-     "raw": "任选两种：（攀爬，斗殴，手艺（任意），马车驾驶，驾驶：船）",
+     "type": "choice",
+     "count": 2,
+     "pool": [
+      {
+       "skill": "climb",
+       "sub": null,
+       "name": "攀爬"
+      },
+      {
+       "skill": "art_craft",
+       "sub": null,
+       "name": "技艺"
+      },
+      {
+       "skill": "pilot",
+       "sub": null,
+       "name": "驾驶"
+      }
+     ],
+     "label": "任选两项（攀爬、技艺、驾驶）",
      "id": "r7",
      "picked": []
     }
@@ -43908,7 +43932,10 @@
     "first_aid": true,
     "mech_repair": true,
     "op_heavy": true,
-    "spot_hidden": true
+    "spot_hidden": true,
+    "climb": true,
+    "art_craft::表演": true,
+    "pilot::船": true
    },
    "randUsed": 0,
    "seed": 1168117987,
@@ -44453,7 +44480,7 @@
     {
      "step": 2,
      "target": "occ_r7",
-     "text": "任选两种：（攀爬，斗殴，手艺（任意），马车驾驶，驾驶：船） 还需指定 1 项"
+     "text": "任选两项（攀爬、技艺、驾驶） 还需选择 2 项"
     }
    ],
    "randUsed": 0,

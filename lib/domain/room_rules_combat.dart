@@ -286,10 +286,21 @@ Map<String, Object?> _resolveAttack(Map<String, Object?> o) {
   }
 
   // flags 复用 damageFlags（需要目标 HP；缺省时给出 unknown 占位）
-  final target = asMap(o['target']);
-  final maxHPRaw = o.containsKey('maxHP') ? o['maxHP'] : target['maxHP'];
-  final currentHPRaw =
-      o.containsKey('currentHP') ? o['currentHP'] : target['currentHP'];
+  // 反击时伤害打在攻击方身上：重伤/死亡判定必须针对攻击方 HP，
+  // 不能用防守方的 target（否则会把活着的攻击方按防守方血量判死）。
+  final target = defenderDeals
+      ? <String, Object?>{
+          'maxHP': o['attackerMaxHP'],
+          'currentHP': o['attackerCurrentHP'],
+          'majorWound': o['attackerMajorWound'],
+        }
+      : asMap(o['target']);
+  final maxHPRaw = defenderDeals
+      ? o['attackerMaxHP']
+      : (o.containsKey('maxHP') ? o['maxHP'] : target['maxHP']);
+  final currentHPRaw = defenderDeals
+      ? o['attackerCurrentHP']
+      : (o.containsKey('currentHP') ? o['currentHP'] : target['currentHP']);
   final maxHP = _num(maxHPRaw);
   final currentHP = _num(currentHPRaw);
   final Map<String, Object?> flags;

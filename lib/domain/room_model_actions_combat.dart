@@ -516,37 +516,39 @@ extension RoomHostActionsCombat on RoomHost {
       final kind = (a['kind'] == 'monster' || a['kind'] == 'npc')
           ? a['kind']
           : 'npc';
-      order.add(<String, Object?>{
-        'id': jsStr(a['id']),
-        'actorId': jsStr(a['id']),
-        'name': cleanText(a['name'], 24).isNotEmpty
-            ? cleanText(a['name'], 24)
-            : '单位',
-        'seat': '',
-        'kind': kind,
-        'dex': dx,
-        'effDex': dx,
-        'readyFirearm': false,
-        'manual': false,
-        'manualOrder': null,
-        'slot': 1,
-        'totalSlots': raNum(a['actionsPerRound'], 1) > 1
-            ? raNum(a['actionsPerRound'], 1)
-            : 1,
-        'done': false,
-        'movedToTail': false,
-        'public': <String, Object?>{
-          'dex': dx,
-          'state': '',
-          'hpPublic': false,
-          'hp': ah,
-          'hpMax': ahm,
-          'down': false,
-        },
-      });
-      added.add(cleanText(a['name'], 24).isNotEmpty
+      final slotCountRaw = raNum(a['actionsPerRound'], 1);
+      final totalSlots = slotCountRaw > 1 ? slotCountRaw : 1;
+      final actorName = cleanText(a['name'], 24).isNotEmpty
           ? cleanText(a['name'], 24)
-          : '单位');
+          : '单位';
+      // 2026-12-08 审计 P2-19：多动作单位要生成 N 个行动槽，而不是 1 个 slot:1。
+      for (var slotNo = 1; slotNo <= totalSlots; slotNo++) {
+        order.add(<String, Object?>{
+          'id': totalSlots > 1 ? '${jsStr(a['id'])}#$slotNo' : jsStr(a['id']),
+          'actorId': jsStr(a['id']),
+          'name': actorName,
+          'seat': '',
+          'kind': kind,
+          'dex': dx,
+          'effDex': dx,
+          'readyFirearm': false,
+          'manual': false,
+          'manualOrder': null,
+          'slot': slotNo,
+          'totalSlots': totalSlots,
+          'done': false,
+          'movedToTail': false,
+          'public': <String, Object?>{
+            'dex': dx,
+            'state': '',
+            'hpPublic': false,
+            'hp': ah,
+            'hpMax': ahm,
+            'down': false,
+          },
+        });
+      }
+      added.add(actorName);
     }
     if (added.isEmpty) {
       pushInto(out, sysTo(kHostSeat, skippedRipped.isNotEmpty
@@ -649,8 +651,10 @@ extension RoomHostActionsCombat on RoomHost {
     final cur = turn >= 0 && turn < order.length
         ? asMap(order[turn])
         : <String, Object?>{};
-    if (seat != kHostSeat && cur['seat'] != seat) {
-      pushInto(out, sysTo(seat, '还没轮到你行动'));
+    if (seat != kHostSeat &&
+        (cur['seat'] != seat || jsTruthy(cur['done']))) {
+      pushInto(out, sysTo(seat,
+          jsTruthy(cur['done']) ? '你本回合已经行动过了' : '还没轮到你行动'));
       return out;
     }
     var tSlot = <String, Object?>{};
@@ -669,8 +673,11 @@ extension RoomHostActionsCombat on RoomHost {
       for (final sRaw in order) {
         final cand = asMap(sRaw);
         if (cand['id'] != p['slotId']) continue;
-        // 2.51.8 审计 F-02：非 KP 只能使用自己的行动槽，不能借用他人武器/技能。
-        if (!isKpAct && cand['seat'] != seat) continue;
+        // 2.51.8 审计 F-02 + 2026-12-08 审计 P1-7：非 KP 只能使用自己的行动槽，
+        // 且必须是本回合当前的槽（不能借旧槽重复行动）。
+        if (!isKpAct && (cand['seat'] != seat || cand['id'] != cur['id'])) {
+          continue;
+        }
         aSlot = cand;
       }
     }
@@ -705,6 +712,46 @@ extension RoomHostActionsCombat on RoomHost {
       if (st['currentHP'] != null) tHp = raNum(st['currentHP'], tHp);
       if (st['maxHP'] != null) tMaxHp = raNum(st['maxHP'], tMaxHp);
     }
+    // ---- 2026-12-08 审计 P1-3：非 KP 的伤害式 / DB / 贯穿一律以角色卡武器为准 ----
+    final sheetWeapon =
+        isKpAct ? null : _sheetWeaponOf(aMem, p['skill'], p['weaponName']);
+    final weaponDmg = sheetWeapon == null
+        ? null
+        : raWeaponDamageExpr(cleanText(sheetWeapon['damage'], 20), rules);
+    final skillName = cleanText(p['skill'], 40);
+    final brawl = skillName.startsWith('格斗') || skillName.isEmpty;
+    final kpDmgRaw = cleanText(p['damage'], 20);
+    String atkExpr;
+    String atkDb;
+    bool atkDbHalf;
+    bool atkImpale;
+    if (isKpAct) {
+      atkExpr = kpDmgRaw.isNotEmpty ? kpDmgRaw : '1D3';
+      final hasDb = RegExp(r'D\.?B', caseSensitive: false).hasMatch(kpDmgRaw);
+      atkDb = hasDb
+          ? (cleanText(p['db'], 10).isNotEmpty ? cleanText(p['db'], 10) : '0')
+          : '0';
+      atkDbHalf = RegExp(r'半\s*D\.?B', caseSensitive: false).hasMatch(kpDmgRaw);
+      atkImpale = jsTruthy(p['impale']);
+    } else if (weaponDmg != null && weaponDmg['ok'] == true) {
+      atkExpr = jsStr(weaponDmg['expr']);
+      final mode = jsStr(weaponDmg['dbMode']);
+      atkDb = mode == 'none' ? '0' : _sheetDb(aMem);
+      atkDbHalf = mode == 'half';
+      atkImpale = cleanText(sheetWeapon!['pierce'], 4) == '√';
+    } else if (brawl) {
+      atkExpr = '1D3';
+      atkDb = _sheetDb(aMem);
+      atkDbHalf = false;
+      atkImpale = false;
+    } else {
+      // 卡上没有这件武器：只接受合法骰式，且不带 DB / 贯穿。
+      atkExpr = _safeDamageExpr(kpDmgRaw.isNotEmpty ? kpDmgRaw : '1D3');
+      atkDb = '0';
+      atkDbHalf = false;
+      atkImpale = false;
+    }
+    final defWeaponDamage = _firstWeaponDamage(tMem);
     final args = <String, Object?>{
       ...ruleOptsOf(asMap(state['meta'])),
       'attack': <String, Object?>{
@@ -723,25 +770,13 @@ extension RoomHostActionsCombat on RoomHost {
         'mode': p['defense'] == 'fightback'
             ? 'fightback'
             : (p['defense'] == 'none' ? 'none' : 'dodge'),
+        // 反击伤害用防御方自己的武器（卡上没有才退回 1D3）。
+        'damage': defWeaponDamage,
       },
       'damage': <String, Object?>{
-        // 2.51.8 审计 F-01：非 KP 的伤害式只接受合法骰式，DB 从角色卡取。
-        'expr': isKpAct
-            ? (cleanText(p['damage'], 20).isNotEmpty
-                ? cleanText(p['damage'], 20)
-                : '1D3')
-            : _safeDamageExpr(cleanText(p['damage'], 20)),
-        // 伤害加值：伤害式带 DB 才叠；「半DB」只叠一半；其余（含火器）不加 DB。
-        'db': RegExp(r'D\.?B', caseSensitive: false)
-                .hasMatch(cleanText(p['damage'], 20))
-            ? (isKpAct
-                ? (cleanText(p['db'], 10).isNotEmpty
-                    ? cleanText(p['db'], 10)
-                    : '0')
-                : _sheetDb(aMem))
-            : '0',
-        'dbHalf': RegExp(r'半\s*D\.?B', caseSensitive: false)
-            .hasMatch(cleanText(p['damage'], 20)),
+        'expr': atkExpr,
+        'db': atkDb,
+        'dbHalf': atkDbHalf,
       },
       'armor': <String, Object?>{
         // 2.51.8 审计 F-01：护甲取目标槽权威值；KP 才允许手动覆盖。
@@ -749,10 +784,10 @@ extension RoomHostActionsCombat on RoomHost {
             ? raNum(p['armor'], raNum(tSlot['armor'], 0))
             : raNum(tSlot['armor'], 0),
       },
-      'impale': jsTruthy(p['impale']),
+      'impale': atkImpale,
       'difficulty': p['difficulty'] ?? 'REGULAR',
-      'bonus': raNum(p['bonus'], 0),
-      'penalty': raNum(p['penalty'], 0),
+      'bonus': _capRa(p['bonus']),
+      'penalty': _capRa(p['penalty']),
       'secret': jsTruthy(p['secret']),
       'maxHP': tMaxHp,
       'currentHP': tHp,
@@ -951,6 +986,8 @@ extension RoomHostActionsCombat on RoomHost {
     // 否则旧行动槽还能被 combat.attack/next/damage 继续结算。
     state['combat'] = null;
     state['opposed'] = null;
+    // 连发计数是战斗内状态，战斗结束必须清掉，否则下一场会无端"射速已用完"。
+    fireUsed.clear();
     asMap(state['meta'])['mode'] = RoomMode.exploration;
     pushInto(out, emit(RoomEvt.combat, <String, Object?>{
       'combat': null,
@@ -2206,6 +2243,61 @@ extension RoomHostActionsCombat on RoomHost {
     return '0';
   }
 
+  /// 奖惩骰数量限制：0..5（防 OOM，也与规则书常见上限一致）。
+  int _capRa(Object? v) {
+    final n = raNum(v, 0).toInt();
+    return n < 0 ? 0 : (n > 5 ? 5 : n);
+  }
+
+  /// 当前回合号：战斗中以战斗轮为准，探索时用全局回合（避免战斗轮污染按天/周）。
+  int _currentRound() {
+    if (state['combat'] is Map) {
+      final r = raNum(asMap(state['combat'])['round'], 1).toInt();
+      return r < 1 ? 1 : r;
+    }
+    final r = raNum(asMap(state['meta'])['round'], 1).toInt();
+    return r < 1 ? 1 : r;
+  }
+
+  /// 非 KP 攻击：从角色卡武器列表找出本次所用武器（按武器名，其次技能名）。
+  Map<String, Object?>? _sheetWeaponOf(
+      Map<String, Object?>? mem, Object? skill, Object? weaponName) {
+    final sheet = mem == null ? null : mem['sheet'];
+    if (sheet is! Map) return null;
+    final wname = cleanText(weaponName, 40);
+    final sname = cleanText(skill, 40);
+    for (final wRaw in asList(sheet['weapons'])) {
+      final w = asMap(wRaw);
+      final n = cleanText(w['name'], 40);
+      final s = cleanText(w['skill'], 40);
+      if (wname.isNotEmpty && n == wname) return w;
+      if (wname.isEmpty && sname.isNotEmpty && (s == sname || n == sname)) {
+        return w;
+      }
+    }
+    return null;
+  }
+
+  /// 角色卡第一件可解析武器的伤害（用于反击，替代写死的 1D3）。
+  Map<String, Object?>? _firstWeaponDamage(Map<String, Object?>? mem) {
+    final sheet = mem == null ? null : mem['sheet'];
+    if (sheet is! Map) return null;
+    for (final wRaw in asList(sheet['weapons'])) {
+      final w = asMap(wRaw);
+      final dmgRaw = cleanText(w['damage'], 20);
+      if (dmgRaw.isEmpty) continue;
+      final dmg = raWeaponDamageExpr(dmgRaw, rules);
+      if (dmg['ok'] != true) continue;
+      final mode = jsStr(dmg['dbMode']);
+      return <String, Object?>{
+        'expr': jsStr(dmg['expr']),
+        'db': mode == 'none' ? '0' : _sheetDb(mem),
+        'dbHalf': mode == 'half',
+      };
+    }
+    return null;
+  }
+
   /// 2.51.8 审计 F-04：同一 actorId 的多个行动槽共用一份 HP。
   int _syncActorSlotsHp(String actorId, num hp, bool down, String? st) {
     if (actorId.isEmpty || state['combat'] is! Map) return 0;
@@ -2810,25 +2902,29 @@ extension RoomHostActionsCombat on RoomHost {
             : 0);
     final perRoundStr = cleanText(weapon['perRound'], 12);
     final burstMax = rules?.burstMaxOf(perRoundStr) ?? 1;
-    final shotsReq = fromRequest
-        ? raNum(st['shots'], 0)
-        : raNum(p['shots'], 0);
-    var shots = 1;
-    if (burstMax > 1 &&
-        shotsReq >= 1 &&
-        shotsReq <= burstMax) {
-      shots = shotsReq.toInt();
-    }
+    final shotsReq = fromRequest ? raNum(st['shots'], 0) : raNum(p['shots'], 0);
     final wkey = cleanText(weapon['name'], 40).isNotEmpty
         ? cleanText(weapon['name'], 40)
         : '_w';
     final fireKey = '${attacker['seat'] ?? st['by'] ?? ''}\u0000$wkey';
     final priorShots = fromRequest ? (fireUsed[fireKey] ?? 0) : 0;
+    var shots = 1;
+    if (burstMax > 1 && shotsReq >= 1) {
+      // 2026-12-08 审计 P1-8：连发总发数不能超过每轮射速（跨请求已用也要算）。
+      final remain = burstMax - priorShots;
+      if (remain <= 0) {
+        opposedFail(out, bySeat, jsStr(st['by']),
+            '本回合射速已用完（$priorShots/$burstMax 发）');
+        state['opposed'] = null;
+        return out;
+      }
+      shots = shotsReq.toInt() > remain ? remain : shotsReq.toInt();
+    }
     // ★ C-18：射速「1/2」「1/3」类武器每 N 回合才能射击一次（跨回合冷却）。
     final roundsPerShotVal = rules?.roundsPerShot(perRoundStr) ?? 1;
     if (fromRequest && roundsPerShotVal > 1) {
       final metaMap = asMap(state['meta']);
-      final roundNow = raNum(metaMap['round'], 1).toInt();
+      final roundNow = _currentRound();
       final lastRaw = asMap(metaMap['fireRound'])[fireKey];
       final lastRound = lastRaw is num ? lastRaw.toInt() : null;
       if (lastRound != null && roundNow - lastRound < roundsPerShotVal) {
@@ -3172,7 +3268,7 @@ extension RoomHostActionsCombat on RoomHost {
     final roundsPerShotReq = rules?.roundsPerShot(perRound) ?? 1;
     if (roundsPerShotReq > 1) {
       final metaMap = asMap(state['meta']);
-      final roundNow = raNum(metaMap['round'], 1).toInt();
+      final roundNow = _currentRound();
       final wName = cleanText(weapon['name'], 40).isNotEmpty
           ? cleanText(weapon['name'], 40)
           : '_w';
@@ -3210,7 +3306,7 @@ extension RoomHostActionsCombat on RoomHost {
         'name': weapon['name'],
         'skill': weapon['skill'],
         'damage': weapon['damage'],
-        'pierce': weapon['pierce'],
+        'pierce': cleanText(weapon['pierce'], 4) == '√',
         'perRound': perRound,
         'malfunction': cleanText(weapon['malfunction'], 8),
         'ammo': cleanText(weapon['ammo'], 20),
@@ -3492,10 +3588,11 @@ extension RoomHostActionsCombat on RoomHost {
               'base': base,
             };
         final level = raNum(chk['level'], 0);
-        final ok = level >= 2;
         final plan = rules != null
             ? rules!.sceneStepResolve(step, level)
             : raDefaultSceneResolve(step, level);
+        // 2026-12-08 审计 P2-23：成功判定以步骤要求的难度为准。
+        final ok = plan['success'] == true;
         final note = cleanText(plan['note'], 120);
         final damageExpr = cleanText(plan['damage'], 20);
         final nick = raNick(this, roster.get(seat), seat);
@@ -3669,7 +3766,8 @@ extension RoomHostActionsCombat on RoomHost {
         ? rules!.sceneStepResolve(step, level)
         : raDefaultSceneResolve(step, level);
     final seat = seatPre;
-    final ok = level >= 2;
+    // 2026-12-08 审计 P2-23：成功判定以步骤要求的难度为准。
+    final ok = plan['success'] == true;
     final note = cleanText(plan['note'], 120);
     final damageExpr = cleanText(plan['damage'], 20);
     final result = <String, Object?>{

@@ -817,11 +817,12 @@ extension RoomHostActionsSheet on RoomHost {
             'result': chk['check'],
           }));
           jNote = jsStr(chk['summary']);
-          // 2.51.8 审计 F-06：CON 失败 = 死亡，不是昏迷（原分支写反）。
+          // CoC7：重伤当轮的 CON 失败 = 昏迷（不是死亡）。
+          // 死亡只发生在「濒死每轮 CON 失败」（见 _dyingRoundCheck / rollback）。
           if (chk['dead'] == true) {
-            bodyJ = '死亡';
+            bodyJ = '昏迷';
             dyingJ = false;
-            unconsciousJ = false;
+            unconsciousJ = true;
           }
         }
       }
@@ -920,11 +921,11 @@ extension RoomHostActionsSheet on RoomHost {
           'result': chk['check'],
         }));
         conNote = jsStr(chk['summary']);
-        // 2.51.8 审计 F-06：CON 失败 = 死亡，不是昏迷（原分支写反）。
+        // CoC7：重伤当轮的 CON 失败 = 昏迷（不是死亡）。
         if (chk['dead'] == true) {
-          body = '死亡';
+          body = '昏迷';
           dying = false;
-          unconscious = false;
+          unconscious = true;
         }
       }
     }
@@ -1071,7 +1072,9 @@ extension RoomHostActionsSheet on RoomHost {
       pub['down'] = down;
       changed = true;
     }
-    if (st.isNotEmpty && pub['state'] != st) {
+    // 状态必须可双向同步：从死亡/昏迷恢复正常时也要把旧 state 清掉，
+    // 否则 raSlotDown 仍把已恢复的角色判为倒下。
+    if (pub['state'] != st) {
       pub['state'] = st;
       changed = true;
     }

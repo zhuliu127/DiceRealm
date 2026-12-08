@@ -265,6 +265,8 @@ class _AiCreatePageState extends State<AiCreatePage> {
 
   @override
   void dispose() {
+    // P2-7：页面销毁时取消在飞请求，避免回调在已销毁的 State 上 setState。
+    _live?.cancel();
     _desc.dispose();
     if (_capsCtlInit) {
       _capAttr.dispose();
@@ -338,6 +340,8 @@ class _AiCreatePageState extends State<AiCreatePage> {
 
   /* ---------------- AI 生成 ---------------- */
   Future<void> _runAi() async {
+    // P2-7：防止重复点击/重复调用并发跑两次生成（按钮虽置灰，键盘/程序入口仍可能重入）。
+    if (_busy) return;
     // ★ P7-C：未选规则不许生成（K7：不放假按钮、不宣称成功）。
     if (!_ruleSelected) {
       _toast('请先选择一套规则系统，再生成角色卡', error: true);

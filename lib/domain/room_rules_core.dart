@@ -64,8 +64,12 @@ Map<String, Object?> _thresholds(Object? base) {
 String _normDifficulty(Object? d) =>
     CocRules.DIFFICULTY.containsKey(d) ? jsStr(d) : 'regular';
 
-int _targetOf(Object? base, Object? difficulty) =>
-    _num(_thresholds(base)[_normDifficulty(difficulty)]);
+int _targetOf(Object? base, Object? difficulty) {
+  final d = _normDifficulty(difficulty);
+  // 大成功档只认骰出 01（level 5），阈值固定 1。
+  if (d == 'critical') return 1;
+  return _num(_thresholds(base)[d]);
+}
 
 /// 大成功阈值：默认 1（即只有 01）；>100 夹到 100。
 int _critThresholdOf(Map<String, Object?>? opts) {
@@ -143,8 +147,11 @@ int _levelOf(
 ///    正是后一种写法，所以本模块**另建实现**，绝不复用（C7）。
 Map<String, Object?> _rollD100(Map<String, Object?> opts) {
   final rng = _rngOf(opts['rng']);
-  final bonus = _num(opts['bonus']) < 0 ? 0 : _num(opts['bonus']);
-  final penalty = _num(opts['penalty']) < 0 ? 0 : _num(opts['penalty']);
+  // 奖惩骰数量上限 5：防止恶意/异常输入一次性生成海量十位骰（OOM）。
+  final bonusRaw = _num(opts['bonus']);
+  final penaltyRaw = _num(opts['penalty']);
+  final bonus = bonusRaw < 0 ? 0 : (bonusRaw > 5 ? 5 : bonusRaw);
+  final penalty = penaltyRaw < 0 ? 0 : (penaltyRaw > 5 ? 5 : penaltyRaw);
   final cancelled = bonus < penalty ? bonus : penalty;
   final net = bonus - penalty;
   final extra = net.abs();
@@ -301,7 +308,8 @@ Map<String, Object?> _check(Map<String, Object?> opts) {
     'failed': !passed,
     'critical': critical,
     'fumble': fumble,
-    'fumbleRange': _fumbleRange(target, <String, Object?>{
+    // 展示口径与判定一致：大失败范围由**技能原值**决定，不是难度后的 target。
+    'fumbleRange': _fumbleRange(t['regular'], <String, Object?>{
       'fumbleMin': opts['fumbleMin'],
     }),
     'critMax': _critThresholdOf(opts),
@@ -312,8 +320,10 @@ Map<String, Object?> _check(Map<String, Object?> opts) {
   final luck = _luckAllowed(kind);
   result['canPush'] = push['ok'];
   result['pushBlockReason'] = push['reason'];
+  // CoC7：任何「未通过」的检定都可以花幸运改（包括难度导致的失败），
+  // 但大失败不能改；幸运检定本身也不能改。
   result['canSpendLuck'] =
-      (level == CocRules.LEVEL['FAIL']) && jsTruthy(luck['ok']) && value > 1;
+      !passed && !fumble && jsTruthy(luck['ok']) && value > 1;
   result['luckBlockReason'] = luck['reason'];
   result['summary'] = _describeCheck(result);
   return result;
@@ -330,9 +340,9 @@ String _describeCheck(Map<String, Object?> r) {
   parts.add(jsStr(r['levelText']));
   if (jsTruthy(r['fumble'])) {
     final fr = asMap(r['fumbleRange']);
-    final tgt = _num(r['target']);
+    final skill = _num(r['base']);
     parts.add('（大失败范围 ${jsStr(fr['min'])}-${jsStr(fr['max'])}，'
-        '因要求阈值 $tgt ${tgt < 50 ? '< 50' : '≥ 50'}）');
+        '因技能值 $skill ${skill < 50 ? '< 50' : '≥ 50'}）');
   }
   return parts.join('　·　');
 }

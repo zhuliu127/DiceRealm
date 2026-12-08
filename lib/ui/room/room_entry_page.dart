@@ -266,10 +266,11 @@ class _RoomEntryPageState extends State<RoomEntryPage> {
       _busy = true;
       _error = null;
     });
+    RoomBoot? boot;
     try {
       final code = newRoomCode();
       // P6：建房即开局域网服务 + 广播，别人才能搜到。
-      final boot = await bootHostedRoom(
+      boot = await bootHostedRoom(
         code: code,
         name: name,
         nickname: nick,
@@ -291,6 +292,8 @@ class _RoomEntryPageState extends State<RoomEntryPage> {
           : '房间 $code 已创建 · 未连局域网（只有你自己能进）';
       await _openRoom(boot, banner: banner);
     } catch (e) {
+      // 建房过程中失败（含页面已卸载）也必须释放已开的网络服务。
+      boot?.dispose();
       if (!mounted) return;
       setState(() {
         _busy = false;
@@ -447,6 +450,7 @@ class _RoomEntryPageState extends State<RoomEntryPage> {
         );
         if (out.ok) {
           if (!mounted) {
+            out.session?.closeConnection();
             out.session?.dispose();
             return;
           }

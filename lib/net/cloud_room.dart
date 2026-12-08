@@ -862,6 +862,7 @@ class CloudRoomClient {
         'deviceId': did,
       },
     );
+    if (_disposed) return const CloudJoinResult(ok: false, error: '已关闭');
     if (!res.ok) {
       return CloudJoinResult(
         ok: false,
@@ -890,11 +891,13 @@ class CloudRoomClient {
       _ready = null;
       return CloudJoinResult(ok: false, error: '连不上中继：$e');
     }
+    if (_disposed) return const CloudJoinResult(ok: false, error: '已关闭');
     final CloudJoinResult r = await waiter.future.timeout(
       const Duration(seconds: 8),
       onTimeout: () => const CloudJoinResult(ok: false, error: '中继没有回应'),
     );
     _ready = null;
+    if (_disposed) return const CloudJoinResult(ok: false, error: '已关闭');
     if (r.ok) {
       connected = true;
       _retryAttempt = 0;

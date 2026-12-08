@@ -408,7 +408,7 @@ Map<String, Object?> reduceRoomState(
       break;
 
     case RoomEvt.kick:
-      meta['status'] = RoomStatus.closed;
+      // 踢人不是关房：只影响成员表，不写 meta.status。
       break;
 
     // TEMP_COMMIT / 未知类型：刻意不改任何键（Q6/Q8）

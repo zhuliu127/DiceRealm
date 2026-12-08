@@ -56,6 +56,7 @@ Map<String, Object?> cardToRoomSheet(Character card) {
     'name': card.characterName,
     'avatar': card.raw['avatar'],
     'attrs': card.attributes,
+    'db': derived['db'],
     // 技能行：房卡要 `total`，老卡可能只有 `value`
     'skills': <Object?>[
       for (final raw in card.skills)

@@ -38,7 +38,9 @@ int parse(String? expr, [JsRng? rng]) {
     if (_hasD.hasMatch(tok)) {
       final p = tok.toLowerCase().split('d');
       final n = (p[0].isEmpty || p[0] == '-') ? 1 : (jsParseInt(p[0]) ?? 0);
-      total += roll(n.abs(), jsParseInt(p.length > 1 ? p[1] : '') ?? 0, rng);
+      // 保留负号：-1D6 是减一颗六面骰，不是加一颗。
+      final sign = n < 0 ? -1 : 1;
+      total += sign * roll(n.abs(), jsParseInt(p.length > 1 ? p[1] : '') ?? 0, rng);
     } else {
       total += jsParseInt(tok) ?? 0;
     }

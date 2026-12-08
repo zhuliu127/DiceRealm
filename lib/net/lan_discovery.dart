@@ -272,11 +272,12 @@ class LanDiscoverer {
     }
 
     final Completer<void> done = Completer<void>();
-    late final StreamSubscription<RawSocketEvent> sub;
-    // ★ 收包才是真正需要多播锁的地方 —— 发送不会被 WiFi 省电过滤，
-    //   接收会。不持锁时症状是「广播方一直发，扫描方永远收到 0 条」。
-    await MulticastLock.acquire();
+    StreamSubscription<RawSocketEvent>? sub;
     try {
+      // ★ 收包才是真正需要多播锁的地方 —— 发送不会被 WiFi 省电过滤，
+      //   接收会。不持锁时症状是「广播方一直发，扫描方永远收到 0 条」。
+      // 放进 try 内：acquire 失败也要走到 finally 关 sock。
+      await MulticastLock.acquire();
       sub = sock.listen((RawSocketEvent e) {
         if (e != RawSocketEvent.read) return;
         Datagram? dg;
@@ -305,7 +306,7 @@ class LanDiscoverer {
     } finally {
       // 无论怎么退出都要配平：留一层锁不释放会让系统持续耗电。
       try {
-        await sub.cancel();
+        await sub?.cancel();
       } catch (_) {}
       try {
         sock.close();

@@ -3580,7 +3580,7 @@
     "pushBlockReason": "大失败立即生效，不能被推动抹掉",
     "canSpendLuck": false,
     "luckBlockReason": "",
-    "summary": "目标 1%　·　掷出 98　·　大失败　·　（大失败范围 96-100，因要求阈值 1 < 50）"
+    "summary": "目标 1%　·　掷出 98　·　大失败　·　（大失败范围 96-100，因技能值 1 < 50）"
    },
    "randUsed": 2,
    "tag": "R:check",
@@ -3912,14 +3912,14 @@
     "critical": false,
     "fumble": false,
     "fumbleRange": {
-     "min": 96,
+     "min": 100,
      "max": 100
     },
     "critMax": 1,
     "fumbleMin": 0,
     "canPush": true,
     "pushBlockReason": "",
-    "canSpendLuck": false,
+    "canSpendLuck": true,
     "luckBlockReason": "",
     "summary": "目标 55%　·　困难（需 ≤ 27）　·　掷出 49　·　常规成功"
    },
@@ -3981,14 +3981,14 @@
     "critical": false,
     "fumble": false,
     "fumbleRange": {
-     "min": 96,
+     "min": 100,
      "max": 100
     },
     "critMax": 1,
     "fumbleMin": 0,
     "canPush": true,
     "pushBlockReason": "",
-    "canSpendLuck": false,
+    "canSpendLuck": true,
     "luckBlockReason": "",
     "summary": "目标 55%　·　极难（需 ≤ 11）　·　掷出 39　·　常规成功"
    },
@@ -4051,7 +4051,7 @@
     "critical": false,
     "fumble": false,
     "fumbleRange": {
-     "min": 96,
+     "min": 100,
      "max": 100
     },
     "critMax": 1,
@@ -4121,14 +4121,14 @@
     "critical": false,
     "fumble": false,
     "fumbleRange": {
-     "min": 96,
+     "min": 100,
      "max": 100
     },
     "critMax": 1,
     "fumbleMin": 0,
     "canPush": true,
     "pushBlockReason": "",
-    "canSpendLuck": false,
+    "canSpendLuck": true,
     "luckBlockReason": "",
     "summary": "目标 55%　·　困难（需 ≤ 27）　·　掷出 28　·　常规成功"
    },
@@ -4624,7 +4624,7 @@
     "pushBlockReason": "大失败立即生效，不能被推动抹掉",
     "canSpendLuck": false,
     "luckBlockReason": "",
-    "summary": "目标 50%　·　掷出 100　·　大失败　·　（大失败范围 100-100，因要求阈值 50 ≥ 50）"
+    "summary": "目标 50%　·　掷出 100　·　大失败　·　（大失败范围 100-100，因技能值 50 ≥ 50）"
    },
    "randUsed": 2,
    "tag": "R:check",
@@ -4831,7 +4831,7 @@
     "pushBlockReason": "大失败立即生效，不能被推动抹掉",
     "canSpendLuck": false,
     "luckBlockReason": "",
-    "summary": "目标 50%　·　掷出 100　·　大失败　·　（大失败范围 100-100，因要求阈值 50 ≥ 50）"
+    "summary": "目标 50%　·　掷出 100　·　大失败　·　（大失败范围 100-100，因技能值 50 ≥ 50）"
    },
    "randUsed": 2,
    "tag": "R:check",
@@ -4903,7 +4903,7 @@
     "pushBlockReason": "大失败立即生效，不能被推动抹掉",
     "canSpendLuck": false,
     "luckBlockReason": "",
-    "summary": "目标 50%　·　掷出 100　·　大失败　·　（大失败范围 100-100，因要求阈值 50 ≥ 50）"
+    "summary": "目标 50%　·　掷出 100　·　大失败　·　（大失败范围 100-100，因技能值 50 ≥ 50）"
    },
    "randUsed": 0,
    "tag": "R:check",
@@ -9014,7 +9014,7 @@
      "pushBlockReason": "理智检定不能推动",
      "canSpendLuck": false,
      "luckBlockReason": "幸运点不能用来改理智检定",
-     "summary": "理智检定　·　目标 5%　·　掷出 100　·　大失败　·　（大失败范围 96-100，因要求阈值 5 < 50）"
+     "summary": "理智检定　·　目标 5%　·　掷出 100　·　大失败　·　（大失败范围 96-100，因技能值 5 < 50）"
     },
     "lossExpr": "1D6/1D10",
     "usedBranch": "onFail",

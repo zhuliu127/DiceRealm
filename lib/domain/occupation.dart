@@ -360,7 +360,39 @@ const Map<String, int> cnNum = <String, int>{
 ///   { id, type:'alt',    options:[Requirement], label }       或 — 择一
 List<Map<String, Object?>> parseSkillText(Object? text) {
   if (text == null) return <Map<String, Object?>>[];
-  var t = jsStr(text)
+
+  // P2-17：「下面任选两项：急救、机械维修、外语」这类**整段**必须先整体识别成
+  // 「从池中选 N 项」，否则后面的预处理会剥掉「任选」并按「、」拆成三个固定技能，
+  // 结果三项全算本职。这里在**任何预处理之前**按原文摘出「任选N项：清单」。
+  final preChoices = <Map<String, Object?>>[];
+  var t = jsStr(text);
+  final choiceRe = RegExp(
+      r'任(?:意)?选?\s*([一二两三四五六七八九十\d]+)\s*[项种]\s*[：:]\s*([^。；;]+?)(?=。|$)');
+  for (final mm in choiceRe.allMatches(t).toList().reversed) {
+    final cnVal = cnNum[mm[1]] ?? 0;
+    final arVal = jsParseInt(mm[1]) ?? 0;
+    final cnt = cnVal != 0 ? cnVal : (arVal != 0 ? arVal : 1);
+    var list = (mm[2] ?? '').trim();
+    if (list.startsWith('（') && list.endsWith('）')) {
+      list = list.substring(1, list.length - 1).trim();
+    }
+    final pool = buildPool(list);
+    if (pool.length >= 2 && cnt < pool.length) {
+      preChoices.insert(
+        0,
+        <String, Object?>{
+          'type': 'choice',
+          'count': cnt,
+          'pool': pool,
+          'label': '任选${num2cn(cnt)}项'
+              '（${pool.map((e) => e['name']).join('、')}）',
+        },
+      );
+      t = t.replaceRange(mm.start, mm.end, '，');
+    }
+  }
+
+  t = t
       /* 数据里有的职业用换行分行（甚至整段重复粘贴）。
          换行必须尽早变成逗号：JS 正则的 `.` 默认不匹配换行，
          留着它会让「N 项…」这类整行匹配直接失败，退化成「择一」并产出 undefined。 */
@@ -417,6 +449,9 @@ List<Map<String, Object?>> parseSkillText(Object? text) {
     for (final r in rs) {
       if (r != null) reqs.add(assignId(r, idx++));
     }
+  }
+  for (final r in preChoices) {
+    reqs.add(assignId(r, idx++));
   }
   return reqs;
 }

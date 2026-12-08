@@ -253,8 +253,11 @@ Map<String, Object?> _temporaryInsanityCheck(Object? intValue, [JsRng? rng]) {
   };
 }
 
-/// 疯狂发作的持续轮数：规则书 1D10。
-int _boutRounds([JsRng? rng]) => 1 + (_pickRng(rng)() * 10).floor();
+/// 疯狂发作的持续轮数：规则书 1D10（夹到 1–10，注入 RNG 返回 1.0 时不能出 11）。
+int _boutRounds([JsRng? rng]) {
+  final v = 1 + (_pickRng(rng)() * 10).floor();
+  return v < 1 ? 1 : (v > 10 ? 10 : v);
+}
 
 // ------------------------------------------------------------
 // 12. 角色卡取值
@@ -488,6 +491,17 @@ Map<String, Object?> _normBranch(Object? bRaw) {
 }
 
 /// 求值一个场景检定步骤的执行计划：只决定「该谁掷、掷什么」，不掷骰。
+/// 场景步难度归一：保留 CRITICAL 档（P2-13）。
+///
+/// 规则层 `CocRules.DIFFICULTY` 只有 regular/hard/extreme 三档，且
+/// `_normDifficulty` 对未知值回落 regular（被 room_rules.json 逐字节钉死）。
+/// 所以这里单独一层：只有明确写 critical 的值保留，其余仍交给 `_normDifficulty`。
+String _normSceneStepDifficulty(Object? d) {
+  final s = jsStr(d ?? '').trim().toLowerCase();
+  if (s == 'critical') return 'critical';
+  return _normDifficulty(s);
+}
+
 Map<String, Object?> _sceneStepPlan(Object? stepRaw) {
   final step = asMap(stepRaw);
   final title = step['title'];
@@ -505,7 +519,7 @@ Map<String, Object?> _sceneStepPlan(Object? stepRaw) {
     //   （老 APP `room-rules.js` 同款退化）。这里只在**调用点**归一，
     //   `_normDifficulty` 本体与 `DIFFICULTY` 的键一字不动（`room_rules.json`
     //   的 oracle 逐字节钉死 `normDifficulty('HARD') == 'regular'`）。
-    'difficulty': _normDifficulty(jsStr(step['difficulty']).trim().toLowerCase()),
+    'difficulty': _normSceneStepDifficulty(step['difficulty']),
     'bonus': _num(step['bonus']) < 0 ? 0 : _num(step['bonus']),
     'penalty': _num(step['penalty']) < 0 ? 0 : _num(step['penalty']),
     'branches': <String, Object?>{
@@ -531,8 +545,11 @@ num _toLevelNumber(Object? level) {
 /// 按成功等级挑分支并给出后续动作。
 Map<String, Object?> _sceneStepResolve(Object? step, Object? level) {
   final plan = _sceneStepPlan(step);
-  final diff = _normDifficulty(plan['difficulty']);
-  final required = _num(CocRules.DIFFICULTY[diff]!['required']);
+  final diff = jsStr(plan['difficulty']);
+  // P2-13：CRITICAL 档只有掷出 01（LEVEL=5）才算成功；其余三档走 DIFFICULTY。
+  final required = diff == 'critical'
+      ? CocRules.LEVEL['CRITICAL']!
+      : _num(CocRules.DIFFICULTY[_normDifficulty(diff)]!['required']);
   final lvl = _toLevelNumber(level);
   final success = lvl >= required;
   final branches = asMap(plan['branches']);

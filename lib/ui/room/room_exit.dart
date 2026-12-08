@@ -83,6 +83,23 @@ RoomExit roomExitOf({
 
   final bool ended = jsTruthy(meta['ended']);
   final bool closed = status == RoomStatus.closed;
+  // 判定「被踢」只有一条硬信号：**我收到过 KICK**（只发给被踢者本人）。
+  //
+  // ⚠️ 不能用「我还在不在成员表里」当判据（这是第一版踩的坑）：
+  //    KICK 之后花名册立刻少了我，而 `plan()` 的收件人是从花名册算的 ——
+  //    紧跟着那条 `members` 广播根本不会发给我，被踢者手里的名单永远是旧的。
+  //    于是「不在名单里」对谁都成立不了，踢人会被误判成"房主关房"。
+  //
+  // P1-5：踢人不再把房间置 CLOSED（那会让全房陪葬），所以这条判定必须
+  // 放在「房间状态是否终止」之前——收到 KICK 信封本身就足以离开房间。
+  final bool isKp = role == RoomRole.kp || seat == kHostSeat;
+  if (!isKp && kickedByHost) {
+    return const RoomExit(
+      RoomExitKind.kicked,
+      '你已被房主移出房间',
+    );
+  }
+
   // 挂起（SUSPENDED）**不算离开**：房间还能复活，人留在原地看得到提示。
   if (!ended && !closed) return RoomExit.none;
 
@@ -93,19 +110,6 @@ RoomExit roomExitOf({
     );
   }
 
-  // 到这里一定是 CLOSED。判定「被踢」只有一条硬信号：**我收到过 KICK**。
-  //
-  // ⚠️ 不能用「我还在不在成员表里」当判据（这是第一版踩的坑）：
-  //    KICK 之后花名册立刻少了我，而 `plan()` 的收件人是从花名册算的 ——
-  //    紧跟着那条 `members` 广播根本不会发给我，被踢者手里的名单永远是旧的。
-  //    于是「不在名单里」对谁都成立不了，踢人会被误判成"房主关房"。
-  final bool isKp = role == RoomRole.kp || seat == kHostSeat;
-  if (!isKp && kickedByHost) {
-    return const RoomExit(
-      RoomExitKind.kicked,
-      '你已被房主移出房间',
-    );
-  }
   return const RoomExit(
     RoomExitKind.closed,
     'KP 已结束房间（本机已退出房间）',

@@ -201,6 +201,10 @@ class SystemMusicPort implements MusicPort {
   /// 否则另一个弹层的控制器会闪一下「已停止」。计数 > 0 时丢弃这类中间态。
   int _playInFlight = 0;
 
+  /// P2-4：播放世代。每次 play/stop/release +1，用来作废还在 await 中的旧播放，
+  /// 防止退房后旧请求姗姗来迟又新建播放器开始放。
+  int _generation = 0;
+
   String get _sep => Platform.pathSeparator;
 
   /// 懒创建播放器，并顺手把平台侧状态变化接进端口真源。
@@ -273,19 +277,30 @@ class SystemMusicPort implements MusicPort {
     // 意图先落快照：跨弹层「当前在放哪个文件」必须同步可见，不能等平台回调
     // （widget 测试的 fake-async 区域里平台回调可能永不发生）。
     _playingRelPath = relPath;
-    unawaited(_play(relPath));
+    final gen = ++_generation;
+    unawaited(_play(relPath, gen));
   }
 
-  Future<void> _play(String relPath) async {
+  Future<void> _play(String relPath, int gen) async {
     _playInFlight += 1;
     try {
       final abs = await _resolve(relPath);
+      if (gen != _generation) return; // P2-4：已被更新的 play/stop/release 取代
       final p = _ensurePlayer();
       // 双保险：即便调用方忘了先 stop，也不会出现两条流叠播。
       await p.stop();
+      if (gen != _generation) return;
       await p.play(DeviceFileSource(abs));
+      if (gen != _generation) {
+        // 播放启动期间被取代（例如退房）——把刚起来的这条再停掉。
+        try {
+          await p.stop();
+        } catch (_) {}
+        return;
+      }
       _emit(MusicPlayState.playing);
     } catch (_) {
+      if (gen != _generation) return;
       // 平台不可用 / 文件已被删：不抛。可见状态由控制器如实表达意图，
       // 这里不把「发起失败」伪装成「播放成功」：清掉在播路径并回到空闲。
       _playingRelPath = null;
@@ -327,6 +342,8 @@ class SystemMusicPort implements MusicPort {
   void stop() => unawaited(_stop());
 
   Future<void> _stop() async {
+    // P2-4：作废在飞播放，避免 stop 之后旧 play 又把声音放起来。
+    _generation++;
     try {
       await _player?.stop();
     } catch (_) {
@@ -341,6 +358,8 @@ class SystemMusicPort implements MusicPort {
   void release() => unawaited(_release());
 
   Future<void> _release() async {
+    // P2-4：release 之后一律不允许任何旧 play 再生效。
+    _generation++;
     final p = _player;
     _player = null;
     _stateWired = false;

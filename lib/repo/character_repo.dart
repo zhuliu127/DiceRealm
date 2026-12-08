@@ -252,15 +252,27 @@ class CharacterRepo extends ChangeNotifier {
     if (!jsTruthy(c.raw['createdAt'])) {
       c.raw['createdAt'] = c.raw['updatedAt'];
     }
+    final prev = _cards[c.id];
     _cards[c.id] = c.toJson();
+    final ok = await _flush();
+    // 写盘失败时回滚内存，避免界面显示"已保存"但磁盘上没有。
+    if (!ok) {
+      if (prev == null) {
+        _cards.remove(c.id);
+      } else {
+        _cards[c.id] = prev;
+      }
+    }
     notifyListeners();
-    return _flush();
+    return ok;
   }
 
   Future<bool> delete(String id) async {
-    _cards.remove(id);
+    final prev = _cards.remove(id);
+    final ok = await _flush();
+    if (!ok && prev != null) _cards[id] = prev;
     notifyListeners();
-    return _flush();
+    return ok;
   }
 
   Future<bool> _flush() async {

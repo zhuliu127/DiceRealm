@@ -60,7 +60,14 @@ class CharacterRepoRoomCardSink implements RoomCardSink {
 
     // 3) ★ C5：唯一落盘入口。applyExplicitStatusMarks→normalize→recalc
     //    在 repo.save 内部统一执行，濒死卡 HP=0 不会被补满。
-    await repo.save(Character(asMap(hit)));
+    final ok = await repo.save(Character(asMap(hit)));
+    if (!ok) {
+      return CardWriteResult(
+        ok: false,
+        reason: 'write_failed',
+        cardId: res.cardId,
+      );
+    }
     return res;
   }
 }

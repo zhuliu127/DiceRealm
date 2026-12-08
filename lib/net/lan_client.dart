@@ -108,6 +108,13 @@ class LanClient {
       final ws = await WebSocket.connect(_wsUrl()).timeout(
         const Duration(seconds: 6),
       );
+      if (_disposed) {
+        // P2-10：连接期间对象已被销毁 —— 立刻关闭刚建立的 socket，不登记。
+        try {
+          await ws.close();
+        } catch (_) {}
+        return RoomJoinResult.denied;
+      }
       _ws = ws;
       _sub = ws.listen(_onData, onDone: _onClosed, onError: (Object _) => _onClosed(), cancelOnError: true);
 
@@ -132,6 +139,11 @@ class LanClient {
         onTimeout: () => RoomJoinResult(ok: false, error: 'JOIN_TIMEOUT'),
       );
       _joinWaiter = null;
+      if (_disposed) {
+        // P2-10：握手期间已销毁 —— 关连接并拒绝，不再置 connected。
+        await _closeSocket();
+        return RoomJoinResult.denied;
+      }
 
       if (!joined.ok) {
         // ★ 只关连接、**不**置 _disposed —— 否则下面的 _scheduleRetry 永远重连不上。

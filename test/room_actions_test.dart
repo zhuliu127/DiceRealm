@@ -412,18 +412,17 @@ void main() {
       expect(evtPayload(alerts.single)['roundChanged'], isFalse);
     });
 
-    test('nextTurn：跨轮边界自动调 advanceRoundInto（ROUND + TEMP_COMMIT）', () {
+    test('nextTurn：战斗跨轮只发 TEMP_COMMIT（不推进全局回合）', () {
       final h = combatHost();
       final all = <SendPlan>[...h.nextTurn(), ...h.nextTurn()];
       final rounds =
           all.where((s) => evtType(s) == RoomEvt.round).toList();
       final commits =
           all.where((s) => evtType(s) == RoomEvt.tempCommit).toList();
-      expect(rounds.length, 1,
-          reason: '第二次 nextTurn 由 slot1 回到 slot0，必须跨轮');
+      expect(rounds.length, 0,
+          reason: 'P1-6：战斗轮不得覆盖全局回合号，不发 ROUND');
       expect(commits.length, 1,
           reason: '跨轮必须发 TEMP_COMMIT（临时状态结算）');
-      expect(evtPayload(rounds.single)['round'], 2);
       expect(evtPayload(commits.single)['round'], 2);
     });
 

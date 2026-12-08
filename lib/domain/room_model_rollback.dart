@@ -363,7 +363,7 @@ extension RoomHostRollback on RoomHost {
         to: seat,
       ),
     );
-    asMap(state['meta'])['status'] = RoomStatus.closed;
+    // 踢人只移除成员，不关闭房间（房间生命周期由 CLOSED / ENDED 事件负责）。
     roster.remove(seat);
     out.addAll(syncMembers());
     pushInto(out, sys('${_nick(m, seat)} 已离开房间'));
@@ -497,7 +497,7 @@ extension RoomHostRollback on RoomHost {
     }
     c['order'] = order;
     if (round != prevRound) {
-      advanceRoundInto(out, round);
+      advanceRoundInto(out, round, combat: true);
     }
     pushInto(out, emit(RoomEvt.turnstate, <String, Object?>{
       'turn': next,
@@ -531,11 +531,17 @@ extension RoomHostRollback on RoomHost {
   }
 
   /// [advanceRound] 的原地累加版本（供 nextTurn 复用同一个 out）。
-  void advanceRoundInto(List<SendPlan> out, int round) {
-    pushInto(out,
-        emit(RoomEvt.round, <String, Object?>{'round': round}, vis: RoomVis.public));
+  ///
+  /// [combat] = true 时只做战斗轮内的每轮判定（濒死 CON），
+  /// **不**推进全局回合号、也不跑按天/周恢复 —— 否则战斗轮会把
+  /// 「1 回合 = 1 天」的节奏打乱（2026-12-08 审计 P1-6）。
+  void advanceRoundInto(List<SendPlan> out, int round, {bool combat = false}) {
+    if (!combat) {
+      pushInto(out,
+          emit(RoomEvt.round, <String, Object?>{'round': round}, vis: RoomVis.public));
+      out.addAll(onDayWeekTick());
+    }
     out.addAll(onRoundBoundaryJudgments());
-    out.addAll(onDayWeekTick());
     pushInto(out, emit(RoomEvt.tempCommit, <String, Object?>{
       'round': round,
       'at': now(),
