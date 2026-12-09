@@ -318,6 +318,7 @@ class StatusEditorState extends State<StatusEditor> {
         ],
       ),
     );
+    if (!mounted) return;
     if (ok != true) return;
     mad.clear(_c);
     recalc(_c);

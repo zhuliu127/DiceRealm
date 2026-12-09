@@ -132,14 +132,18 @@ class RoomJoinResult {
         'lastSeq': lastSeq,
       };
 
+  static String? _strOrNull(Object? v) => v is String ? v : null;
+
   static RoomJoinResult fromJson(Map<String, Object?> m) {
     final seq = m['lastSeq'];
+    // 2026-12-09 审计 P2-8：畸形帧（如 {"seat":1}）不能抛 TypeError，
+    // 否则 lan_client 的 _joinCompleter 永远不完成、玩家卡在「加入中」。
     return RoomJoinResult(
       ok: m['ok'] == true,
-      seat: m['seat'] as String?,
-      code: m['code'] as String?,
-      role: m['role'] as String?,
-      error: m['error'] as String?,
+      seat: _strOrNull(m['seat']),
+      code: _strOrNull(m['code']),
+      role: _strOrNull(m['role']),
+      error: _strOrNull(m['error']),
       lastSeq: seq is num ? seq.toInt() : 0,
     );
   }

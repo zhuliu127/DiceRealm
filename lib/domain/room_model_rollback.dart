@@ -365,6 +365,27 @@ extension RoomHostRollback on RoomHost {
     );
     // 踢人只移除成员，不关闭房间（房间生命周期由 CLOSED / ENDED 事件负责）。
     roster.remove(seat);
+    // 2026-12-09 审计 P2-17：同时清掉战斗行动序列与对抗待办，
+    // 否则被踢者的行动槽会让战斗永远轮不到下一位。
+    final combatRaw = state['combat'];
+    if (combatRaw is Map) {
+      final combat = asMap(combatRaw);
+      final order = asList(combat['order']);
+      final beforeLen = order.length;
+      order.removeWhere((s) => asMap(s)['seat'] == seat);
+      if (order.length != beforeLen) {
+        var turn = raNum(combat['turn'], 0).toInt();
+        if (turn >= order.length) turn = order.isEmpty ? 0 : order.length - 1;
+        combat['turn'] = turn < 0 ? 0 : turn;
+        pushInto(out, emit(RoomEvt.combat, <String, Object?>{
+          'combat': roomClone(combat),
+        }, vis: RoomVis.public));
+      }
+    }
+    final opp = asMap(state['opposed']);
+    if (opp['by'] == seat || opp['targetSeat'] == seat) {
+      state['opposed'] = null;
+    }
     out.addAll(syncMembers());
     pushInto(out, sys('${_nick(m, seat)} 已离开房间'));
     return out;
@@ -540,6 +561,10 @@ extension RoomHostRollback on RoomHost {
       pushInto(out,
           emit(RoomEvt.round, <String, Object?>{'round': round}, vis: RoomVis.public));
       out.addAll(onDayWeekTick());
+    } else {
+      // 2026-12-09 审计 P1-2：战斗轮不推全局回合，但必须复位轮作用域簿记
+      // （fireUsed / sanLostThisRound / roundStartSan / fadedArm）。
+      resetRoundScopedState();
     }
     out.addAll(onRoundBoundaryJudgments());
     pushInto(out, emit(RoomEvt.tempCommit, <String, Object?>{

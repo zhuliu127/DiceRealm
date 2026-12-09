@@ -234,7 +234,8 @@ const List<Map<String, Object?>> cocWeapons = [
     'id': 'w16',
     'name': '催泪瓦斯',
     'skill': '斗殴',
-    'damage': '眩晕',
+    // 2026-12-09 审计 P1-12：非致命刺激物没有伤害骰，旧值「眩晕」无法解析。
+    'damage': '0',
     'range': '6步',
     'pierce': '×',
     'perRound': '1',

@@ -233,6 +233,7 @@ extension RoomHostSave on RoomHost {
 
     if (mem != null) {
       final name = cleanText(p['name'], 40);
+      final prevCharId = jsStr(mem['charId']);
       if (name.isNotEmpty) mem['charName'] = name;
       if (jsTruthy(p['id'])) mem['charId'] = p['id'];
 
@@ -246,6 +247,25 @@ extension RoomHostSave on RoomHost {
       final nextSheet = sanitizeSheet(p, mem);
       nextSheet['tempStatus'] = prevTs;
       nextSheet['items'] = prevItems;
+      // 2026-12-09 审计 P1-11：角色卡上报只允许改静态资料，
+      // 当前 HP / SAN / 精神状态 / 疯狂症状必须保留权威值，否则玩家
+      // 重连或再次 shareSheet 就能把伤害与疯狂洗掉。
+      // 首次绑卡时 prevStatus 还是空壳（无 currentHP），不能拿它覆盖上报值；
+      // 只有权威侧已有真实 HP 数据时才保留。
+      final prevStatus = prevSheet['status'];
+      // 只有「同一张卡再次上报」才保留权威数值：换卡/首次绑卡必须接受新卡的满值。
+      final sameCard = prevCharId.isNotEmpty && prevCharId == jsStr(p['id']);
+      if (sameCard && prevStatus is Map && prevStatus['currentHP'] is num) {
+        nextSheet['status'] = roomClone(prevStatus);
+      }
+      final prevMental = prevSheet['mental'];
+      if (prevMental is List && prevMental.isNotEmpty) {
+        nextSheet['mental'] = roomClone(prevMental);
+      }
+      final prevMadness = prevSheet['madness'];
+      if (prevMadness is List && prevMadness.isNotEmpty) {
+        nextSheet['madness'] = roomClone(prevMadness);
+      }
       mem['sheet'] = nextSheet;
 
       final nst = asMap(nextSheet['status']);

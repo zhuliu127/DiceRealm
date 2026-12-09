@@ -27,6 +27,7 @@
 import 'package:flutter/material.dart';
 
 import '../../../domain/js_compat.dart' show asList, asMap, jsStr;
+import '../../../domain/room_rules.dart' show CocRules;
 import '../../../domain/room_types.dart' show RoomIntent;
 import '../room_keys.dart';
 import '../room_scope.dart';
@@ -106,6 +107,10 @@ class CombatSheetKeys {
 
   /// 空态：没有可选怪物 / 没有自己成员。
   static const Key attackEmpty = ValueKey<String>('combatSheet/attack/empty');
+
+  /// 双管 / 每轮 2 发武器的「打 N 发」选择。
+  static Key attackShots(int n) =>
+      ValueKey<String>('combatSheet/attack/shots/$n');
 }
 
 /// 战斗弹层。
@@ -693,6 +698,10 @@ class _PlayerAttackSheetState extends State<PlayerAttackSheet> {
   /// 选中的防守怪物 actorId（裸 id，去 #n 后缀）。
   String? _defenderId;
 
+  /// 双管 / 每轮 2 发武器的连发选择（2026-12-09 审计 P1-5：旧 UI 永远只带 1 发，
+  /// 导致 perRound=1(2) 的武器在玩家链路被 domain 直接拒绝）。
+  int _shots = 1;
+
   @override
   Widget build(BuildContext context) {
     final scope = RoomScope.of(context);
@@ -754,7 +763,10 @@ class _PlayerAttackSheetState extends State<PlayerAttackSheet> {
                       : Icons.radio_button_unchecked,
                   label: _weaponLabel(weapons[i], i == 0),
                   hint: i == 0 ? '斗殴技能检定，伤害 1D3 + DB' : '选这把武器',
-                  onTap: () => setState(() => _weaponIndex = i),
+                  onTap: () => setState(() {
+                    _weaponIndex = i;
+                    _shots = 1;
+                  }),
                 ),
             ],
           ),
@@ -787,6 +799,27 @@ class _PlayerAttackSheetState extends State<PlayerAttackSheet> {
                   ],
                 ),
         ),
+        if (const CocRules().burstMaxOf(roomText(chosen['perRound'])) == 2) ...[
+          const SizedBox(height: 6),
+          SectionBox(
+            title: '③ 连发选择（该武器每轮最多 2 发）',
+            child: Wrap(
+              spacing: 4,
+              children: <Widget>[
+                for (final n in <int>[1, 2])
+                  RoomTap(
+                    key: CombatSheetKeys.attackShots(n),
+                    icon: _shots == n
+                        ? Icons.radio_button_checked
+                        : Icons.radio_button_unchecked,
+                    label: '打 $n 发',
+                    hint: n == 2 ? '第 2 发 +1 颗惩罚骰' : '单发',
+                    onTap: () => setState(() => _shots = n),
+                  ),
+              ],
+            ),
+          ),
+        ],
         const SizedBox(height: 8),
         RoomTap(
           key: CombatSheetKeys.attackSubmit,
@@ -876,6 +909,7 @@ class _PlayerAttackSheetState extends State<PlayerAttackSheet> {
       },
       'ranged': ranged,
       'db': db,
+      'shots': _shots,
     });
     ctl.notice('已发起攻击对抗，等待 KP 同意并选择防守方式');
     Navigator.of(context).pop();

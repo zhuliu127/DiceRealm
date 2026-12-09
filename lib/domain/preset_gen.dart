@@ -241,7 +241,11 @@ void _runEduChecks(Character c) {
   };
   final p = asMap(c.raw['eduProgress']);
   final log = asList(p['log']);
+  var bonus = 0;
   for (var i = 0; i < need; i++) {
+    // 2026-12-09 审计 P2-6：把当前累计增益写回 `bonus` 后再 recalc，
+    // 否则多轮教育检定全部按初始 EDU 判定（成长偏高）。
+    p['bonus'] = bonus;
     engine.recalc(c);
     final before = jsNum(engine.effAttrs(c)['edu']);
     final r = rules.eduImproveCheck(before);
@@ -252,10 +256,7 @@ void _runEduChecks(Character c) {
       'gain': r['gain'],
       'after': math.min(99, before + jsNum(r['gain'])),
     });
-  }
-  var bonus = 0;
-  for (final x in log) {
-    bonus += jsNum(asMap(x)['gain']);
+    bonus += jsNum(r['gain']);
   }
   p['bonus'] = bonus;
   p['done'] = log.length;

@@ -385,14 +385,23 @@ Map<String, Object?> raWeaponDamageExpr(Object? dmg, RoomRulesPort? rules) {
       'dbMode': dbMode,
     };
   }
-  final m = RegExp(r'^(\d*[dD]\d+(?:[+-]\d+)*)').firstMatch(s);
-  if (m != null && okExpr(m.group(1)!)) {
-    return <String, Object?>{
-      'ok': true,
-      'expr': m.group(1)!,
-      'reason': '',
-      'dbMode': dbMode,
-    };
+  // 2026-12-09 审计 P1-8：旧回退正则只吃 `1D10+1` 这种「数字加减」，
+  // 遇到 `1D10+1D3+燃烧` / `2D6/1D6/1D3` 会把后半截截掉。这里先取第一个
+  // 伤害档（`/` 前），再匹配「骰项 + 多项骰项/常数」的最长合法前缀。
+  final band = s.split('/').first;
+  final m = RegExp(
+          r'^(\d*[dD]\d+(?:\s*[+\-]\s*(?:\d*[dD]\d+|\d+))*)')
+      .firstMatch(band);
+  if (m != null) {
+    final candidate = m.group(1)!.replaceAll(RegExp(r'\s+'), '');
+    if (okExpr(candidate)) {
+      return <String, Object?>{
+        'ok': true,
+        'expr': candidate,
+        'reason': '',
+        'dbMode': dbMode,
+      };
+    }
   }
   return <String, Object?>{
     'ok': false,
@@ -568,10 +577,13 @@ List<Map<String, Object?>> raSanitizeSceneSteps(Object? arr) {
 ///   常规档行为与改前完全一致，只有困难 / 极难 / 大成功不再被当成常规。
 Map<String, Object?> raDefaultSceneResolve(Object? stepRaw, Object? level) {
   final step = asMap(stepRaw);
-  final b = raNum(level, 0) >= raDifficultyRequiredLevel(step['difficulty'])
+  final ok = raNum(level, 0) >= raDifficultyRequiredLevel(step['difficulty']);
+  final b = ok
       ? raSanitizeBranch(step['onSuccess'])
       : raSanitizeBranch(step['onFailure']);
   return <String, Object?>{
+    // 2026-12-09 审计 P2-3：调用方按 plan['success'] 判成败，兜底分支必须带。
+    'success': ok,
     'damage': jsTruthy(b['damage']) ? b['damage'] : '',
     'note': jsTruthy(b['note']) ? b['note'] : '',
     'next': jsTruthy(b['next']) ? b['next'] : '',

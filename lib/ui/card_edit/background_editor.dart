@@ -283,6 +283,7 @@ class _BackgroundEditorState extends State<BackgroundEditor> {
         widget.onChanged();
       },
     );
+    if (!mounted) return;
     syncFromModel();
   }
 

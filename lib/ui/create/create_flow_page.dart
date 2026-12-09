@@ -407,7 +407,14 @@ class _CreateFlowPageState extends State<CreateFlowPage> {
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
+    // 2026-12-09 审计 P1-13：Android 系统返回 / 侧滑必须走 _goBack 的
+    // 「放弃未保存修改？」确认，不能直接 pop 丢掉整页车卡草稿。
+    return PopScope(
+      canPop: !_dirty,
+      onPopInvokedWithResult: (bool didPop, Object? result) {
+        if (!didPop) _goBack();
+      },
+      child: Scaffold(
       backgroundColor: Palette.bg,
       appBar: AppBar(
         leading: IconButton(
@@ -483,6 +490,7 @@ class _CreateFlowPageState extends State<CreateFlowPage> {
         saving: _saving,
         onBack: _goBack,
         onNext: _goNext,
+      ),
       ),
     );
   }

@@ -785,7 +785,13 @@ extension RoomHostActionsSheet on RoomHost {
     final hasFlags = o['flagsBefore'] is Map;
 
     final hpNow = raMemberStatusValue(m, 'currentHP');
-    final hpBefore = (oHp == null) ? null : raFinite(oHp);
+    // 2026-12-09 审计 P2-5：旧值缺省时也要从成员当前值取，否则 amountNow=0，
+    // 直接把 HP 归零会被当成「无伤昏迷」而不是重伤/濒死。
+    // 2026-12-09 审计 P2-5：旧值缺省时按「受伤前满血」估算；
+    // 不能用此刻的 currentHP（stateApply 已先写过，会得出 0 伤害）。
+    final hpBefore = (oHp == null)
+        ? raFinite(raMemberStatusValue(m, 'maxHP'))
+        : raFinite(oHp);
     final prevBody = (oBody == null || oBody == '')
         ? bodyView(status)
         : jsStr(oBody);
@@ -1694,7 +1700,10 @@ extension RoomHostActionsSheet on RoomHost {
     }
     // ★ 2.51.25（C-16）：同一目标每回合最多被施救一次（多名治疗者不得同回合叠加）。
     final metaA = asMap(state['meta']);
-    final roundA = raNum(metaA['round'], 0).toInt();
+    // 2026-12-09 审计 P2-4：战斗中的「每回合」应跟战斗轮，而不是全局回合。
+    final roundA = state['combat'] is Map
+        ? raNum(asMap(state['combat'])['round'], 1).toInt()
+        : raNum(metaA['round'], 0).toInt();
     if (roundA >= 1) {
       final lastA = asMap(metaA['aidRound'])[targetSeat];
       if (lastA is num && lastA.toInt() == roundA) {
@@ -1832,7 +1841,10 @@ extension RoomHostActionsSheet on RoomHost {
     final meta = asMap(state['meta']);
     if (meta['psychoRound'] is! Map) meta['psychoRound'] = <String, Object?>{};
     final psychoRound = asMap(meta['psychoRound']);
-    final curRound = raNum(meta['round'], 0);
+    // 2026-12-09 审计 P2-4：同上，战斗中用战斗轮。
+    final curRound = state['combat'] is Map
+        ? raNum(asMap(state['combat'])['round'], 1)
+        : raNum(meta['round'], 0);
     final lastRound = raFinite(psychoRound[targetSeat]);
     if (lastRound != null && (curRound - lastRound) < 5) {
       final left = 5 - (curRound - lastRound);

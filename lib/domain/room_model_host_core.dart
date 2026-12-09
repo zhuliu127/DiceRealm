@@ -216,12 +216,12 @@ class RoomHost {
   ///
   /// 放在 apply 里（所有状态变更的唯一出口）而不是调用点，
   /// 这样 `nextTurn`（战斗）与「进入下一回合」（探索）两条路径都自动维护。
-  void _onRoundBoundary(LogRecord rec) {
-    final evt = rec.evt;
-    if (evt.t != RoomEvt.round) return;
-    final r = evt.p['round'];
-    if (r == null) return;
-    roundStarts.add(<String, Object?>{'round': r, 'seq': rec.seq});
+  /// 回合作用域簿记复位（连发计数、本轮 SAN 损失、FADED 武装开关）。
+  ///
+  /// 探索回合由 `_onRoundBoundary` 在 `RoomEvt.round` 上调用；
+  /// 战斗轮不走全局回合事件（避免污染按天/周节奏），由 `advanceRoundInto`
+  /// 在 `combat: true` 分支直接调用本方法（2026-12-09 审计 P1-2）。
+  void resetRoundScopedState() {
     fireUsed.clear();
     sanLostThisRound.clear();
     roundStartSan.clear();
@@ -241,6 +241,15 @@ class RoomHost {
         fadedArm[jsStr(mm['seat'])] = false;
       }
     }
+  }
+
+  void _onRoundBoundary(LogRecord rec) {
+    final evt = rec.evt;
+    if (evt.t != RoomEvt.round) return;
+    final r = evt.p['round'];
+    if (r == null) return;
+    roundStarts.add(<String, Object?>{'round': r, 'seq': rec.seq});
+    resetRoundScopedState();
   }
 
   /// 每 `snapshotEvery` 条存一份深快照（回退用），只留最近 `snapshotLimit` 份。

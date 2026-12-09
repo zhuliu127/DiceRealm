@@ -399,6 +399,9 @@ extension RoomHostActionsCombat on RoomHost {
       'startedAt': now(),
     };
     state['combat'] = combat;
+    // 2026-12-09 审计 P1-3：新战斗必须清掉上一场遗留的射速冷却记录，
+    // 否则 combat.round 从 1 重新计数会被旧 fireRound（如 5）锁死数轮。
+    asMap(state['meta']).remove('fireRound');
     stampAllPcSlots();
     asMap(state['meta'])['mode'] = RoomMode.combat;
     pushInto(out, emit(RoomEvt.status, <String, Object?>{
@@ -690,7 +693,13 @@ extension RoomHostActionsCombat on RoomHost {
         : null;
     // 2.51.8 审计 F-01：非 KP 的基准值一律以角色卡为准，客户端 base 只允许 KP 覆盖。
     final attackValue =
-        skillBaseOf(aMem, p['skill'], isKpAct ? (p['base'] ?? 50) : null) ?? 50;
+        skillBaseOf(aMem, p['skill'], isKpAct ? (p['base'] ?? 50) : null);
+    if (attackValue == null && !isKpAct) {
+      // 2026-12-09 审计 P1-6：卡上查不到技能时必须明确拒绝，
+      // 不能静默按 50% 结算（旧实现 `?? 50`）。
+      pushInto(out, sysTo(seat, '你的角色卡里查不到「${cleanText(p['skill'], 40)}」，无法攻击'));
+      return out;
+    }
     final defenseValue = skillBaseOf(
             tMem,
             jsTruthy(p['defenseSkill']) ? p['defenseSkill'] : '闪避',
@@ -906,6 +915,11 @@ extension RoomHostActionsCombat on RoomHost {
         'kind': 'attack',
       }, vis: RoomVis.public));
     }
+    // 2026-12-09 审计 P1-9：攻击结算后标记本回合已行动，防止同一行动槽
+    // 无限重复攻击（旧实现只有 nextTurn 才清/推进，done 从未被置 true）。
+    if (seat != kHostSeat && cur.isNotEmpty) {
+      cur['done'] = true;
+    }
     return out;
   }
 
@@ -986,8 +1000,9 @@ extension RoomHostActionsCombat on RoomHost {
     // 否则旧行动槽还能被 combat.attack/next/damage 继续结算。
     state['combat'] = null;
     state['opposed'] = null;
-    // 连发计数是战斗内状态，战斗结束必须清掉，否则下一场会无端"射速已用完"。
+    // 连发计数 / 射速冷却都是战斗内状态，战斗结束必须清掉，否则下一场会无端"射速已用完"。
     fireUsed.clear();
+    asMap(state['meta']).remove('fireRound');
     asMap(state['meta'])['mode'] = RoomMode.exploration;
     pushInto(out, emit(RoomEvt.combat, <String, Object?>{
       'combat': null,
@@ -2243,6 +2258,17 @@ extension RoomHostActionsCombat on RoomHost {
     return '0';
   }
 
+  /// 2026-12-09 审计 P1-7：角色卡护甲累加值（战斗 / 反击减伤用）。
+  num _sheetArmorValue(Map<String, Object?>? sheet) {
+    if (sheet == null) return 0;
+    var total = 0.0;
+    for (final aRaw in asList(sheet['armors'])) {
+      final a = asMap(aRaw);
+      total += raNum(a['armor'], 0);
+    }
+    return total;
+  }
+
   /// 奖惩骰数量限制：0..5（防 OOM，也与规则书常见上限一致）。
   int _capRa(Object? v) {
     final n = raNum(v, 0).toInt();
@@ -2874,7 +2900,12 @@ extension RoomHostActionsCombat on RoomHost {
               '反击伤害骰式无法解析「$useExpr」（支持 2D6+D4+1 这类加减组合）'));
           return out;
         }
-        counterDmg = <String, Object?>{'expr': useExpr, 'db': '0'};
+        // 2026-12-09 审计 P1-4：反击伤害必须叠防守方自己的 DB（旧实现恒 0）。
+        final counterSeat = cleanText(defender['seat'], 64);
+        final counterDb = defender['side'] == 'pc' && counterSeat.isNotEmpty
+            ? _sheetDb(roster.get(counterSeat))
+            : '0';
+        counterDmg = <String, Object?>{'expr': useExpr, 'db': counterDb};
       }
     }
     final dmgExpr = raWeaponDamageExpr(weapon['damage'], rules);
@@ -2896,7 +2927,8 @@ extension RoomHostActionsCombat on RoomHost {
     // ★ 2.51.8 审计 P2 F-08：玩家发起的攻击必须用服务端目标槽的护甲，
     //   不能信客户端载荷（旧实现 st 里没有 armor，怪物护甲恒 0）。
     final armorValue = fromRequest
-        ? raNum(st['armor'], 0)
+        ? raNum(asMap(findCombatSlot(st['targetId']))['armor'],
+            raNum(st['armor'], 0))
         : (raNum(asMap(p['armor'])['value'], 0) > 0
             ? raNum(asMap(p['armor'])['value'], 0)
             : 0);
@@ -2941,10 +2973,10 @@ extension RoomHostActionsCombat on RoomHost {
     }
     // ★ 连发惩罚骰（用户口径，按 CoC7「每多打一发各 +1 颗惩罚骰」）：
     //   不再用 0/1/2 递增；多打 1 发及以上，每发各 +1 颗惩罚骰。
+    // 2026-12-09 审计 P1-1：官方口径是「每多打一发各 +1 颗惩罚骰」，
+    // 即第 2 发 +1、第 3 发 +2……跨轮已发射数继续累加。
     final burstPenalty = burstMax > 1
-        ? ((shots > 1 ? 1 : 0) + priorShots) < kRaModCap
-            ? (shots > 1 ? 1 : 0) + priorShots
-            : kRaModCap
+        ? ((shots - 1) + priorShots).clamp(0, kRaModCap).toInt()
         : 0;
     final shotNote = burstMax > 1
         ? '本轮已发射 $priorShots/$burstMax，本次 $shots 发，惩罚骰 +$burstPenalty'
@@ -2960,12 +2992,42 @@ extension RoomHostActionsCombat on RoomHost {
     var lastAttackerWins = false;
     for (var shotIdx = 1; shotIdx <= shots; shotIdx++) {
       // ★ 连发惩罚骰：每发各 +1（第 1 发不罚，其后每发 +1；本轮已打过也 +1）。
+      // 2026-12-09 审计 P1-1：逐发累加，而不是所有后续发都只 +1。
       final penaltyThis = burstMax > 1
-          ? (((shotIdx > 1 || priorShots > 0) ? 1 : 0) < kRaModCap
-              ? ((shotIdx > 1 || priorShots > 0) ? 1 : 0)
-              : kRaModCap)
+          ? (shotIdx - 1 + priorShots).clamp(0, kRaModCap).toInt()
           : 0;
-      final args = <String, Object?>{
+      // 2026-12-09 审计 P1-7：携带双方 HP / 护甲 / 重伤标记，
+    // 规则层才能正确判定死亡、重伤并让反击伤害打到攻击方身上。
+    Map<String, Object?> sideStats(Map<String, Object?> s) {
+      final seatOf = cleanText(s['seat'], 64);
+      final actorId = cleanText(s['actorId'], 64);
+      if (s['side'] == 'pc' && seatOf.isNotEmpty) {
+        final mm = roster.get(seatOf);
+        final sheet = asMap(mm?['sheet']);
+        final stt = asMap(sheet['status']);
+        final maxHp = raNum(stt['maxHP'], raNum(sheet['maxHP'], 1));
+        final hp = raNum(stt['currentHP'], raNum(stt['hp'], maxHp));
+        return <String, Object?>{
+          'maxHP': maxHp,
+          'currentHP': hp,
+          'majorWound': jsTruthy(stt['majorWound']),
+          'armor': _sheetArmorValue(sheet),
+        };
+      }
+      final slot = findCombatSlot(actorId);
+      final pub = asMap(slot?['public']);
+      final maxHp = raNum(pub['hpMax'], raNum(slot?['hpMax'], 0));
+      return <String, Object?>{
+        'maxHP': maxHp,
+        'currentHP': raNum(pub['hp'], raNum(slot?['hp'], 0)),
+        'majorWound': jsTruthy(pub['majorWound']),
+        'armor': raNum(slot?['armor'], 0),
+      };
+    }
+
+    final aStats = sideStats(attacker);
+    final dStats = sideStats(defender);
+    final args = <String, Object?>{
         ...ruleOptsOf(asMap(state['meta'])),
         'attack': <String, Object?>{
           'name': attacker['skill'],
@@ -2994,6 +3056,18 @@ extension RoomHostActionsCombat on RoomHost {
         },
         'armor': <String, Object?>{'value': armorValue},
         'impale': pierce,
+        // 2026-12-09 审计 P1-7：目标 / 攻击方 HP 与护甲，供规则层判死与反击。
+        'maxHP': dStats['maxHP'],
+        'currentHP': dStats['currentHP'],
+        'target': <String, Object?>{
+          'maxHP': dStats['maxHP'],
+          'currentHP': dStats['currentHP'],
+          'majorWound': dStats['majorWound'],
+        },
+        'attackerMaxHP': aStats['maxHP'],
+        'attackerCurrentHP': aStats['currentHP'],
+        'attackerMajorWound': aStats['majorWound'],
+        'attackerArmor': <String, Object?>{'value': aStats['armor']},
         'difficulty': p['difficulty'] ?? 'REGULAR',
         'bonus': raNum(p['bonus'], 0),
         'penalty': (raNum(p['penalty'], 0) + penaltyThis) < kRaModCap
@@ -3107,7 +3181,7 @@ extension RoomHostActionsCombat on RoomHost {
     if (fromRequest && roundsPerShotVal > 1 && firedCount > 0) {
       final metaMap = asMap(state['meta']);
       final frMap = <String, Object?>{...asMap(metaMap['fireRound'])};
-      frMap[fireKey] = raNum(metaMap['round'], 1).toInt();
+      frMap[fireKey] = _currentRound();
       metaMap['fireRound'] = frMap;
     }
     if (canDefer && lastAttackerWins && lastRes != null) {
@@ -3220,6 +3294,13 @@ extension RoomHostActionsCombat on RoomHost {
     final cur = asMap(state['opposed']);
     if (cur['phase'] == 'await_kp' && cur['by'] == seat) {
       pushInto(out, sysTo(seat, '你已有一条待处理的对抗申请'));
+      return out;
+    }
+    // 2026-12-09 审计 P1-10：state['opposed'] 只有一个槽，多人同时申请时
+    // 后申请会直接覆盖前一条（KP 看到的待办凭空消失）。在单槽结构下
+    // 先拒绝新申请，等当前一条处理完再允许发起。
+    if (cur['phase'] == 'await_kp' || cur['phase'] == 'await_target') {
+      pushInto(out, sysTo(seat, '当前已有一条待处理的对抗申请，请等待 KP 处理'));
       return out;
     }
     if (!isMyActionTurn(seat)) {
@@ -3373,7 +3454,9 @@ extension RoomHostActionsCombat on RoomHost {
     if (expr.isEmpty) {
       expr = jsStr(raWeaponDamageExpr(asMap(st['weapon'])['damage'], rules)['expr']);
     }
-    final armor = raNum(st['armor'], 0) > 0 ? raNum(st['armor'], 0) : 0;
+    // 2026-12-09 审计 P2-5：延迟选目标时要用**所选怪物槽**的护甲，
+    // 不能沿用申请时旧目标的 armor。
+    final armor = raNum(slot['armor'], raNum(st['armor'], 0));
     final res = rules?.rollExpr(expr, rng);
     if (res == null || res['ok'] != true) {
       pushInto(out, sysTo(seat, '武器伤害式结算失败'));
@@ -3577,6 +3660,9 @@ extension RoomHostActionsCombat on RoomHost {
           ...metaOpts,
           'base': base,
           'difficulty': diff,
+          // 2026-12-09 审计 P2-2：单步分支会带奖惩骰，全体分支此前漏传。
+          'bonus': raNum(step['bonus'], 0),
+          'penalty': raNum(step['penalty'], 0),
           'kind': 'skill',
           'label': '${jsStr(step['skill'] ?? '自动检定')}（系统自动）',
           'rng': rng,

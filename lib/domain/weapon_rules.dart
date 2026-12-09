@@ -31,7 +31,10 @@ String? weaponMalfunctionError(String raw) {
   if (!RegExp(r'^\d+$').hasMatch(t)) {
     return '故障值必须是 $weaponMalfunctionMin-$weaponMalfunctionMax 的整数';
   }
-  final v = int.parse(t);
+  final v = int.tryParse(t);
+  if (v == null) {
+    return '故障值超出整数范围，请填 $weaponMalfunctionMin-$weaponMalfunctionMax';
+  }
   if (v < weaponMalfunctionMin || v > weaponMalfunctionMax) {
     return '故障值必须在 $weaponMalfunctionMin-$weaponMalfunctionMax 之间'
         '（$weaponMalfunctionMax 以上表示不会故障，请留空或填「$weaponNoMalfunction」）';
