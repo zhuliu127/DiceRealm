@@ -27,6 +27,7 @@ import '../domain/room_model_host_intent.dart'; // host.intent(...) 是这里的
 import '../domain/room_types.dart';
 
 import 'room_frame.dart';
+import '../domain/safe.dart';
 
 /// 启动结果（字段与旧版 room-lan.js 的 start() 对齐）。
 class LanServerStart {
@@ -199,7 +200,7 @@ class LanServer {
     if (http != null) {
       try {
         await http.close(force: true);
-      } catch (_) {}
+      } catch (e) { ignoreError(e); }
     }
   }
 
@@ -270,7 +271,7 @@ class LanServer {
       try {
         _writeJson(req.response, <String, Object?>{'ok': false, 'error': '$e'},
             status: HttpStatus.internalServerError);
-      } catch (_) {}
+      } catch (e) { ignoreError(e); }
     }
   }
 
@@ -488,7 +489,7 @@ class LanServer {
     if (old != null) {
       try {
         old.close(WebSocketStatus.normalClosure, 'replaced');
-      } catch (_) {}
+      } catch (e) { ignoreError(e); }
       _seatOf.remove(old);
     }
     _peers[wantSeat] = ws;
@@ -550,7 +551,7 @@ class LanServer {
           _seatOf.remove(ws);
           try {
             ws.close(WebSocketStatus.normalClosure, 'bye');
-          } catch (_) {}
+          } catch (e) { ignoreError(e); }
         }
         // ★ B4：主动退房也要让权威端知道「这个人下线了」。
         //   旧实现只摘 socket，成员表里那条一直是 online:true ——
@@ -685,7 +686,7 @@ class LanServer {
         }
       }
       if (best != null) _cachedIp = best;
-    } catch (_) {}
+    } catch (e) { ignoreError(e); }
     return _cachedIp;
   }
 

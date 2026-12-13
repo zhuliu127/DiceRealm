@@ -32,6 +32,7 @@ import '../domain/normalize.dart';
 // 方向是 repo → ui，看着别扭，但这一层语义（哪些值需要标记、怎么 clamp）
 // 必须与输入框路径共用同一份实现，否则「导入」与「手改」两套规则迟早分叉。
 import '../ui/status_ops.dart' show applyExplicitStatusMarks;
+import '../domain/safe.dart';
 
 /// 撕卡判据（英灵殿口径）
 ///
@@ -154,7 +155,7 @@ class JsonFileStorage implements CharacterStorage {
           '${file.path}.corrupt-${DateTime.now().millisecondsSinceEpoch}');
       try {
         await file.rename(bad.path);
-      } catch (_) {}
+      } catch (e) { ignoreError(e); }
       throw FormatException('角色卡文件格式不正确（顶层不是对象），已备份到 ${bad.path}');
     }
     final cards = decoded['cards'];

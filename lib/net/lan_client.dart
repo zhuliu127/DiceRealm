@@ -25,6 +25,7 @@ import '../ui/room/room_session.dart' show RoomLinkState;
 
 import 'cloud_room.dart' show ensureCloudDeviceId;
 import 'room_frame.dart';
+import '../domain/safe.dart';
 
 /// 重连延迟（毫秒）。旧版 RECONNECT_DELAYS 的同款思路：先快后慢，封顶。
 const List<int> kReconnectDelays = <int>[500, 1000, 2000, 4000, 8000];
@@ -112,7 +113,7 @@ class LanClient {
         // P2-10：连接期间对象已被销毁 —— 立刻关闭刚建立的 socket，不登记。
         try {
           await ws.close();
-        } catch (_) {}
+        } catch (e) { ignoreError(e); }
         return RoomJoinResult.denied;
       }
       _ws = ws;
@@ -179,7 +180,7 @@ class LanClient {
     if (ws != null) {
       try {
         await ws.close(WebSocketStatus.normalClosure, 'close');
-      } catch (_) {}
+      } catch (e) { ignoreError(e); }
     }
   }
 

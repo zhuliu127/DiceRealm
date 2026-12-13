@@ -20,6 +20,7 @@ import 'dart:io';
 
 import 'multicast_lock.dart' show MulticastLock;
 import 'room_frame.dart' show kRoomDiscoverPort, kRoomFrameVersion;
+import '../domain/safe.dart';
 
 /// 一条房间摘要（广播出去 / 被发现的形状）。
 ///
@@ -189,7 +190,7 @@ class LanBroadcaster {
             if (_usableLanAddr(a.address)) addrs.add(a.address);
           }
         }
-      } catch (_) {}
+      } catch (e) { ignoreError(e); }
       for (final a in addrs) {
         try {
           final s = await RawDatagramSocket.bind(InternetAddress(a), 0);
@@ -240,7 +241,7 @@ class LanBroadcaster {
     for (final s in socks) {
       try {
         s.close();
-      } catch (_) {}
+      } catch (e) { ignoreError(e); }
     }
     // 与 start() 的 acquire 严格配对（引用计数保护扫描器那一层）。
     if (socks.isNotEmpty) await MulticastLock.release();
@@ -307,10 +308,10 @@ class LanDiscoverer {
       // 无论怎么退出都要配平：留一层锁不释放会让系统持续耗电。
       try {
         await sub?.cancel();
-      } catch (_) {}
+      } catch (e) { ignoreError(e); }
       try {
         sock.close();
-      } catch (_) {}
+      } catch (e) { ignoreError(e); }
       await MulticastLock.release();
     }
 

@@ -728,7 +728,7 @@ List<Map<String, Object?>> validateAttributes(Character c) {
         'target': 'attr_$key',
         'text': '${a['name']} 未填写',
       });
-    } else if (v < 1 || v > 999) {
+    } else if (v < 1 || v > 99) {
       errs.add(<String, Object?>{
         'step': 1,
         'target': 'attr_$key',

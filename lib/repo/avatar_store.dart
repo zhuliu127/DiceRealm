@@ -29,6 +29,7 @@ import 'dart:ui' as ui;
 
 import 'package:flutter/painting.dart';
 import 'package:path_provider/path_provider.dart';
+import '../domain/safe.dart';
 
 /// 「字节 → 相对路径」的导入函数（可注入）
 typedef AvatarImageImporter = Future<String?> Function(
@@ -189,9 +190,9 @@ class AvatarStore {
         try {
           await ent.delete();
           removed += 1;
-        } catch (_) {}
+        } catch (e) { ignoreError(e); }
       }
-    } catch (_) {}
+    } catch (e) { ignoreError(e); }
     return removed;
   }
 

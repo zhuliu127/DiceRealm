@@ -25,6 +25,7 @@
 
 import 'dart:convert';
 import 'dart:io';
+import '../domain/safe.dart';
 
 /// 一条最近房间的联网凭据。
 class RecentRoomCredential {
@@ -218,7 +219,7 @@ class FileRecentCredentialStorage implements RecentCredentialStorage {
       final tmp = File('${f.path}.tmp.${DateTime.now().microsecondsSinceEpoch}');
       tmp.writeAsStringSync(jsonEncode(data), flush: true);
       if (f.existsSync()) {
-        try { f.deleteSync(); } catch (_) {}
+        try { f.deleteSync(); } catch (e) { ignoreError(e); }
       }
       tmp.renameSync(f.path);
     } catch (_) {
@@ -231,7 +232,7 @@ class FileRecentCredentialStorage implements RecentCredentialStorage {
     try {
       final f = _file;
       if (f.existsSync()) f.deleteSync();
-    } catch (_) {}
+    } catch (e) { ignoreError(e); }
   }
 }
 
@@ -299,7 +300,7 @@ RecentRoomCredential? loadRecentCredential(String roomCode) {
     for (final e in rooms.reversed) {
       if (_codeOf(e) == code) return RecentRoomCredential.fromJson(e);
     }
-  } catch (_) {}
+  } catch (e) { ignoreError(e); }
   return null;
 }
 
@@ -343,5 +344,5 @@ void clearRecentCredential([String roomCode = '']) {
         if (_codeOf(e) != code) e,
     ];
     recentCredentialStore.writeAll(<String, Object?>{'rooms': kept});
-  } catch (_) {}
+  } catch (e) { ignoreError(e); }
 }

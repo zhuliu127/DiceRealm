@@ -22,6 +22,7 @@ import '../domain/app_update.dart';
 import '../net/apk_installer.dart';
 import '../net/app_update_client.dart';
 import '../theme.dart';
+import '../domain/safe.dart';
 
 /// 全局可替换的「检查更新」客户端（测试用完在 tearDown 还原）。
 AppUpdateClient appUpdateClient = HttpAppUpdateClient();
@@ -181,7 +182,7 @@ class _UpdateSheetState extends State<UpdateSheet> {
       // ★ 2.51.8 审计 P3：剪贴板不可用时不能让异常打断后续提示。
       try {
         await Clipboard.setData(ClipboardData(text: url));
-      } catch (_) {}
+      } catch (e) { ignoreError(e); }
       if (!mounted) return;
       setState(() {
         _error = '未能直接打开浏览器，已复制下载页链接：$url';

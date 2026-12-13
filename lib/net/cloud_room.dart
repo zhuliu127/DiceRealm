@@ -42,6 +42,7 @@ import '../domain/room_model_host_intent.dart' show RoomHostIntent;
 import '../domain/room_ports.dart' show AttachPeerResult;
 import '../domain/room_types.dart' show RoomIntent, RoomRole, SendPlan;
 import 'room_frame.dart';
+import '../domain/safe.dart';
 
 // ------------------------------------------------------------
 // 0. 注入点
@@ -177,7 +178,7 @@ class WsCloudSocket implements CloudSocket {
     if (ws == null) return;
     try {
       await ws.close(WebSocketStatus.normalClosure, 'bye');
-    } catch (_) {}
+    } catch (e) { ignoreError(e); }
   }
 }
 

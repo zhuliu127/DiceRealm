@@ -20,6 +20,7 @@
 
 import 'dart:io';
 import 'dart:math' as math;
+import '../domain/safe.dart';
 
 /// 稳定设备标识的合法格式：`fl-` + 16 位小写十六进制。
 final RegExp _kDeviceIdPattern = RegExp(r'^fl-[0-9a-f]{16}$');
@@ -94,7 +95,7 @@ class FileDeviceIdStorage implements DeviceIdStorage {
       final File tmp = File('${f.path}.tmp.${DateTime.now().microsecondsSinceEpoch}');
       tmp.writeAsStringSync(id, flush: true);
       if (f.existsSync()) {
-        try { f.deleteSync(); } catch (_) {}
+        try { f.deleteSync(); } catch (e) { ignoreError(e); }
       }
       tmp.renameSync(f.path);
     } catch (_) {

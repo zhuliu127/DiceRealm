@@ -20,6 +20,7 @@ import 'dart:typed_data';
 
 import '../domain/app_update.dart';
 import 'package:crypto/crypto.dart';
+import '../domain/safe.dart';
 
 /// 一次下载的进度（0..1；total<=0 表示服务端没给 Content-Length）。
 class DownloadProgress {
@@ -183,12 +184,12 @@ class HttpAppUpdateClient implements AppUpdateClient {
       if (sink != null) {
         try {
           await sink.close();
-        } catch (_) {}
+        } catch (e) { ignoreError(e); }
       }
       if (!ok) {
         try {
           if (await dir.exists()) await dir.delete(recursive: true);
-        } catch (_) {}
+        } catch (e) { ignoreError(e); }
       }
       client.close(force: true);
     }

@@ -27,6 +27,7 @@ import 'dart:io' show Directory, File, Platform;
 import 'package:audioplayers/audioplayers.dart';
 import 'package:file_picker/file_picker.dart';
 import 'package:path_provider/path_provider.dart';
+import '../../domain/safe.dart';
 
 /// 播放态。**定义在端口层**，因为全库只有一个全局播放器（[musicPort]），
 /// 「此刻在播什么 / 是否暂停」只能由端口说了算。
@@ -295,7 +296,7 @@ class SystemMusicPort implements MusicPort {
         // 播放启动期间被取代（例如退房）——把刚起来的这条再停掉。
         try {
           await p.stop();
-        } catch (_) {}
+        } catch (e) { ignoreError(e); }
         return;
       }
       _emit(MusicPlayState.playing);
