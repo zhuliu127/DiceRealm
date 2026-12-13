@@ -225,12 +225,19 @@ class _SettingsPageState extends State<SettingsPage> {
     if (_repo.isDarkTheme == eff && AppSkin.fromId(_repo.uiSkin) == skin) {
       return;
     }
+    final String oldSkin = _repo.uiSkin;
+    final bool oldDark = _repo.isDarkTheme;
     setState(() {
       _repo.uiSkin = skin.id;
       _repo.isDarkTheme = eff;
     });
     final bool ok = await _repo.save();
     if (!ok && mounted) {
+      // 写盘失败必须回滚，否则界面显示新皮肤、settings.json 还是旧值。
+      setState(() {
+        _repo.uiSkin = oldSkin;
+        _repo.isDarkTheme = oldDark;
+      });
       _toast(_repo.lastError ?? '保存失败', error: true);
     }
   }

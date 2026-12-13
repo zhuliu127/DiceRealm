@@ -279,7 +279,10 @@ class _RoomEntryPageState extends State<RoomEntryPage> {
       );
       // 创建即存一份本机存档：续玩列表立刻有东西，且不必先开存档槽。
       await boot.controller.saveNow();
-      if (!mounted) return;
+      if (!mounted) {
+        boot.dispose();
+        return;
+      }
       setState(() {
         _created = code;
         _reloadSaves();
@@ -337,7 +340,10 @@ class _RoomEntryPageState extends State<RoomEntryPage> {
         saveStore: _store,
         cardSink: CharacterRepoRoomCardSink(RepoScope.read(context)),
       );
-      if (!mounted) return;
+      if (!mounted) {
+        out.boot?.dispose();
+        return;
+      }
       if (!out.ok || out.boot == null) {
         setState(() {
           _busy = false;

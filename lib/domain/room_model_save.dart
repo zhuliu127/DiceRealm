@@ -62,6 +62,25 @@ Map<String, Map<String, Object?>> _seatMaps(Object? raw) {
   return out;
 }
 
+/// seat → int 的累计表（runtime 恢复用）。
+Map<String, int> _intMap(Object? raw) {
+  final out = <String, int>{};
+  asMap(roomClone(raw)).forEach((k, v) {
+    final n = jsParseInt(v);
+    if (n != null) out[k] = n;
+  });
+  return out;
+}
+
+/// seat → bool 的开关表（runtime 恢复用）。
+Map<String, bool> _boolMap(Object? raw) {
+  final out = <String, bool>{};
+  asMap(roomClone(raw)).forEach((k, v) {
+    out[k] = jsTruthy(v);
+  });
+  return out;
+}
+
 extension RoomHostSave on RoomHost {
   /// 打包存档。**含 KP 私有内容**（要能续玩），但不含任何令牌 / 密码。
   ///
@@ -70,6 +89,23 @@ extension RoomHostSave on RoomHost {
   /// / `board` 由逐 seat 的三张表承载，也不单独进存档。
   Map<String, Object?> save() {
     final meta = asMap(state['meta']);
+    // ★ 审计：本轮累计量（sanLostThisRound / roundStartSan / fireUsed /
+    //   fadedArm）不进快照、只靠日志回退重建；但读档（adoptSave）会清空日志，
+    //   这些量就丢了。这里只在非空时附带 'runtime' 键 —— 空房存档仍是原来的
+    //   20 键（保证与旧版逐字段一致的冻结契约测试不破），只有回合中途才有 21 键。
+    final runtime = <String, Object?>{};
+    if (sanLostThisRound.isNotEmpty) {
+      runtime['sanLostThisRound'] = roomClone(sanLostThisRound);
+    }
+    if (roundStartSan.isNotEmpty) {
+      runtime['roundStartSan'] = roomClone(roundStartSan);
+    }
+    if (fireUsed.isNotEmpty) {
+      runtime['fireUsed'] = roomClone(fireUsed);
+    }
+    if (fadedArm.isNotEmpty) {
+      runtime['fadedArm'] = roomClone(fadedArm);
+    }
     return <String, Object?>{
       'v': 2,
       'code': jsTruthy(meta['code']) ? meta['code'] : '',
@@ -91,6 +127,7 @@ extension RoomHostSave on RoomHost {
       'boardBySeat': roomClone(boardBySeat),
       'localAssets': roomClone(localAssets),
       'localActors': roomClone(localActors),
+      if (runtime.isNotEmpty) 'runtime': runtime,
     };
   }
 
@@ -148,10 +185,23 @@ extension RoomHostSave on RoomHost {
     // ★ 2.51.8 审计 P1-17：从存档里的请求 id（r1/c1…）反推 localSeq，
     //   否则新请求会与旧存档重号，consent 结算时一次删掉多条同 id 请求。
     var maxLocalSeq = 0;
-    final idPat = RegExp(r'^[rc](\d+)\$');
+    // ★ 修正：Dart raw string 里 `\$` 是字面美元符，旧写 `r'^[rc](\d+)\$'`
+    //   永远匹配不到 `r12/c3`，导致读档后新请求仍从 r1/c1 重号。这里改为 `$`。
+    final idPat = RegExp(r'^[rc](\d+)$');
     for (final list in requestsBySeat.values) {
       for (final r in list) {
         final m = idPat.firstMatch(jsStr(r['id']));
+        final n = m == null ? 0 : int.tryParse(m.group(1) ?? '') ?? 0;
+        if (n > maxLocalSeq) maxLocalSeq = n;
+      }
+    }
+    // ★ 审计：物品 id 也是 `i$localSeq`，读档后同样会重号；把成员卡里的
+    //   物品 id 一并扫进来，避免新增物品生成 `i1` 撞上存档里已有的 `i1`。
+    final itemPat = RegExp(r'^i(\d+)$');
+    for (final mRaw in asList(save['members'])) {
+      final sh = asMap(asMap(mRaw)['sheet']);
+      for (final itRaw in asList(sh['items'])) {
+        final m = itemPat.firstMatch(jsStr(asMap(itRaw)['id']));
         final n = m == null ? 0 : int.tryParse(m.group(1) ?? '') ?? 0;
         if (n > maxLocalSeq) maxLocalSeq = n;
       }
@@ -183,6 +233,14 @@ extension RoomHostSave on RoomHost {
     roundStartSan.clear();
     fadedArm.clear();
     fireUsed.clear();
+    // ★ 审计：读档会把上面的「本轮累计量」清零（它们不进快照，只按日志重扫），
+    //   但 adoptSave 已清日志、无从重扫。这里从存档可选的 'runtime' 键恢复；
+    //   必须在上面四个 clear() 之后，否则会被再次清空。
+    final runtime = asMap(save['runtime']);
+    sanLostThisRound.addAll(_intMap(runtime['sanLostThisRound']));
+    roundStartSan.addAll(_intMap(runtime['roundStartSan']));
+    fireUsed.addAll(_intMap(runtime['fireUsed']));
+    fadedArm.addAll(_boolMap(runtime['fadedArm']));
     return this;
   }
 

@@ -199,7 +199,15 @@ class RoomController {
   Future<LegacyMigrateResult> openSave(Map<String, Object?> save) async {
     final result = migrateLegacySave(save);
     session.importSave(result.save);
-    await session.pullSync();
+    // ★ 审计 P2：importSave 已把房间替换成存档态，若 pullSync（拉取权威快照）
+    //   抛异常，界面会停在「已换房但未同步」的半状态。这里兜住并明确提示，
+    //   再把异常抛给 UI 让调用方按失败处理（可重新载入或继续观察）。
+    try {
+      await session.pullSync();
+    } catch (e) {
+      notice('载入存档后同步失败：$e');
+      rethrow;
+    }
     if (result.changed) {
       notice('旧存档含历史明文记录，已自动脱敏 ${result.migrated} 条。');
     }

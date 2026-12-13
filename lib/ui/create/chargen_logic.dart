@@ -618,7 +618,7 @@ bool rollFate(Character card, int n) {
   if (!isValidFateN(n)) return false;
   final options = <Object?>[];
   for (var i = 0; i < n; i++) {
-    final g = genRandom();
+    final g = genRandom(age: jsParseInt(card.basicInfo['age']));
     assert(
       g.values.every(
         (int v) => v % genStep == 0 && v >= genMin && v <= genMax,

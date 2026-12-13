@@ -57,7 +57,9 @@ android {
             signingConfig = if (hasReleaseKeystore) {
                 signingConfigs.getByName("release")
             } else {
-                signingConfigs.getByName("debug")
+                throw GradleException(
+                    "缺少 android/key.properties：发布版 APK 必须用正式签名，禁止回退 debug。",
+                )
             }
         }
     }

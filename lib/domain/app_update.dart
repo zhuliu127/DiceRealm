@@ -24,6 +24,7 @@ class UpdateInfo {
     required this.htmlUrl,
     required this.apkUrl,
     required this.apkSize,
+    this.apkDigest = '',
     required this.prerelease,
   });
 
@@ -47,6 +48,9 @@ class UpdateInfo {
 
   /// apk 字节数；未知为 0
   final int apkSize;
+
+  /// GitHub 资产 digest（形如 `sha256:...`）；为空表示服务端没给，跳过校验
+  final String apkDigest;
 
   /// 是否预发布
   final bool prerelease;
@@ -119,6 +123,7 @@ UpdateInfo? parseReleaseJson(Object? json) {
 
   var apkUrl = '';
   var apkSize = 0;
+  var apkDigest = '';
   final assets = json['assets'];
   if (assets is List) {
     // 先找 universal 命名的 apk，再退回第一个 apk
@@ -136,6 +141,8 @@ UpdateInfo? parseReleaseJson(Object? json) {
       final sz = chosen['size'];
       if (sz is int) apkSize = sz;
       if (sz is num) apkSize = sz.toInt();
+      final dg = chosen['digest'];
+      if (dg is String) apkDigest = dg;
     }
   }
 
@@ -147,6 +154,7 @@ UpdateInfo? parseReleaseJson(Object? json) {
     htmlUrl: htmlUrl,
     apkUrl: apkUrl,
     apkSize: apkSize,
+    apkDigest: apkDigest,
     prerelease: prerelease,
   );
 }

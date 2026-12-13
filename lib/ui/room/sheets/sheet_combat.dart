@@ -27,6 +27,7 @@
 import 'package:flutter/material.dart';
 
 import '../../../domain/js_compat.dart' show asList, asMap, jsStr;
+import '../../../domain/dice.dart' as dice;
 import '../../../domain/room_rules.dart' show CocRules;
 import '../../../domain/room_types.dart' show RoomIntent;
 import '../room_keys.dart';
@@ -426,7 +427,7 @@ class _CombatSheetState extends State<CombatSheet> {
                 //   `gate.can(op)`（与槽位按钮同一口径）。
                 enabled: gate.can('combat.damage'),
                 hint: _slotId.isEmpty ? '请先选择槽位' : '结算伤害',
-                onTap: () {
+                onTap: () async {
                   // 业务前置留在动作里（与 `room.start` 同一口径），不进 enabled。
                   // 不能静默 return：可点却毫无反应比「灰着」更让人困惑，
                   // 所以未选槽位时给一条一次性提示（K7，不弹模态）。
@@ -435,22 +436,28 @@ class _CombatSheetState extends State<CombatSheet> {
                     return;
                   }
                   // ★ 2.51.8 审计 P3：结算后清空伤害与槽位，防连点重复扣血。
-                  final int dmg = int.tryParse(_damage.text.trim()) ?? 0;
+                  // 支持显式骰式（如 `1d6+2`）：纯数字按固定值，含 d/D 走骰式求和。
+                  final String raw = _damage.text.trim();
+                  final bool isDice = RegExp(r'[dD]').hasMatch(raw);
+                  final int dmg = isDice ? dice.parse(raw) : (int.tryParse(raw) ?? 0);
                   if (dmg <= 0) {
-                    RoomScope.read(context).local.showNotice('请输入大于 0 的伤害值');
+                    RoomScope.read(context).local.showNotice(
+                          isDice ? '骰式结果须大于 0（例：1d6+2）' : '请输入大于 0 的伤害值',
+                        );
                     return;
                   }
-                  ctl.hostAction(
-                    'combat.damage',
-                    <String, Object?>{
-                      'slotId': _slotId,
-                      'damage': dmg,
-                      'summary': '',
-                    },
-                  );
-                  _damage.clear();
-                  setState(() => _slotId = '');
-                },
+                    final ok = await ctl.hostAction(
+                      'combat.damage',
+                      <String, Object?>{
+                        'slotId': _slotId,
+                        'damage': dmg,
+                        'summary': '',
+                      },
+                    );
+                    if (!mounted || !ok) return;
+                    _damage.clear();
+                    setState(() => _slotId = '');
+                  },
               ),
             ],
           ),

@@ -98,8 +98,6 @@ Character recalc(Character character) {
   final cthVal = cth != null ? jsNum(cth['total']) : 0;
   final mSan = maxSan(cthVal);
   character.raw['sanMythosCap'] = mSan;
-  // 规则书（CoC7e）：最大理智上限 = 99 − 克苏鲁神话，而不是意志（POW）。
-  character.raw['baseMaxSAN'] = mSan;
 
   // 4) 状态值：属性齐备后才做首次初始化；之前不锁定，避免把空属性当基准
   final st = character.status;

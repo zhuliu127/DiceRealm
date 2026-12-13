@@ -174,8 +174,8 @@ String _subOf(Object? v) => jsTruthy(v) ? jsStr(v) : '';
 /* ---------- 属性 ---------- */
 
 /// 掷一组属性（`R.generators.random()`）
-Map<String, Object?> _rollAttributes() => <String, Object?>{
-  ...rules.genRandom(),
+Map<String, Object?> _rollAttributes({int? age}) => <String, Object?>{
+  ...rules.genRandom(age: age),
 };
 
 /// 属性是否「能用」：不太极端，总和不至于算不出职业点
@@ -1756,6 +1756,15 @@ Character? _build([PresetOptions? options]) {
     c.raw['eggKind'] = jsTruthy(pf['eggKind']) ? pf['eggKind'] : 'celeb';
   }
 
+  // 15-19 岁：幸运须骰两次取较大值（CoC7 规则书）。放在全部随机抽取之后，
+  // 避免多消耗一次随机改成职业/装备/背景的分布。
+  final int age0 = jsParseInt(c.basicInfo['age']) ?? 0;
+  if (age0 >= 15 && age0 <= 19) {
+    final Map<String, Object?> attrs0 = asMap(c.raw['attributes']);
+    final int curLuck = jsNum(attrs0['luck']).toInt();
+    final int second = rules.genRandomOne('luck');
+    if (second > curLuck) attrs0['luck'] = second;
+  }
   engine.recalc(c);
   return c;
 }

@@ -19,6 +19,7 @@ import 'dart:io';
 import 'dart:typed_data';
 
 import '../domain/app_update.dart';
+import 'package:crypto/crypto.dart';
 
 /// 一次下载的进度（0..1；total<=0 表示服务端没给 Content-Length）。
 class DownloadProgress {
@@ -163,6 +164,15 @@ class HttpAppUpdateClient implements AppUpdateClient {
       // 曾经出现过「服务端/代理塞了别的内容、字节数却对得上」的情况，
       // 那种包交给系统安装器只会得到「解析包时出现问题」，用户完全看不懂。
       await _assertLooksLikeApk(out);
+      // P2-10：Release 资产若带 sha256 digest，逐字节校验，防代理/镜像掉包。
+      final digest = info.apkDigest.trim().toLowerCase();
+      if (digest.startsWith('sha256:')) {
+        final expected = digest.substring('sha256:'.length);
+        final actual = sha256.convert(await out.readAsBytes()).toString();
+        if (actual != expected) {
+          throw AppUpdateException('安装包校验失败（哈希不匹配），已丢弃，请重试');
+        }
+      }
       ok = true;
       return out;
     } on TimeoutException {

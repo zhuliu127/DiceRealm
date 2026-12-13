@@ -654,6 +654,10 @@ void _sheetGroups() {
       await tester.tap(find.byKey(SaveSlotsKeys.load('K3M9QZ')));
       await tester.pump();
       await tester.pump();
+      // ★ 审计 P2：载入前二次确认弹窗，点「载入」才真正切换。
+      await tester.tap(find.byKey(const Key('saveSlots/confirmLoad')));
+      await tester.pump();
+      await tester.pump();
       expect(jsStr(asMap(boot.host.state['meta'])['mode']), RoomMode.exploration,
           reason: '★ 载入必须真的把存档灌回权威态');
 

@@ -602,11 +602,17 @@ bool capExempt(Object? skillId) {
  * ============================================================ */
 
 /// 模式一: 随机生成
-Map<String, int> genRandom([JsRng? rng]) {
+Map<String, int> genRandom({JsRng? rng, int? age}) {
   final out = <String, int>{};
   genRandomDice.forEach((k, r) {
     out[k] = (roll(r[0], r[1], rng) + r[2]) * 5;
   });
+  // CoC7：15-19 岁决定幸运时骰两次取较大值。
+  if (age != null && age >= 15 && age <= 19) {
+    final l1 = roll(3, 6, rng) * 5;
+    final l2 = roll(3, 6, rng) * 5;
+    out['luck'] = l1 > l2 ? l1 : l2;
+  }
   return out;
 }
 

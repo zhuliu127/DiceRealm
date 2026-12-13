@@ -143,4 +143,4 @@ echo ""
 echo "===== 出包成功 ====="
 ls -la --time-style=long-iso "$APK"
 sha256sum "$APK"
-echo "签名：debug（signingConfigs.getByName(\"debug\")，可侧载安装、不可上架）"
+if [ -f android/key.properties ]; then echo "签名：release（android/key.properties，可上架）"; else echo "签名：debug（仅本机调试，不能发布！）"; fi

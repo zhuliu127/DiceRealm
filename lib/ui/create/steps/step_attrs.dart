@@ -86,7 +86,7 @@ class _StepAttrsState extends State<StepAttrs> {
   }
 
   void _roll() {
-    final rolled = genRandom();
+    final rolled = genRandom(age: jsParseInt(widget.draft.basicInfo['age']));
     rolled.forEach((k, v) {
       if (!_ctl.containsKey(k)) return;
       _ctl[k]!.text = '$v';

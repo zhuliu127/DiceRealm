@@ -812,7 +812,10 @@ class _CardDetailPageState extends State<CardDetailPage> {
         // ---------- 随身物品 ----------
         SectionCard(
           title: '随身物品',
-          subtitle: '共 ${asList(card.raw['items']).length} 项',
+          subtitle: '共 ${asList(card.raw['items']).fold<int>(0, (sum, e) {
+            final q = jsNum(asMap(e)['quantity']);
+            return sum + (q == 0 ? 1 : q.toInt());
+          })} 件',
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: <Widget>[

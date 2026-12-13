@@ -89,7 +89,10 @@ class _StepGearState extends State<StepGear> {
         const SizedBox(height: 12),
         SectionCard(
           title: '物品清单',
-          subtitle: '共 ${_items.length} 项',
+          subtitle: '共 ${_items.fold<int>(0, (sum, e) {
+            final q = jsNum(asMap(e)['quantity']);
+            return sum + (q == 0 ? 1 : q.toInt());
+          })} 件',
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: <Widget>[

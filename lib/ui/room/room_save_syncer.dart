@@ -106,6 +106,7 @@ class RoomSaveSyncer {
   ///   本轮结束后补跑一次（关房/结团/成员加入都可能撞在落盘窗口里）。
   bool _dirty = false;
   int _lastRound = -1;
+  int _lastCombatRound = -1;
   int _lastMemberCount = -1;
   String? _lastStatus;
   Timer? _ticker;
@@ -181,6 +182,17 @@ class RoomSaveSyncer {
         final first = _lastRound == -1;
         _lastRound = round;
         if (!first) await autoSave(reason: 'round');
+      }
+
+      // ①b 战斗轮边界（战斗推进不再改 meta.round，改用 combat.round 计拍）：
+      //    每推进一轮战斗自动落一份中局档，避免整场战斗只在开局有一份快照。
+      final combatRaw = asMap(state['combat']);
+      final combatRound =
+          (combatRaw['round'] is num) ? (combatRaw['round'] as num).toInt() : 0;
+      if (combatRound > 0 && combatRound != _lastCombatRound) {
+        final firstCombat = _lastCombatRound == -1;
+        _lastCombatRound = combatRound;
+        if (!firstCombat) await autoSave(reason: 'combat');
       }
 
       // ② 成员加入（玩家进入房间 = 需要立即同步最新快照）

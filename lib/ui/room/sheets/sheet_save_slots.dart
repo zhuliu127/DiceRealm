@@ -66,6 +66,7 @@ class _SaveSlotsSheetState extends State<SaveSlotsSheet> {
   final TextEditingController _name = TextEditingController();
   List<String> _keys = <String>[];
   bool _init = false;
+  bool _busy = false;
 
   RoomSaveStore? get _store {
     final injected = widget.store;
@@ -145,6 +146,7 @@ class _SaveSlotsSheetState extends State<SaveSlotsSheet> {
   }
 
   Future<void> _load(String key) async {
+    if (_busy) return;
     final store = _store;
     Map<String, Object?>? save;
     try {
@@ -156,11 +158,41 @@ class _SaveSlotsSheetState extends State<SaveSlotsSheet> {
       RoomScope.read(context).local.showNotice('这条存档读不出来了');
       return;
     }
+    // ★ 审计 P2：载入是破坏性操作（会把当前房间整体切换到存档），先二次确认。
+    final bool? go = await showDialog<bool>(
+      context: context,
+      builder: (BuildContext ctx) => AlertDialog(
+        title: const Text('载入存档'),
+        content: const Text('载入会用该存档替换当前房间状态，未保存的改动将丢失。确定继续？'),
+        actions: <Widget>[
+          TextButton(
+            onPressed: () => Navigator.of(ctx).pop(false),
+            child: const Text('取消'),
+          ),
+          FilledButton(
+            key: const Key('saveSlots/confirmLoad'),
+            onPressed: () => Navigator.of(ctx).pop(true),
+            child: const Text('载入'),
+          ),
+        ],
+      ),
+    );
+    if (go != true || !mounted) return;
     final scope = RoomScope.read(context);
     // ★ K4：迁移 → adopt → 一次性提示，全在 openSave 里，顺序不可交换。
-    await scope.controller.openSave(save);
-    if (!mounted) return;
-    Navigator.of(context).maybePop();
+    setState(() => _busy = true);
+    try {
+      await scope.controller.openSave(save);
+      if (!mounted) return;
+      Navigator.of(context).maybePop();
+    } catch (e) {
+      if (!mounted) return;
+      RoomScope.read(context).local.showNotice('载入失败：$e');
+      setState(() {
+        _busy = false;
+        _reload();
+      });
+    }
   }
 
   void _remove(String key) {
