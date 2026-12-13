@@ -1371,12 +1371,30 @@ extension RoomHostActionsCombat on RoomHost {
       'difficulty': jsTruthy(r['difficulty']) ? r['difficulty'] : 'REGULAR',
       'value': r['total'],
       'level': r['level'],
-      'passed': !(lk == 'fail' || lk == 'fumble'),
+      'passed': _argsPassed(r, lk),
+      'pushed': jsTruthy(r['pushed']),
       'fumble': lk == 'fumble',
       'critical': lk == 'critical',
       'critMax': r['critMax'],
       'fumbleMin': r['fumbleMin'],
     };
+  }
+
+  /// #1 修复：用数字成功等级对 `required` 比较判定通过，而不是只看 levelKey。
+  /// 旧实现把「困难/极难难度的常规成功（level=2）」误判为通过。
+  bool _argsPassed(Map<String, Object?> r, String lk) {
+    if (lk == 'fumble') return false;
+    const Map<String, int> levelByKey = <String, int>{
+      'critical': 5,
+      'extreme': 4,
+      'hard': 3,
+      'regular': 2,
+      'fail': 1,
+    };
+    final int lvl = levelByKey[lk] ?? 0;
+    final Object? reqRaw = r['required'];
+    final int req = reqRaw == null ? 2 : jsNum(reqRaw).toInt();
+    return lvl >= (req <= 0 ? 1 : req);
   }
 
   /// 成功等级（数字）→ 协议 key（`LEVEL_KEY` 与 `LEVEL` 同构：名字小写）。
@@ -1411,6 +1429,11 @@ extension RoomHostActionsCombat on RoomHost {
       return out;
     }
     final args = checkArgsOf(rec);
+    final wantSeq = raFinite(p['seq']);
+    if (wantSeq != null && wantSeq.toInt() != jsNum(rec['seq']).toInt()) {
+      pushInto(out, sysTo(seat, '这次检定的结果已经翻篇，请对最新一条操作'));
+      return out;
+    }
     final total = jsNum(rec['total']);
     final target = jsNum(rec['target']);
     final avail = raMemberStatusValue(mem, 'currentLuck') ?? 0;
@@ -1513,6 +1536,11 @@ extension RoomHostActionsCombat on RoomHost {
       return out;
     }
     final args = checkArgsOf(rec);
+    final wantSeq = raFinite(p['seq']);
+    if (wantSeq != null && wantSeq.toInt() != jsNum(rec['seq']).toInt()) {
+      pushInto(out, sysTo(seat, '这次检定的结果已经翻篇，请对最新一条操作'));
+      return out;
+    }
     final verdict = rulesRef.canPush(args, args['kind']);
     if (!jsTruthy(verdict['ok'])) {
       pushInto(

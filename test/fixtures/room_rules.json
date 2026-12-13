@@ -11049,7 +11049,7 @@
     "defense": null,
     "outcome": "hit",
     "damage": {
-     "raw": 3,
+     "raw": 6,
      "expr": "1D6",
      "dbDice": {
       "ok": true,
@@ -11059,7 +11059,7 @@
      },
      "impale": false,
      "armor": 0,
-     "applied": 3,
+     "applied": 6,
      "main": {
       "ok": true,
       "expr": "1D6",
@@ -11092,7 +11092,7 @@
     "compare": null,
     "rerolls": [],
     "damageBy": "attacker",
-    "summary": "攻击方「攻击」极难成功（掷 10，本次要求 ≤ 50）　·　目标未做防御　·　→ 命中，造成 3 点伤害（伤害骰 3，护甲 0 点，实际减免 0）"
+    "summary": "攻击方「攻击」极难成功（掷 10，本次要求 ≤ 50）　·　目标未做防御　·　→ 命中，造成 6 点伤害（伤害骰 6，护甲 0 点，实际减免 0）"
    },
    "randUsed": 3,
    "tag": "R:resolveAttack",
@@ -11553,7 +11553,7 @@
     },
     "outcome": "attacker_wins",
     "damage": {
-     "raw": 1,
+     "raw": 6,
      "expr": "1D6",
      "dbDice": {
       "ok": true,
@@ -11563,7 +11563,7 @@
      },
      "impale": false,
      "armor": 0,
-     "applied": 1,
+     "applied": 6,
      "main": {
       "ok": true,
       "expr": "1D6",
@@ -11601,7 +11601,7 @@
     },
     "rerolls": [],
     "damageBy": "attacker",
-    "summary": "攻击方「攻击」极难成功（掷 10，本次要求 ≤ 50）　·　防御方「闪避」困难成功（掷 20）　·　→ 命中，造成 1 点伤害（伤害骰 1，护甲 0 点，实际减免 0）"
+    "summary": "攻击方「攻击」极难成功（掷 10，本次要求 ≤ 50）　·　防御方「闪避」困难成功（掷 20）　·　→ 命中，造成 6 点伤害（伤害骰 6，护甲 0 点，实际减免 0）"
    },
    "randUsed": 5,
    "tag": "R:resolveAttack",
@@ -11741,7 +11741,7 @@
     },
     "outcome": "attacker_wins",
     "damage": {
-     "raw": 1,
+     "raw": 6,
      "expr": "1D6",
      "dbDice": {
       "ok": true,
@@ -11751,7 +11751,7 @@
      },
      "impale": false,
      "armor": 0,
-     "applied": 1,
+     "applied": 6,
      "main": {
       "ok": true,
       "expr": "1D6",
@@ -11789,7 +11789,7 @@
     },
     "rerolls": [],
     "damageBy": "attacker",
-    "summary": "攻击方「攻击」极难成功（掷 10，本次要求 ≤ 50）　·　防御方「反击」极难成功（掷 5）　·　→ 命中，造成 1 点伤害（伤害骰 1，护甲 0 点，实际减免 0）"
+    "summary": "攻击方「攻击」极难成功（掷 10，本次要求 ≤ 50）　·　防御方「反击」极难成功（掷 5）　·　→ 命中，造成 6 点伤害（伤害骰 6，护甲 0 点，实际减免 0）"
    },
    "randUsed": 5,
    "tag": "R:resolveAttack",
@@ -12034,69 +12034,37 @@
      "luckBlockReason": "",
      "summary": "攻击　·　目标 50%　·　掷出 10　·　极难成功"
     },
-    "defense": {
-     "v": 1,
-     "kind": "combat",
-     "label": "闪避",
-     "secret": false,
-     "base": 40,
-     "difficulty": "regular",
-     "difficultyText": "常规",
-     "bonus": 0,
-     "penalty": 0,
-     "target": 40,
-     "required": 2,
-     "thresholds": {
-      "base": 40,
-      "regular": 40,
-      "hard": 20,
-      "extreme": 8
-     },
-     "value": 5,
-     "dice": {
-      "tens": [
-       1
-      ],
-      "ones": 0,
-      "combos": [
-       10
-      ],
-      "pickedTens": 1,
-      "pickedIndex": 0,
-      "value": 10,
-      "bonus": 0,
-      "penalty": 0,
-      "cancelled": 0,
-      "net": 0,
-      "detail": "个位骰 0；十位骰 1 → 10"
-     },
-     "level": 4,
-     "levelKey": "extreme",
-     "levelText": "极难成功",
-     "passed": true,
-     "failed": false,
-     "critical": false,
-     "fumble": false,
-     "fumbleRange": {
-      "min": 96,
-      "max": 100
-     },
-     "critMax": 1,
-     "fumbleMin": 0,
-     "canPush": false,
-     "pushBlockReason": "战斗检定不能推动（规则书：战斗、SAN、对抗检定都不可推动）",
-     "canSpendLuck": false,
-     "luckBlockReason": "",
-     "summary": "闪避　·　目标 40%　·　掷出 5　·　极难成功"
-    },
-    "outcome": "miss",
+    "defense": null,
+    "outcome": "hit",
     "damage": {
-     "raw": 0,
+     "raw": 6,
      "expr": "1D6",
-     "dbDice": null,
+     "dbDice": {
+      "ok": true,
+      "total": 0,
+      "detail": "0（无伤害加值）",
+      "rolls": []
+     },
      "impale": false,
      "armor": 0,
-     "applied": 0
+     "applied": 6,
+     "main": {
+      "ok": true,
+      "expr": "1D6",
+      "total": 1,
+      "rolls": [
+       {
+        "count": 1,
+        "sides": 6,
+        "sign": 1,
+        "dice": [
+         1
+        ]
+       }
+      ],
+      "detail": "+1D6[1]"
+     },
+     "dbHalf": false
     },
     "level": "extreme",
     "flags": {
@@ -12106,20 +12074,15 @@
      "dead": false,
      "unknown": true
     },
-    "mode": "dodge",
+    "mode": "none",
     "ranged": true,
     "coercedFromFightback": true,
-    "compare": {
-     "winner": "b",
-     "decidedBy": "mode_dodge_tie",
-     "rounds": [],
-     "reason": "闪避：双方成功等级相同 → 攻击方败（被躲开、免伤）"
-    },
+    "compare": null,
     "rerolls": [],
-    "damageBy": null,
-    "summary": "攻击方「攻击」极难成功（掷 10，本次要求 ≤ 50）　·　远程攻击：目标不能反击，按闪避处理　·　防御方「闪避」极难成功（掷 5）　·　→ 闪避成功，攻击被躲开，未造成伤害"
+    "damageBy": "attacker",
+    "summary": "攻击方「攻击」极难成功（掷 10，本次要求 ≤ 50）　·　远程攻击：目标不能反击，按闪避处理　·　目标未做防御　·　→ 命中，造成 6 点伤害（伤害骰 6，护甲 0 点，实际减免 0）"
    },
-   "randUsed": 4,
+   "randUsed": 3,
    "tag": "R:resolveAttack",
    "error": null
   },
@@ -12204,7 +12167,7 @@
     "defense": null,
     "outcome": "hit",
     "damage": {
-     "raw": 1,
+     "raw": 6,
      "expr": "1D6",
      "dbDice": {
       "ok": true,
@@ -12214,7 +12177,7 @@
      },
      "impale": false,
      "armor": 3,
-     "applied": 0,
+     "applied": 3,
      "main": {
       "ok": true,
       "expr": "1D6",
@@ -12247,7 +12210,7 @@
     "compare": null,
     "rerolls": [],
     "damageBy": "attacker",
-    "summary": "攻击方「攻击」极难成功（掷 10，本次要求 ≤ 50）　·　目标未做防御　·　→ 命中，造成 0 点伤害（伤害骰 1，护甲 3 点，实际减免 1）"
+    "summary": "攻击方「攻击」极难成功（掷 10，本次要求 ≤ 50）　·　目标未做防御　·　→ 命中，造成 3 点伤害（伤害骰 6，护甲 3 点，实际减免 3）"
    },
    "randUsed": 3,
    "tag": "R:resolveAttack",

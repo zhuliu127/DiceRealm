@@ -1369,9 +1369,12 @@ extension RoomHostActionsSheet on RoomHost {
     // ④ 不定疯狂判定（统一式）。
     final maxSanForIndef = raMemberStatusValue(m, 'maxSAN');
     final fadedArmed = fadedArm[seat] != false;
-    final oneFifth = (maxSanForIndef != null && maxSanForIndef > 0)
-        ? (maxSanForIndef / 5).ceil()
-        : 0;
+    // #6：不定疯狂的 1/5 分母应是「本轮开始时的当前 SAN」，不是最大理智值
+    final int? sanCycleStart = roundStartSan[seat];
+    final int threshBase = (sanCycleStart != null && sanCycleStart > 0)
+        ? sanCycleStart
+        : (maxSanForIndef != null && maxSanForIndef > 0 ? maxSanForIndef.toInt() : 0);
+    final oneFifth = threshBase > 0 ? (threshBase / 5).ceil() : 0;
     final relapseNow = loss > 0 &&
         ((isPotential && fadedArmed) || (oneFifth > 0 && lossTotal >= oneFifth));
     if (relapseNow) {

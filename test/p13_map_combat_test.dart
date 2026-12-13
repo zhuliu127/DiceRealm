@@ -341,13 +341,13 @@ void main() {
       expect(r['damageBy'], isNull, reason: '大失败无人受伤');
     });
 
-    test('远程反击自动降级闪避，coercedFromFightback=true', () {
+    test('远程射击默认既不能反击也不能闪避（房规），coercedFromFightback=true', () {
       final Map<String, Object?> r = resolve(
         ranged: true,
         mode: 'fightback',
         rngSeq: <Object?>[0.2, 0.3, 0.4],
       );
-      expect(jsStr(r['mode']), 'dodge', reason: '★ 远程不能反击');
+      expect(jsStr(r['mode']), 'none', reason: '★ 远程既不能反击也不能闪避');
       expect(r['coercedFromFightback'], isTrue);
     });
 

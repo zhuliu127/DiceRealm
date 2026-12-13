@@ -285,7 +285,7 @@ class _GpFeedsState extends State<GpFeeds> {
             hint: '花 ${a.luckAmount} 点幸运把$who的骰值压到目标值以内',
             onTap: () => scope.controller.sendIntent(
               RoomIntent.dice,
-              <String, Object?>{'luck': true, 'amount': a.luckAmount},
+              <String, Object?>{'luck': true, 'amount': a.luckAmount, 'seq': a.seq},
             ),
           ),
         if (a.canPush)
@@ -297,7 +297,7 @@ class _GpFeedsState extends State<GpFeeds> {
             hint: '重掷一次·同一技能值与难度；推动失败的后果由 KP 加重',
             onTap: () => scope.controller.sendIntent(
               RoomIntent.dice,
-              <String, Object?>{'push': true},
+              <String, Object?>{'push': true, 'seq': a.seq},
             ),
           ),
       ],

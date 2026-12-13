@@ -406,6 +406,10 @@ Map<String, Object?> _spendLuck(Map<String, Object?> opts) {
   if (jsTruthy(r['critical'])) {
     return <String, Object?>{'ok': false, 'reason': '已经是大成功，无需花费幸运点'};
   }
+  // #2：推动失败后的检定不能再花幸运点（CoC7：推动失败的后果只能由 KP 加重）
+  if (jsTruthy(r['pushed'])) {
+    return <String, Object?>{'ok': false, 'reason': '推动过的检定不能再花幸运点'};
+  }
 
   final amount = _num(opts['amount']);
   if (amount <= 0) {

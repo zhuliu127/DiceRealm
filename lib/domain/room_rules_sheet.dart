@@ -72,7 +72,18 @@ Map<String, Object?> _resolveSanCheck(Map<String, Object?> opts) {
   }
   final passed = jsTruthy(chk['passed']);
   final branch = asMap(passed ? parsed['onSuccess'] : parsed['onFail']);
-  final rolled = _rollExpr(branch, _rngOf(opts['rng']));
+  Map<String, Object?> rolled = _rollExpr(branch, _rngOf(opts['rng']));
+  // #5：CoC7 大失败（fumble）→ 该情境取「最大」SAN 损失
+  if (!passed && jsTruthy(chk['fumble'])) {
+    final int mx = _maxOfExpr(branch);
+    if (mx > 0) {
+      rolled = <String, Object?>{
+        'ok': true,
+        'total': mx,
+        'detail': '大失败：取最大损失 $mx',
+      };
+    }
+  }
   if (rolled['ok'] != true) {
     return <String, Object?>{'ok': false, 'reason': rolled['reason']};
   }

@@ -171,8 +171,9 @@ Map<String, Object?> _resolveAttack(Map<String, Object?> o) {
   final requestedMode = _normMode(defenseSpec['mode']);
   var mode = requestedMode;
   var coercedFromFightback = false;
-  if (ranged && mode == 'fightback') {
-    mode = 'dodge';
+  if (ranged && (mode == 'fightback' || mode == 'dodge')) {
+    // #10（房规）：远程射击默认既不能反击也不能闪避 —— 直接按攻击检定成败结算。
+    mode = 'none';
     coercedFromFightback = true;
   }
 
@@ -196,22 +197,38 @@ Map<String, Object?> _resolveAttack(Map<String, Object?> o) {
   String outcome;
   Map<String, Object?>? compare;
   List<Object?> rerolls = <Object?>[];
-  if (jsTruthy(attack['passed']) != true) {
-    outcome = CocRules.OUTCOME['MISS']!;
-  } else if (mode == 'none') {
-    outcome = CocRules.OUTCOME['HIT']!;
-  } else {
-    compare = _opposedAttack(attack, defense, <String, Object?>{
-      'mode': mode,
-      'rng': o['rng'],
-    });
-    rerolls = asList(compare['rounds']);
-    if (compare['winner'] == 'a') {
-      outcome = CocRules.OUTCOME['ATTACKER_WINS']!;
-    } else if (mode == 'dodge') {
-      outcome = CocRules.OUTCOME['MISS']!; // 闪避胜出 → 免伤
+  final bool attackPassed = jsTruthy(attack['passed']) == true;
+  if (mode == 'none') {
+    outcome = attackPassed ? CocRules.OUTCOME['HIT']! : CocRules.OUTCOME['MISS']!;
+  } else if (mode == 'dodge') {
+    if (!attackPassed) {
+      outcome = CocRules.OUTCOME['MISS']!;
     } else {
-      outcome = CocRules.OUTCOME['DEFENDER_WINS']!; // 反击胜出 → 反击方造成伤害
+      compare = _opposedAttack(attack, defense, <String, Object?>{
+        'mode': mode,
+        'rng': o['rng'],
+      });
+      rerolls = asList(compare['rounds']);
+      outcome = compare['winner'] == 'a'
+          ? CocRules.OUTCOME['ATTACKER_WINS']!
+          : CocRules.OUTCOME['MISS']!; // 闪避胜出 → 免伤
+    }
+  } else {
+    // #3：攻击失败也允许防守方反击成功（成功等级 ≥ 常规 = 2 才真正打中）
+    if (!attackPassed) {
+      final bool defPassed = _num(defense?['level']) >= 2;
+      outcome = defPassed
+          ? CocRules.OUTCOME['DEFENDER_WINS']!
+          : CocRules.OUTCOME['MISS']!;
+    } else {
+      compare = _opposedAttack(attack, defense, <String, Object?>{
+        'mode': mode,
+        'rng': o['rng'],
+      });
+      rerolls = asList(compare['rounds']);
+      outcome = compare['winner'] == 'a'
+          ? CocRules.OUTCOME['ATTACKER_WINS']!
+          : CocRules.OUTCOME['DEFENDER_WINS']!; // 反击胜出 → 反击方造成伤害
     }
   }
 
@@ -279,6 +296,13 @@ Map<String, Object?> _resolveAttack(Map<String, Object?> o) {
         damage['impaleDbMax'] = imp['dbMax'];
         raw = _num(imp['raw']);
       }
+    } else if (attackerDeals &&
+        (attackLevel == CocRules.LEVEL['EXTREME'] ||
+            attackLevel == CocRules.LEVEL['CRITICAL'])) {
+      // #4：CoC7 极难/大成功时伤害取该情境最大值（非贯穿武器同样适用）
+      final int dbMax = _maxOfDamageBonus(db);
+      final int dbMax2 = dbHalf ? dbMax ~/ 2 : dbMax;
+      raw = _maxOfExpr(expr) + dbMax2;
     }
     damage['raw'] = raw;
     final applied = raw - armorValue;

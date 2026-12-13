@@ -196,7 +196,7 @@ void main() {
       final h = _host(san: 16);
       h.intent('p1', <String, Object?>{
         'op': RoomIntent.sanCheck,
-        'p': <String, Object?>{'okLoss': '0', 'loss': '1D6'},
+        'p': <String, Object?>{'okLoss': '0', 'loss': '0'},
       });
       expect(_lastDice(h)['kind'], 'san');
       expect(_lastDice(h)['level'], 'fail', reason: '16 目标掷出 32 → 失败');
