@@ -38,7 +38,7 @@ import 'room_boot.dart'
         roomSaveSlots;
 import '../../repo/room_notes_store.dart' show MemoryNotesStorage, RoomNotesStore;
 import '../../repo/room_save_store.dart' show RoomSaveStoreMutable;
-import '../../net/lan_discovery.dart' show RoomAnnounce;
+import '../../net/lan_discovery.dart' show RoomAnnounce, LanDiscoverer;
 import '../art.dart';
 import '../../repo/room_state_writer.dart' show CharacterRepoRoomCardSink;
 import '../../repo/repo_scope.dart' show AppRoutes, RepoScope, SettingsScope;
@@ -417,10 +417,49 @@ class _RoomEntryPageState extends State<RoomEntryPage> {
           : (await RoomNetFactory.nearby(
               timeout: const Duration(milliseconds: 1200),
             )).where((a) => a.code == code).toList();
-      // 手输地址时不校验房号是否匹配（对面会自己校验 WRONG_CODE）
-      final String base = manualBase.isNotEmpty
+      // ★ 热点修复：加入候选地址按 base → 广播里的 alts → 本机网关猜测 逐条尝试。
+      //   热点主机的广播主地址未必是客户端能到的那块（多网卡），甚至可能只报了
+      //   127.0.0.1；但热点里主机地址恒等于客户端默认网关（x.y.z.1），所以即使
+      //   一条广播都没收到，手输房号也值得直接向网关试一次。
+      final String primaryRaw = manualBase.isNotEmpty
           ? manualBase
           : (hits.isNotEmpty ? hits.first.base : '');
+      // 测试里 networkEnabled/discoveryEnabled=false：跳过真实网卡枚举，
+      // 否则 FakeAsync 下 NetworkInterface.list 永不完成，入口页会卡住。
+      final List<String> gatewayBases =
+          (RoomNetFactory.networkEnabled && RoomNetFactory.discoveryEnabled)
+              ? await LanDiscoverer.gatewayBases(base: primaryRaw)
+              : const <String>[];
+      final List<String> cands = <String>[];
+      void addCand(String v) {
+        final String n = v.trim();
+        if (n.isNotEmpty && !cands.contains(n)) cands.add(n);
+      }
+
+      if (manualBase.isNotEmpty) {
+        addCand(manualBase); // 手输地址优先
+      } else if (hits.isNotEmpty) {
+        final RoomAnnounce h = hits.first;
+        final String host = Uri.tryParse(h.base)?.host ?? '';
+        final bool loopback =
+            host.isEmpty || host == 'localhost' || host.startsWith('127.');
+        // 回环地址对同伴是死路：网关猜测放前面，回环垫底。
+        if (!loopback) addCand(h.base);
+        for (final String a in h.alts) {
+          addCand(a);
+        }
+        for (final String g in gatewayBases) {
+          addCand(g);
+        }
+        if (loopback) addCand(h.base);
+      } else {
+        // 广播没收到（热点常见）：直接猜网关。
+        for (final String g in gatewayBases) {
+          addCand(g);
+        }
+      }
+      // 手输地址时不校验房号是否匹配（对面会自己校验 WRONG_CODE）
+      final String base = cands.isNotEmpty ? cands.first : '';
       // ★ B5：手填公网中继地址（https 域名）才走云端 join + 中继通道。
       //   ★ P12：局域网广播地址也带 http:// 前缀，靠 shouldJoinCloud
       //   的主机判定 + fromDiscovery 双重把关，不再误判成公网。
@@ -452,6 +491,7 @@ class _RoomEntryPageState extends State<RoomEntryPage> {
           code: code,
           seat: '', // 空座位 = 让服务端分配（玩家不认识座位）
           injectedBase: base,
+          presets: cands.skip(1).take(3).toList(growable: false),
           nickname: nick,
         );
         if (out.ok) {

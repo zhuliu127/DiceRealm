@@ -659,6 +659,20 @@ class LanServer {
   /// 本机非回环 IPv4 的缓存（由 [resolveIp] 填充）。
   String _cachedIp = '';
 
+  /// 本机所有可用私网 IPv4（按打分降序，`_cachedIp` 是第一个）。
+  /// 热点主机常有 ap0 / p2p0 / VPN 多块网卡，广播主地址未必是客户端能到的，
+  /// 所以把备选地址一起对外声明，让加入方逐条试。
+  final List<String> _cachedIps = <String>[];
+
+  /// 备选局域网地址（不含首选；未启动时为空）。
+  List<String> get altIps => List<String>.unmodifiable(_cachedIps.skip(1));
+
+  /// 备选 base（条数与 [altIps] 一致）。
+  List<String> get altBases {
+    final int listenPort = _http?.port ?? boundPort;
+    return <String>[for (final String ip in _cachedIps.skip(1)) 'http://$ip:$listenPort'];
+  }
+
   /// 在 start() 之前/之后调用都可以；结果缓存。
   ///
   /// ★ 不能「拿到第一个非回环 IPv4 就用」——本机装了代理/VPN/虚拟网卡时，
@@ -674,18 +688,21 @@ class LanServer {
         type: InternetAddressType.IPv4,
         includeLoopback: false,
       );
-      String? best;
-      var bestScore = 0; // 0 分不要：宁可用回环（界面会提示「只有自己能进」）
+      final List<MapEntry<String, int>> scored = <MapEntry<String, int>>[];
       for (final i in ifaces) {
         for (final a in i.addresses) {
           final score = _ipScore(a.address);
-          if (score > bestScore) {
-            bestScore = score;
-            best = a.address;
+          // 0 分不要：宁可用回环（界面会提示「只有自己能进」）
+          if (score > 0 && !scored.any((MapEntry<String, int> e) => e.key == a.address)) {
+            scored.add(MapEntry<String, int>(a.address, score));
           }
         }
       }
-      if (best != null) _cachedIp = best;
+      scored.sort((MapEntry<String, int> x, MapEntry<String, int> y) => y.value.compareTo(x.value));
+      _cachedIps
+        ..clear()
+        ..addAll(scored.map((MapEntry<String, int> e) => e.key));
+      if (_cachedIps.isNotEmpty) _cachedIp = _cachedIps.first;
     } catch (e) { ignoreError(e); }
     return _cachedIp;
   }

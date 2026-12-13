@@ -19,7 +19,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'multicast_lock.dart' show MulticastLock;
-import 'room_frame.dart' show kRoomDiscoverPort, kRoomFrameVersion;
+import 'room_frame.dart' show kRoomDiscoverPort, kRoomFrameVersion, kRoomServicePort;
 import '../domain/safe.dart';
 
 /// 一条房间摘要（广播出去 / 被发现的形状）。
@@ -30,6 +30,7 @@ class RoomAnnounce {
   const RoomAnnounce({
     required this.code,
     required this.base,
+    this.alts = const <String>[],
     this.name = '',
     this.kpName = '',
     this.needPwd = false,
@@ -45,6 +46,11 @@ class RoomAnnounce {
 
   /// 服务地址，形如 `http://192.168.1.7:4211`。
   final String base;
+
+  /// 同一房间的**其它候选地址**（多网卡时主地址可能不是对端能到的那块，
+  /// 例如热点主机同时有 `192.168.43.1` 与 Wi-Fi Direct 的 `192.168.49.1`）。
+  /// 加入方按 base → alts → 网关猜测 逐条尝试，任一条能连上即可。
+  final List<String> alts;
 
   final String name;
   final String kpName;
@@ -63,6 +69,7 @@ class RoomAnnounce {
   RoomAnnounce touched([DateTime? now]) => RoomAnnounce(
         code: code,
         base: base,
+        alts: alts,
         name: name,
         kpName: kpName,
         needPwd: needPwd,
@@ -78,6 +85,7 @@ class RoomAnnounce {
         'v': kRoomFrameVersion,
         'code': code,
         'base': base,
+        'alts': alts,
         'name': name,
         'kp': kpName,
         'needPwd': needPwd,
@@ -99,6 +107,10 @@ class RoomAnnounce {
       return RoomAnnounce(
         code: code,
         base: base,
+        alts: <String>[
+          for (final Object? x in (obj['alts'] is List ? obj['alts']! as List : const <Object?>[]))
+            if (x is String && x.trim().isNotEmpty) x.trim(),
+        ],
         name: '${obj['name'] ?? ''}',
         kpName: '${obj['kp'] ?? ''}',
         needPwd: obj['needPwd'] == true,
@@ -324,5 +336,56 @@ class LanDiscoverer {
         return b.players.compareTo(a.players);
       });
     return list;
+  }
+
+  /// 由**本机所在网段**推测「热点主机」地址，返回 `http://x.y.z.1:port` 列表。
+  ///
+  /// 场景（用户反馈）：朋友的手机开热点，所有人连同一个热点加入房间失败，
+  /// 提示 `TimeoutException after 0:00:06`。热点主机往往有多块网卡
+  /// （ap0 / Wi-Fi Direct p2p0 / VPN），广播出去的主地址未必是客户端能到的那块；
+  /// 也可能 `NetworkInterface.list` 拿不到热点网卡，服务端只报了 127.0.0.1。
+  /// 但在**热点**里，主机地址恒等于客户端的默认网关（x.y.z.1）。
+  /// 所以只要房号是手输的，即使广播一条都没收到，也值得直接向网关试一次。
+  ///
+  /// 返回顺序：192.168 网段优先，其次 172.16-31，最后 10；最多 3 条。
+  static Future<List<String>> gatewayBases({
+    String base = '',
+    int port = kRoomServicePort,
+  }) async {
+    var p = port;
+    final String b = base.trim();
+    if (b.isNotEmpty) {
+      final Uri? u = Uri.tryParse(b);
+      if (u != null && u.hasPort) p = u.port;
+    }
+    final List<String> cands = <String>[];
+    try {
+      final List<NetworkInterface> ifaces = await NetworkInterface.list(
+        type: InternetAddressType.IPv4,
+        includeLoopback: false,
+      );
+      for (final NetworkInterface i in ifaces) {
+        for (final InternetAddress a in i.addresses) {
+          final String ip = a.address;
+          if (!LanBroadcaster._usableLanAddr(ip)) continue;
+          final List<String> parts = ip.split('.');
+          if (parts.length != 4) continue;
+          final String gw = '${parts[0]}.${parts[1]}.${parts[2]}.1';
+          if (gw == ip) continue; // 自己就是网关（极少数）无需猜
+          final String cand = 'http://$gw:$p';
+          if (!cands.contains(cand)) cands.add(cand);
+        }
+      }
+    } catch (e) {
+      ignoreError(e);
+    }
+    int rank(String s) {
+      final String h = Uri.tryParse(s)?.host ?? '';
+      if (h.startsWith('192.168.')) return 0;
+      if (RegExp(r'^172\.(1[6-9]|2\d|3[01])\.').hasMatch(h)) return 1;
+      return 2;
+    }
+    cands.sort((String x, String y) => rank(x).compareTo(rank(y)));
+    return cands.take(3).toList(growable: false);
   }
 }

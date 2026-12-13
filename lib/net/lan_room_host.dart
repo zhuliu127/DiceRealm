@@ -72,6 +72,9 @@ class LanRoomHost {
   /// 本机自连/测试用这个，别用 [base] —— base 可能是别的网卡。
   int get port => _server?.boundPort ?? 0;
 
+  /// 同一房间的其它候选地址（多网卡时 base 未必是客户端能到的那块）。
+  List<String> get altBases => _server?.altBases ?? const <String>[];
+
   /// 是否拿到了真正的局域网地址。
   /// `false` ⇒ 这间房只有自己能进，界面必须在建房前提示。
   bool get wifi => _last?.wifi ?? false;
@@ -147,6 +150,7 @@ class LanRoomHost {
     return RoomAnnounce(
       code: jsStr(meta['code'] ?? ''),
       base: base,
+      alts: altBases,
       name: jsStr(meta['name'] ?? ''),
       kpName: jsStr(meta['kpName'] ?? ''),
       needPwd: jsStr(meta['pwd'] ?? '').isNotEmpty,
