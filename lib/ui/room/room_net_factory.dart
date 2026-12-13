@@ -154,7 +154,7 @@ class RoomNetFactory {
       return const JoinOutcome(error: '没有可用的房间地址');
     }
 
-    String? lastErr;
+    final List<String> errs = <String>[];
     for (final String b in bases) {
       final LanClient client = LanClient(
         base: b,
@@ -183,10 +183,10 @@ class RoomNetFactory {
           session: RemoteSession(client: client, roomCode: code),
         );
       }
-      lastErr = r.error;
+      errs.add('$b -> ${r.error ?? 'failed'}');
       await client.dispose();
     }
-    return JoinOutcome(error: lastErr ?? '连接失败');
+    return JoinOutcome(error: errs.isEmpty ? '连接失败' : errs.join(' | '));
   }
 
   /// 局域网发现开关。**测试设为 false** —— 真 UDP 扫描会拖慢每个用例

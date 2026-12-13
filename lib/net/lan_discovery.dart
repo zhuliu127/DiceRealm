@@ -31,6 +31,7 @@ class RoomAnnounce {
     required this.code,
     required this.base,
     this.alts = const <String>[],
+    this.sourceBase = '',
     this.name = '',
     this.kpName = '',
     this.needPwd = false,
@@ -52,6 +53,10 @@ class RoomAnnounce {
   /// 加入方按 base → alts → 网关猜测 逐条尝试，任一条能连上即可。
   final List<String> alts;
 
+  /// Base derived from the UDP datagram source IP at scan time. Only
+  /// populated on the discovering device; never serialized.
+  final String sourceBase;
+
   final String name;
   final String kpName;
   final bool needPwd;
@@ -66,10 +71,12 @@ class RoomAnnounce {
   /// 本机收到这条摘要的时刻（只在本机用，不序列化）。
   final DateTime? updatedAt;
 
-  RoomAnnounce touched([DateTime? now]) => RoomAnnounce(
+  RoomAnnounce touched([DateTime? now, String sourceBaseOverride = '']) =>
+      RoomAnnounce(
         code: code,
         base: base,
         alts: alts,
+        sourceBase: sourceBaseOverride.isNotEmpty ? sourceBaseOverride : sourceBase,
         name: name,
         kpName: kpName,
         needPwd: needPwd,
@@ -152,6 +159,9 @@ class LanBroadcaster {
   ///   客户端发起的 TCP，不受主机默认网络影响）。
   final List<RawDatagramSocket> _socks = <RawDatagramSocket>[];
 
+  RoomAnnounce Function()? _snapshot;
+  RawDatagramSocket? _probeSock;
+
   Timer? _timer;
 
   bool get running => _socks.isNotEmpty;
@@ -179,6 +189,7 @@ class LanBroadcaster {
     Duration every = const Duration(seconds: 1),
   }) async {
     if (_socks.isNotEmpty) return true;
+    _snapshot = snapshot;
     if (_isLoopbackTarget(targetAddress)) {
       // 测试 / 显式单播地址：沿用旧的 anyIPv4 单 socket 语义。
       try {
@@ -225,6 +236,9 @@ class LanBroadcaster {
     }
     // ★ Android 的 WiFi 省电会丢广播包，必须持多播锁。
     //   拿不到也继续（建房不能因省电优化失败），但会少一层保障。
+    if (!_isLoopbackTarget(targetAddress)) {
+      await _startProbe();
+    }
     await MulticastLock.acquire();
     _timer = Timer.periodic(every, (_) => beat(snapshot));
     beat(snapshot);
@@ -245,11 +259,51 @@ class LanBroadcaster {
     }
   }
 
+  /// Answer unicast UDP probes with our announce. The client learns our
+  /// reachable IP from the *datagram source address*, so a multi-NIC host
+  /// (hotspot ap0 + VPN + p2p0) no longer advertises a dead address.
+  Future<void> _startProbe() async {
+    try {
+      final RawDatagramSocket s = await RawDatagramSocket.bind(
+        InternetAddress.anyIPv4,
+        targetPort,
+        reuseAddress: true,
+      );
+      s.broadcastEnabled = true;
+      _probeSock = s;
+      s.listen((RawSocketEvent e) {
+        if (e != RawSocketEvent.read) return;
+        Datagram? dg;
+        try {
+          dg = s.receive();
+        } catch (_) {
+          return;
+        }
+        if (dg == null) return;
+        try {
+          final Object? o = jsonDecode(utf8.decode(dg.data));
+          if (o is! Map) return;
+          final Object? p = o['probe'];
+          if (p is! String || p.isEmpty) return;
+          final RoomAnnounce? snap = _snapshot?.call();
+          if (snap == null || snap.code != p) return;
+          s.send(utf8.encode(jsonEncode(snap.toJson())), dg.address, dg.port);
+        } catch (err) {
+          ignoreError(err);
+        }
+      });
+    } catch (err) {
+      ignoreError(err);
+    }
+  }
+
   Future<void> stop() async {
     _timer?.cancel();
     _timer = null;
     final socks = List<RawDatagramSocket>.of(_socks);
     _socks.clear();
+    try { _probeSock?.close(); } catch (e) { ignoreError(e); }
+    _probeSock = null;
     for (final s in socks) {
       try {
         s.close();
@@ -307,8 +361,15 @@ class LanDiscoverer {
           return;
         }
         if (a == null) return;
+        // The datagram source IP is the address that actually reached us, so
+        // it beats whatever base the host advertised (may be a VPN/loopback).
+        final String src = dg.address.address;
+        final Uri? au = Uri.tryParse(a.base);
+        final int aport = (au != null && au.hasPort) ? au.port : kRoomServicePort;
+        final String observed =
+            (src.isEmpty || src == '0.0.0.0') ? '' : 'http://$src:$aport';
         // 同 code 覆盖（人数会变）；没有 code 时用地址兜底去重。
-        found[a.code.isEmpty ? a.base : a.code] = a.touched();
+        found[a.code.isEmpty ? a.base : a.code] = a.touched(null, observed);
         if (!done.isCompleted && found.length >= 32) done.complete();
       });
 
@@ -338,6 +399,93 @@ class LanDiscoverer {
     return list;
   }
 
+  /// Broadcast a probe and return bases derived from the *source address of
+  /// the reply* (keeping the announced port). This fixes hosts whose
+  /// advertised base is an unreachable VPN/loopback address: the source IP of
+  /// the reply is by definition reachable from this client.
+  static Future<List<String>> probe({
+    required String code,
+    int listenPort = kRoomDiscoverPort,
+    Duration timeout = const Duration(milliseconds: 1200),
+  }) async {
+    final String want = code.trim().toUpperCase();
+    if (want.isEmpty) return const <String>[];
+    RawDatagramSocket s;
+    try {
+      s = await RawDatagramSocket.bind(InternetAddress.anyIPv4, 0);
+    } catch (e) {
+      ignoreError(e);
+      return const <String>[];
+    }
+    final List<String> found = <String>[];
+    bool locked = false;
+    try {
+      s.broadcastEnabled = true;
+      await MulticastLock.acquire();
+      locked = true;
+      s.listen((RawSocketEvent e) {
+        if (e != RawSocketEvent.read) return;
+        Datagram? dg;
+        try {
+          dg = s.receive();
+        } catch (_) {
+          return;
+        }
+        if (dg == null) return;
+        try {
+          final RoomAnnounce? ann = RoomAnnounce.parse(utf8.decode(dg.data));
+          if (ann == null || ann.code.toUpperCase() != want) return;
+          final Uri? u = Uri.tryParse(ann.base);
+          final int port = (u != null && u.hasPort) ? u.port : kRoomServicePort;
+          final String base = 'http://${dg.address.address}:$port';
+          if (!found.contains(base)) found.add(base);
+        } catch (err) {
+          ignoreError(err);
+        }
+      });
+      final Set<InternetAddress> targets = <InternetAddress>{
+        InternetAddress('255.255.255.255'),
+        InternetAddress.loopbackIPv4,
+      };
+      try {
+        final List<NetworkInterface> ifaces = await NetworkInterface.list(
+          type: InternetAddressType.IPv4,
+          includeLoopback: false,
+        );
+        for (final NetworkInterface i in ifaces) {
+          for (final InternetAddress a in i.addresses) {
+            if (!LanBroadcaster._usableLanAddr(a.address)) continue;
+            final List<String> parts = a.address.split('.');
+            if (parts.length == 4) {
+              targets.add(
+                InternetAddress('${parts[0]}.${parts[1]}.${parts[2]}.255'),
+              );
+            }
+          }
+        }
+      } catch (e) {
+        ignoreError(e);
+      }
+      final List<int> payload =
+          utf8.encode(jsonEncode(<String, Object?>{'probe': want}));
+      for (final InternetAddress target in targets) {
+        try {
+          s.send(payload, target, listenPort);
+        } catch (e) {
+          ignoreError(e);
+        }
+      }
+      await Future<void>.delayed(timeout);
+    } finally {
+      try {
+        s.close();
+      } catch (e) {
+        ignoreError(e);
+      }
+      if (locked) await MulticastLock.release();
+    }
+    return found;
+  }
   /// 由**本机所在网段**推测「热点主机」地址，返回 `http://x.y.z.1:port` 列表。
   ///
   /// 场景（用户反馈）：朋友的手机开热点，所有人连同一个热点加入房间失败，

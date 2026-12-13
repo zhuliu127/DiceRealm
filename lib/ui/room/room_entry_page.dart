@@ -389,7 +389,8 @@ class _RoomEntryPageState extends State<RoomEntryPage> {
     final RoomAnnounce? picked = await showNearbyRoomsSheet(context);
     if (picked == null || !mounted) return;
     _joinCode.text = picked.code;
-    _joinBase.text = picked.base;
+    _joinBase.text =
+        picked.sourceBase.isNotEmpty ? picked.sourceBase : picked.base;
     // UDP 发现的一定是同网段房间，明确标记来源，不许被判成公网中继。
     await _join(fromDiscovery: true);
   }
@@ -416,14 +417,22 @@ class _RoomEntryPageState extends State<RoomEntryPage> {
           ? <RoomAnnounce>[]
           : (await RoomNetFactory.nearby(
               timeout: const Duration(milliseconds: 1200),
-            )).where((a) => a.code == code).toList();
+            )).where((a) => a.code == code).toList();      final List<String> probedBases = (!manualBase.isNotEmpty &&
+              RoomNetFactory.networkEnabled &&
+              RoomNetFactory.discoveryEnabled)
+          ? await LanDiscoverer.probe(code: code)
+          : const <String>[];
       // ★ 热点修复：加入候选地址按 base → 广播里的 alts → 本机网关猜测 逐条尝试。
       //   热点主机的广播主地址未必是客户端能到的那块（多网卡），甚至可能只报了
       //   127.0.0.1；但热点里主机地址恒等于客户端默认网关（x.y.z.1），所以即使
       //   一条广播都没收到，手输房号也值得直接向网关试一次。
       final String primaryRaw = manualBase.isNotEmpty
           ? manualBase
-          : (hits.isNotEmpty ? hits.first.base : '');
+          : (hits.isNotEmpty
+              ? (hits.first.sourceBase.isNotEmpty
+                  ? hits.first.sourceBase
+                  : hits.first.base)
+              : '');
       // 测试里 networkEnabled/discoveryEnabled=false：跳过真实网卡枚举，
       // 否则 FakeAsync 下 NetworkInterface.list 永不完成，入口页会卡住。
       final List<String> gatewayBases =
@@ -439,7 +448,11 @@ class _RoomEntryPageState extends State<RoomEntryPage> {
       if (manualBase.isNotEmpty) {
         addCand(manualBase); // 手输地址优先
       } else if (hits.isNotEmpty) {
+        for (final String p in probedBases) {
+          addCand(p);
+        }
         final RoomAnnounce h = hits.first;
+        if (h.sourceBase.isNotEmpty) addCand(h.sourceBase);
         final String host = Uri.tryParse(h.base)?.host ?? '';
         final bool loopback =
             host.isEmpty || host == 'localhost' || host.startsWith('127.');
@@ -453,7 +466,11 @@ class _RoomEntryPageState extends State<RoomEntryPage> {
         }
         if (loopback) addCand(h.base);
       } else {
-        // 广播没收到（热点常见）：直接猜网关。
+        // Broadcast missed (common on hotspots): probe-derived bases first,
+        // then guess the gateway.
+        for (final String p in probedBases) {
+          addCand(p);
+        }
         for (final String g in gatewayBases) {
           addCand(g);
         }
