@@ -439,7 +439,9 @@ class _CombatSheetState extends State<CombatSheet> {
                   // 支持显式骰式（如 `1d6+2`）：纯数字按固定值，含 d/D 走骰式求和。
                   final String raw = _damage.text.trim();
                   final bool isDice = RegExp(r'[dD]').hasMatch(raw);
-                  final int dmg = isDice ? dice.parse(raw) : (int.tryParse(raw) ?? 0);
+                  final int dmg = isDice
+                      ? _parseDamageExpr(raw)
+                      : (int.tryParse(raw) ?? 0);
                   if (dmg <= 0) {
                     RoomScope.read(context).local.showNotice(
                           isDice ? '骰式结果须大于 0（例：1d6+2）' : '请输入大于 0 的伤害值',
@@ -648,6 +650,28 @@ class _CombatSheetState extends State<CombatSheet> {
     if (v is num) return v.toInt();
     return int.tryParse(roomText(v).trim()) ?? fallback;
   }
+}
+
+/// 伤害输入里的显式骰式求和（如 `2D6+1`、`1d10+1d4+2`、`3d6-1`）。
+///
+/// 不复用 [dice.parse]：那条解析按旧 JS oracle 的「首个字母即单位截断」
+/// 语义实现，`3D6` 会被截成 `3`（审计 P3 记录）。这里只服务手输伤害，
+/// 直接按 `NdM±K` token 求和，大小写 D 都支持。
+int _parseDamageExpr(String raw) {
+  final String s = raw.replaceAll(RegExp(r'[^0-9dD+\-]'), '');
+  var total = 0;
+  for (final m in RegExp(r'([+-]?)(\d*)[dD](\d+)|([+-]?\d+)').allMatches(s)) {
+    if (m.group(3) != null) {
+      final int sign = m.group(1) == '-' ? -1 : 1;
+      final String nTxt = m.group(2) ?? '';
+      final int n = nTxt.isEmpty ? 1 : (int.tryParse(nTxt) ?? 0);
+      final int sides = int.tryParse(m.group(3)!) ?? 0;
+      total += sign * dice.roll(n, sides);
+    } else {
+      total += int.tryParse(m.group(4)!) ?? 0;
+    }
+  }
+  return total;
 }
 
 /// 打开战斗弹层（老 APP `combatPrepareSheet` 标题口径）。

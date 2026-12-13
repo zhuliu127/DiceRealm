@@ -917,9 +917,13 @@ class CloudRoomClient {
     final inner = <String, Object?>{...p, 'op': action};
     _send(jsonEncode(RoomFrame(RoomFrameKind.act, <String, Object?>{
       'op': RoomIntent.act,
+      // P2-22：同 lan_client，重连重发同 id 时服务端去重。
+      'id': 'c${++_actSeq}-${DateTime.now().microsecondsSinceEpoch}',
       'p': inner,
     }).toJson()));
   }
+
+  int _actSeq = 0;
 
   void requestSync() {
     _send(jsonEncode(RoomFrame(RoomFrameKind.sync, <String, Object?>{

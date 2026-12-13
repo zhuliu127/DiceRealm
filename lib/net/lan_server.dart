@@ -86,6 +86,31 @@ class LanServer {
   /// seat → 已升级的 WebSocket。KP 自己不在表里（它直接读写 host）。
   final Map<String, WebSocket> _peers = <String, WebSocket>{};
 
+  /// P2-22：每个座位最近处理过的 act 幂等 id（FIFO，超限丢最旧）。
+  ///
+  /// 断线重连时客户端会把 `_queue` 里尚未确认的 act 帧原样重发；没有这层
+  /// 去重，「伤害/推进轮次/发牌」这类非幂等动作会被结算两次。id 由客户端
+  /// 在**发送时**生成并随帧文本一起入队，所以重发的是同一串文本、同一 id。
+  final Map<String, List<String>> _seenActIds = <String, List<String>>{};
+  static const int _maxSeenActIds = 256;
+
+  /// 因重复 id 被丢弃的 act 帧数（测试/诊断用）。
+  int duplicateActs = 0;
+
+  bool _isDuplicateAct(String seat, String id) {
+    if (id.isEmpty) return false;
+    final List<String> list =
+        _seenActIds.putIfAbsent(seat, () => <String>[]);
+    if (list.contains(id)) return true;
+    list.add(id);
+    if (list.length > _maxSeenActIds) list.removeAt(0);
+    return false;
+  }
+
+  /// 测试入口：直接走一遍去重判定（不碰 socket）。
+  bool isDuplicateActForTest(String seat, String id) =>
+      _isDuplicateAct(seat, id);
+
   /// 反查：连接 → seat（清理时用）。
   final Map<WebSocket, String> _seatOf = <WebSocket, String>{};
 
@@ -497,6 +522,13 @@ class LanServer {
           badFrames++;
           return;
         }
+        if (f.kind == RoomFrameKind.act) {
+          final String actId = jsStr(d['id'] ?? '');
+          if (_isDuplicateAct(seat, actId)) {
+            duplicateActs++;
+            return;
+          }
+        }
         final p = asMap(d['p']);
         _dispatchHostPlans(
             host.intent(seat, <String, Object?>{'op': op, 'p': p}));
@@ -513,6 +545,7 @@ class LanServer {
 
       case RoomFrameKind.bye:
         final ws = _peers.remove(seat);
+        _seenActIds.remove(seat);
         if (ws != null) {
           _seatOf.remove(ws);
           try {

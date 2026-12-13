@@ -25,6 +25,7 @@ import '../domain/character.dart';
 import '../domain/js_compat.dart';
 import '../domain/occupation.dart';
 import '../domain/rule_registry.dart' show RuleRegistry;
+import '../domain/rules_coc7.dart' show validateBasicInfo;
 import '../repo/card_transfer.dart';
 import '../repo/character_repo.dart';
 import '../repo/avatar_store.dart' show avatarStore;
@@ -152,10 +153,23 @@ class _CardDetailPageState extends State<CardDetailPage> {
   Future<void> _save() async {
     final draft = _draft;
     if (draft == null || _busy) return;
+    // ★ P2-15：先占住 _busy 再开对话框/落盘，避免连点两次并发两次保存。
+    setState(() => _busy = true);
     _statusKey.currentState?.commitPending();
 
     final messenger = ScaffoldMessenger.of(context);
     final repo = RepoScope.read(context);
+
+    // ★ P2-15：详情页编辑同样要守 15-90 岁的边界（此前只有建卡向导校验）。
+    final errs = validateBasicInfo(draft);
+    if (errs.isNotEmpty) {
+      setState(() => _busy = false);
+      messenger.showSlot(SnackBar(
+        content: Text(jsStr(errs.first['text'])),
+        backgroundColor: Palette.danger,
+      ));
+      return;
+    }
 
     final pending = prepareStatusSave(draft);
     if (pending.hit) {
@@ -199,14 +213,13 @@ class _CardDetailPageState extends State<CardDetailPage> {
       // ★ 2.51.8 审计 P2：对话框期间页面可能被销毁。
       if (!mounted) return;
       if (ok != true) {
-        setState(() {});
+        setState(() => _busy = false);
         messenger.showSlot(const SnackBar(content: Text('已取消，未保存撕卡判定')));
         return;
       }
       applyRip(draft, pending);
     }
 
-    setState(() => _busy = true);
     try {
       final bool ok = await repo.save(draft);
       if (!mounted) return;

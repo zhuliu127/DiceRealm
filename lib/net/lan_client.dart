@@ -311,9 +311,17 @@ class LanClient {
     final inner = <String, Object?>{...p, 'op': action};
     _send(jsonEncode(RoomFrame(RoomFrameKind.act, <String, Object?>{
       'op': RoomIntent.act,
+      // P2-22：幂等 id 在发送时生成并随帧文本进入 `_queue`；断线重连
+      // 原样重发同一串文本 ⇒ 同一 id ⇒ 服务端只结算一次。
+      'id': 'a${++_actSeq}-$seat',
       'p': inner,
     }).toJson()));
   }
+
+  int _actSeq = 0;
+
+  /// 测试专用：不经 [sendAct] 直接发一帧（用于构造重复 id 等场景）。
+  void sendFrameForTest(RoomFrame f) => _send(jsonEncode(f.toJson()));
 
   void requestSync() {
     final String text =
