@@ -383,6 +383,7 @@ class _GpKpLeftState extends State<GpKpLeft> {
           onTap: () async {
             final url = await ctl.pickImage();
             if (url == null) return;
+            if (!context.mounted) return;
             await ctl.hostAction(
               'asset.add',
               <String, Object?>{

@@ -125,6 +125,8 @@ class CombatSheet extends StatefulWidget {
 class _CombatSheetState extends State<CombatSheet> {
   final TextEditingController _damage = TextEditingController(text: '1');
   String _slotId = '';
+  /// 防止伤害结算按钮在 await 期间被连点重复扣血。
+  bool _damageInFlight = false;
 
   /// 反选集合：key 不存在 = 选中（玩家默认全选，老 APP :4095-4111）。
   final Set<String> _pcOff = <String>{};
@@ -435,6 +437,7 @@ class _CombatSheetState extends State<CombatSheet> {
                     RoomScope.read(context).local.showNotice('请先选择槽位');
                     return;
                   }
+                  if (_damageInFlight) return;
                   // ★ 2.51.8 审计 P3：结算后清空伤害与槽位，防连点重复扣血。
                   // 支持显式骰式（如 `1d6+2`）：纯数字按固定值，含 d/D 走骰式求和。
                   final String raw = _damage.text.trim();
@@ -448,6 +451,7 @@ class _CombatSheetState extends State<CombatSheet> {
                         );
                     return;
                   }
+                    _damageInFlight = true;
                     final ok = await ctl.hostAction(
                       'combat.damage',
                       <String, Object?>{
@@ -456,6 +460,7 @@ class _CombatSheetState extends State<CombatSheet> {
                         'summary': '',
                       },
                     );
+                    _damageInFlight = false;
                     if (!mounted || !ok) return;
                     _damage.clear();
                     setState(() => _slotId = '');

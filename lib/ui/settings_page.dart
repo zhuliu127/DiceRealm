@@ -53,6 +53,7 @@ class _SettingsPageState extends State<SettingsPage> {
 
   bool _showKey = false;
   bool _testing = false;
+  bool _savingAi = false;
   bool _withLuck = true;
 
   @override
@@ -108,6 +109,7 @@ class _SettingsPageState extends State<SettingsPage> {
 
   /// 保存 AI 三项 + 房规上限。返回是否成功（地址格式不对就不保存）。
   Future<bool> _saveAi({bool quiet = false}) async {
+    if (_savingAi) return false;
     final base = _aiBase.text.trim();
     if (base.isNotEmpty && !_looksLikeUrl(base)) {
       _toast('接口地址需要以 http:// 或 https:// 开头', error: true);
@@ -122,7 +124,9 @@ class _SettingsPageState extends State<SettingsPage> {
       SettingsKeys.aiOccPtsCap: _readCap(_capOcc),
       SettingsKeys.aiIntPtsCap: _readCap(_capInt),
     });
+    _savingAi = true;
     final bool ok = await _repo.save();
+    _savingAi = false;
     if (!ok) {
       _toast(_repo.lastError ?? '保存设置失败', error: true);
       return false;
@@ -666,10 +670,13 @@ class _SettingsPageState extends State<SettingsPage> {
                   return;
                 }
               }
+              if (_savingAi) return;
+              _savingAi = true;
               _repo
                 ..shareBase = _shareBase.text
                 ..roomBase = _roomBase.text;
               final bool ok = await _repo.save();
+              _savingAi = false;
               _toast(ok ? '服务地址已保存' : (_repo.lastError ?? '保存失败'), error: !ok);
             },
             child: const Text('保存服务地址'),
@@ -737,9 +744,12 @@ class _SettingsPageState extends State<SettingsPage> {
           FilledButton.tonal(
             key: const Key('settings_save_misc'),
             onPressed: () async {
+              if (_savingAi) return;
+              _savingAi = true;
               final n = int.tryParse(_skillCap.text.trim()) ?? 99;
               _repo.skillCap = n;
               final bool ok = await _repo.save();
+              _savingAi = false;
               _skillCap.text = '${_repo.skillCap}';
               _toast(ok ? '已保存' : (_repo.lastError ?? '保存失败'), error: !ok);
             },
