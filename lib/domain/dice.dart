@@ -28,6 +28,14 @@ final RegExp _hasD = RegExp(r'[Dd]');
 ///
 /// 解析规则（原码如此）：先去掉括号内容、再从第一个单位/字母/汉字处截断，
 /// 然后逐 token 求和。非骰 token 直接当常数。
+///
+/// ⚠️ **P3-2 兼容说明（勿删）**：`_trailingUnit` 的字符类包含 `A-Za-z`，
+/// 会从骰式里的 `D` 起整段截断，因此 `parse('3D6')` 得到常数 `3`、
+/// `parse('1D10+1D4+2')` 得到 `1` —— 这是旧 `core/dice.js` 的既有行为，
+/// 已被 `test/fixtures/dice.json` 的 oracle 用例逐条钉死（如 `"3D6": 3`）。
+/// 为保持与旧版 byte-for-byte 等价，这里**故意不改**。
+/// 真实骰式解析请用 `CocRules.parseExpr`（支持 `3D6`/`d6+d10`/全角符号），
+/// 生产代码不得调用本函数做掷骰；本函数仅作旧版兼容保留。
 int parse(String? expr, [JsRng? rng]) {
   if (expr == null || expr.isEmpty) return 0;
   final clean = expr.replaceAll(_parenGroup, '').replaceAll(_trailingUnit, '');
