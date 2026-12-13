@@ -118,6 +118,8 @@ Character recalc(Character character) {
   character.raw['sanLoss'] = sanLoss;
   final effMaxSan = jsMax(<int>[0, mSan - sanLoss]);
 
+  final int oldMaxHP = jsNum(st['maxHP']);
+  final int oldMaxMP = jsNum(st['maxMP']);
   st['maxHP'] = d['maxHP'];
   st['maxMP'] = d['maxMP'];
   st['maxSAN'] = effMaxSan; // 生效上限 = (99 − 克苏鲁神话) − 永久减损
@@ -145,6 +147,25 @@ Character recalc(Character character) {
        上限的矛盾显示。上限归零时当前 SAN 也随之归零。 */
     st['currentSAN'] = clamp(st['currentSAN'], 0, effMaxSan);
     st['currentLuck'] = clamp(st['currentLuck'], 0, 99);
+    // A08：上限**提高**时，未被手动改过的当前值按增量跟随新上限；
+    //      上限不变或下降时保持当前值（不会把已受伤的 HP 重置成满血）。
+    if (!jsTruthy(st['_hpTouched']) && oldMaxHP > 0) {
+      final int dh = jsNum(d['maxHP']) - oldMaxHP;
+      if (dh > 0 && jsNum(st['currentHP']) > 0) {
+        st['currentHP'] = jsMin(<int>[jsNum(st['currentHP']) + dh, jsNum(d['maxHP'])]);
+      }
+    }
+    if (!jsTruthy(st['_mpTouched']) && oldMaxMP > 0) {
+      final int dm = jsNum(d['maxMP']) - oldMaxMP;
+      if (dm > 0 && jsNum(st['currentMP']) > 0) {
+        st['currentMP'] = jsMin(<int>[jsNum(st['currentMP']) + dm, jsNum(d['maxMP'])]);
+      }
+    }
+    if (!jsTruthy(st['_sanTouched'])) {
+      final int cap = effMaxSan;
+      final int target = jsNum(d['san']);
+      st['currentSAN'] = cap < target ? cap : target;
+    }
   }
 
   // 幸运：只要玩家没有在状态栏手动改过，就跟随幸运属性
@@ -154,7 +175,9 @@ Character recalc(Character character) {
   // 属性后填的情况：补一次初始化（未手动改动过才补）
   if (ready && jsNum(st['currentHP']) == 0 && !jsTruthy(st['_hpTouched'])) st['currentHP'] = d['maxHP'];
   if (ready && jsNum(st['currentMP']) == 0 && !jsTruthy(st['_mpTouched'])) st['currentMP'] = d['maxMP'];
-  if (ready && jsNum(st['currentSAN']) == 0 && !jsTruthy(st['_sanTouched'])) st['currentSAN'] = d['san'];
+  if (ready && jsNum(st['currentSAN']) == 0 && !jsTruthy(st['_sanTouched'])) {
+    st['currentSAN'] = jsMin(<int>[jsNum(d['san']), effMaxSan]);
+  }
 
   return character;
 }

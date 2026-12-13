@@ -1062,6 +1062,7 @@ extension RoomHostActionsCombat on RoomHost {
       if (isCheck) 'critMax': res['critMax'],
       if (isCheck) 'fumbleMin': res['fumbleMin'],
       if (res.containsKey('pushed')) 'pushed': res['pushed'],
+      if (jsTruthy(p['noLuck'])) 'noLuck': true,
       if (res.containsKey('luckSpent')) 'luckSpent': res['luckSpent'],
       if (res.containsKey('luckFrom')) 'luckFrom': res['luckFrom'],
       if (res.containsKey('pushFrom')) 'pushFrom': res['pushFrom'],
@@ -1444,6 +1445,11 @@ extension RoomHostActionsCombat on RoomHost {
     final askRaw = raFinite(p['amount']);
     final amount = askRaw == null || askRaw < 1 ? need : askRaw.toInt();
 
+    // A06：施救 / 精神分析等检定不允许花幸运点（CoC7 只允许技能/属性/特性检定）。
+    if (jsTruthy(rec['noLuck'])) {
+      pushInto(out, sysTo(seat, '施救、精神分析等检定不能花幸运点'));
+      return out;
+    }
     final r = rulesRef.spendLuck(<String, Object?>{
       'result': args,
       'amount': amount,
@@ -3068,6 +3074,7 @@ extension RoomHostActionsCombat on RoomHost {
           // ★ KP-3：只有「KP 判定等级」路径才带代表骰值；未声明时为 null，
           //   `_resolveAttack` 的 `_check` 照旧由 rng 掷 D100（行为逐字不变）。
           'roll': defender['roll'],
+          'declaredLevel': defender['declaredLevel'],
           'mode': noDefense
               ? 'none'
               : (reaction == 'counter'
@@ -3129,9 +3136,11 @@ extension RoomHostActionsCombat on RoomHost {
       final defenderWins = outcome == 'defender_wins';
       lastAttackerWins = attackerWins;
       Map<String, Object?>? dmg;
-      // ★ C-6：单发对多怪物且尚未选定目标（canDefer）时，本循环**不得先扣血**，
-      //   统一留给 `opposedPlayerTarget` 在玩家选定目标后结算一次，避免双重扣血。
-      if (!canDefer && (attackerWins || defenderWins)) {
+      // ★ C-6：单发对多怪物且尚未选定目标（canDefer）时，攻击方「获胜」的伤害
+      //   留给 opposedPlayerTarget 选定目标后结算一次，避免双重扣血；
+      //   但「反击命中攻击方」（defenderWins）与目标选择无关，必须立即结算，
+      //   否则多怪时反击伤害会被静默吞掉（第二轮审计 A03）。
+      if (defenderWins || (attackerWins && !canDefer)) {
         final base = asMap(res['damage']);
         final applied = raNum(base['applied'], 0) > 0
             ? raNum(base['applied'], 0)
@@ -3243,6 +3252,8 @@ extension RoomHostActionsCombat on RoomHost {
         'armor': armorValue,
         'pierce': pierce,
         'dmgExpr': dmgExpr['expr'],
+        'dmgRaw': asMap(lastRes['damage'])['raw'],
+        'dmgImpale': asMap(lastRes['damage'])['impale'],
         'monsters': monsters
             .map((s) => <String, Object?>{
                   'id': s['actorId'] ?? s['id'],
@@ -3482,29 +3493,31 @@ extension RoomHostActionsCombat on RoomHost {
     if (expr.isEmpty) {
       expr = jsStr(raWeaponDamageExpr(asMap(st['weapon'])['damage'], rules)['expr']);
     }
-    // 2026-12-09 审计 P2-5：延迟选目标时要用**所选怪物槽**的护甲，
-    // 不能沿用申请时旧目标的 armor。
+    // 2026-12-09 审计 P2-5：延迟选目标时要用**所选怪物槽**的护甲。
     final armor = raNum(slot['armor'], raNum(st['armor'], 0));
-    final res = rules?.rollExpr(expr, rng);
-    if (res == null || res['ok'] != true) {
-      pushInto(out, sysTo(seat, '武器伤害式结算失败'));
-      state['opposed'] = null;
-      return out;
-    }
-    final dbRoll = rules?.rollDamageBonus(st['db'], rng);
-    var dbTotal = raNum(dbRoll?['total'], 0);
-    if (st['dbHalf'] == true) dbTotal = dbTotal ~/ 2;
-    var raw = raNum(res['total'], 0) + dbTotal;
-    var impale = false;
+    // A02/A03：伤害已在攻击结算时按规则掷定（含极难/大成功取最大、贯穿追加），
+    // 这里只按所选目标护甲扣减，绝不重掷。
+    var raw = raNum(st['dmgRaw'], -1);
+    var impale = st['dmgImpale'] == true;
     final win = asMap(st['win']);
     final aLevel = raFinite(asMap(win['a'])['level']);
-    if (st['pierce'] == true &&
-        aLevel != null &&
-        (aLevel == 4 || aLevel == 5)) {
-      final imp = rules?.impaleDamage(expr, st['db'], rng, st['dbHalf'] == true);
-      if (imp != null && imp['ok'] == true) {
-        raw = raNum(imp['raw'], raw);
-        impale = true;
+    if (raw < 0) {
+      final res = rules?.rollExpr(expr, rng);
+      if (res == null || res['ok'] != true) {
+        pushInto(out, sysTo(seat, '武器伤害式结算失败'));
+        state['opposed'] = null;
+        return out;
+      }
+      final dbRoll = rules?.rollDamageBonus(st['db'], rng);
+      var dbTotal = raNum(dbRoll?['total'], 0);
+      if (st['dbHalf'] == true) dbTotal = dbTotal ~/ 2;
+      raw = raNum(res['total'], 0) + dbTotal;
+      if (st['pierce'] == true && aLevel != null && (aLevel == 4 || aLevel == 5)) {
+        final imp = rules?.impaleDamage(expr, st['db'], rng, st['dbHalf'] == true);
+        if (imp != null && imp['ok'] == true) {
+          raw = raNum(imp['raw'], raw);
+          impale = true;
+        }
       }
     }
     final applied = (raw - armor) > 0 ? raw - armor : 0;

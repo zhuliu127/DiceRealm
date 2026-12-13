@@ -147,6 +147,9 @@ Map<String, Object?> reduceRoomState(
         if (p.containsKey('critMax')) 'critMax': p['critMax'],
         if (p.containsKey('fumbleMin')) 'fumbleMin': p['fumbleMin'],
         if (p.containsKey('pushed')) 'pushed': p['pushed'],
+        // A06：施救 / 精神分析等「不可花幸运」的检定标记必须落进 state，
+        //      否则 checkLuck 从 state.dice 取记录时看不到该键，仍会放行幸运。
+        if (p.containsKey('noLuck')) 'noLuck': p['noLuck'],
         if (p.containsKey('luckSpent')) 'luckSpent': p['luckSpent'],
         if (p.containsKey('luckFrom')) 'luckFrom': p['luckFrom'],
         if (p.containsKey('pushFrom')) 'pushFrom': p['pushFrom'],

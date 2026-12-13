@@ -1375,7 +1375,9 @@ extension RoomHostActionsSheet on RoomHost {
         ? sanCycleStart
         : (maxSanForIndef != null && maxSanForIndef > 0 ? maxSanForIndef.toInt() : 0);
     final oneFifth = threshBase > 0 ? (threshBase / 5).ceil() : 0;
+    final tmpThisEvent = loss >= 5 && !isPotential;
     final relapseNow = loss > 0 &&
+        !tmpThisEvent &&
         ((isPotential && fadedArmed) || (oneFifth > 0 && lossTotal >= oneFifth));
     if (relapseNow) {
       /* 状态迁移走唯一实现 madness_state#nextMentalState：
@@ -1564,7 +1566,7 @@ extension RoomHostActionsSheet on RoomHost {
       pushInto(out, emit(RoomEvt.log, <String, Object?>{
         'seat': jsStr(m['seat']),
         'kind': 'check',
-        'text': '$who SAN 大失败，按规则书追加理智损失：$dice = ${loss.toInt()}，'
+        'text': '$who SAN 大失败，KP 手动追加理智损失：$dice = ${loss.toInt()}，'
             'SAN ${san.toInt()} → ${after.toInt()}',
         'at': now(),
       }, vis: RoomVis.public));
@@ -1715,6 +1717,13 @@ extension RoomHostActionsSheet on RoomHost {
         return out;
       }
     }
+    // B03：施救无论成败都占用「本回合已施救」，防止靠无限重试刷成功。
+    if (roundA >= 1) {
+      final mA0 = asMap(state['meta']);
+      final aR0 = <String, Object?>{...asMap(mA0['aidRound'])};
+      aR0[targetSeat] = roundA;
+      mA0['aidRound'] = aR0;
+    }
     // P17（KP-6 追加裁决）：KP 表单手填的「检定数值」优先；不带 `base`
     // （老载荷 / 玩家申请）时原样回落角色卡技能值，行为逐字不变。
     final base = (bySeat == kHostSeat
@@ -1743,6 +1752,7 @@ extension RoomHostActionsSheet on RoomHost {
       'expr': '1D100',
       'label': '施救·$skill 检定（对 ${raNum(base, 0).toInt()}）',
       'result': chk,
+      'noLuck': true,
     }));
     if (chk['passed'] != true) {
       pushInto(out, emit(RoomEvt.log, <String, Object?>{

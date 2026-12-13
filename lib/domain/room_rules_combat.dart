@@ -145,6 +145,26 @@ Map<String, Object?> _advanceTurn(
 ///   · 远程目标不能反击（fightback 降级为 dodge）；
 ///   · 贯穿：攻击方极难/大成功时伤害取最大值并追加一次伤害骰；
 ///   · 护甲在应用前扣除，最低 0。
+Map<String, Object?> _declaredCheckResult(int level) {
+  final int value = switch (level) {
+    5 => 1,
+    4 => 20,
+    3 => 50,
+    2 => 51,
+    0 => 99,
+    _ => 100,
+  };
+  return <String, Object?>{
+    'value': value,
+    'passed': level >= 2,
+    'level': level,
+    'levelText': CocRules.LEVEL_TEXT['$level'],
+    'critical': level == 5,
+    'fumble': level <= -1,
+    'target': value,
+  };
+}
+
 Map<String, Object?> _resolveAttack(Map<String, Object?> o) {
   final attackSpec = asMap(o['attack']);
   final defenseSpec = asMap(o['defense']);
@@ -180,17 +200,23 @@ Map<String, Object?> _resolveAttack(Map<String, Object?> o) {
   // ② 防御方检定（闪避 / 反击都按常规难度）
   Map<String, Object?>? defense;
   if (mode != 'none') {
-    final defLabel = defenseSpec['name'];
-    defense = _check(<String, Object?>{
-      'base': _num(defenseSpec['value']),
-      'difficulty': 'regular',
-      'kind': 'combat',
-      'label': jsTruthy(defLabel) ? defLabel : (mode == 'dodge' ? '闪避' : '反击'),
-      'value': defenseSpec['roll'],
-      'rng': o['rng'],
-      'critMax': o['critMax'],
-      'fumbleMin': o['fumbleMin'],
-    });
+    final dl = defenseSpec['declaredLevel'];
+    if (dl is num) {
+      // A01：KP 直接判定防守方等级时按等级构造结果，避免伪造骰值被大成功判定命中。
+      defense = _declaredCheckResult(dl.toInt());
+    } else {
+      final defLabel = defenseSpec['name'];
+      defense = _check(<String, Object?>{
+        'base': _num(defenseSpec['value']),
+        'difficulty': 'regular',
+        'kind': 'combat',
+        'label': jsTruthy(defLabel) ? defLabel : (mode == 'dodge' ? '闪避' : '反击'),
+        'value': defenseSpec['roll'],
+        'rng': o['rng'],
+        'critMax': o['critMax'],
+        'fumbleMin': o['fumbleMin'],
+      });
+    }
   }
 
   // 结局判定（模式敏感的 opposedAttack 自己跑完重掷循环）

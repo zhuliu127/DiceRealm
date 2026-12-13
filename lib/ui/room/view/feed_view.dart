@@ -283,7 +283,22 @@ FeedCheckAction? checkActionOf(
   final target = _finiteNum(d['target']);
   if (value == null || target == null) return null;
   final need = (value - target).toInt();
-  final failed = levelKey == 'fail';
+  final passedRaw = d['passed'];
+  // 成功与否以「本次难度要求」判定：level 是成功等级（-1..5），required 是本次
+  // 难度需要的等级（regular=2 / hard=3 / extreme=4 / critical=5）。旧实现只看
+  // levelKey=='fail'，会把「困难检定掷出常规成功」误当成已通过，缺失幸运按钮。
+  const levelRank = <String, int>{
+    'fumble': -1,
+    'fail': 0,
+    'regular': 2,
+    'hard': 3,
+    'extreme': 4,
+    'critical': 5,
+  };
+  final requiredRank = (_finiteNum(d['required']) ?? 2).toInt();
+  final failed = passedRaw is bool
+      ? !passedRaw
+      : (levelRank[levelKey] ?? 0) < requiredRank;
   final kind = roomText(d['kind']);
   const pushableKinds = <String>{'skill', 'attribute', 'characteristic'};
   // 与规则层 `_luckForbidden` 同表：幸运点不能用来改幸运 / 理智 / 伤害类检定。
@@ -294,14 +309,18 @@ FeedCheckAction? checkActionOf(
     'sanloss',
     'damage',
   };
+  // 已推动过、或该检定被标记不可花幸运（施救/精神分析等），都不再给幸运入口。
   final luckAmount = failed &&
           need > 0 &&
           luck >= need &&
+          !jsTruthy(d['pushed']) &&
+          !jsTruthy(d['noLuck']) &&
           !luckForbiddenKinds.contains(kind)
       ? need
       : 0;
   final canPush = failed &&
       !jsTruthy(d['pushed']) &&
+      !jsTruthy(d['noLuck']) &&
       pushableKinds.contains(kind.isEmpty ? 'skill' : kind);
   if (luckAmount <= 0 && !canPush) return null;
   return FeedCheckAction(

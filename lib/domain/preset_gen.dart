@@ -1570,13 +1570,54 @@ Character? _build([PresetOptions? options]) {
      不能因此把 AI 好不容易配出来的人物性格丢掉、退回随机掷骰。 */
   Map<String, Object?> attrs;
   final pfAttrs = pf['attributes'];
+  final aiMode = jsTruthy(pf['fromAI']);
   final externalOk =
       jsTruthy(pfAttrs) &&
-      (jsTruthy(pf['fromAI'])
-          ? attrsFromAi(asMap(pfAttrs))
-          : attrsUsable(asMap(pfAttrs)));
+      (aiMode ? attrsFromAi(asMap(pfAttrs)) : attrsUsable(asMap(pfAttrs)));
+  var aiPartial = false;
   if (externalOk) {
     attrs = <String, Object?>{...c.attributes, ...asMap(pfAttrs)};
+  } else if (aiMode && jsTruthy(pfAttrs)) {
+    // B06：AI 只填了部分属性（或某几项超出 15–90/5 的倍数）时，不再整组丢弃改掷，
+    // 而是保留每一项合法值、其余补掷，避免「AI 精心配的人设被整盘随机」。
+    // 仅「合法」(15–90 且 5 的倍数) 的属性才沿用；一项都不合法时完全回退随机掷骰
+    // （与旧行为逐位一致，保证预设卡 fixture / 回归不漂移）。
+    final given = asMap(pfAttrs);
+    bool okVal(Object? v) {
+      if (!jsTruthy(v)) return false;
+      final n = jsNum(v);
+      return n >= 15 && n <= 90 && n % 5 == 0;
+    }
+
+    const keys = <String>['str', 'con', 'siz', 'dex', 'app', 'int', 'pow', 'edu'];
+    var okCount = 0;
+    var okSum = 0;
+    for (final k in keys) {
+      if (okVal(given[k])) {
+        okCount++;
+        okSum += jsNum(given[k]).toInt();
+      }
+    }
+    final luckOk = okVal(given['luck']);
+    // 八项全给了却总和 < 200：判为「想用最低值绕过规则」，整组回退掷骰
+    // （与 attrsFromAi 的 sum>=200 口径一致；部分缺项时只沿用合法项）。
+    final hasAny = okCount > 0 || luckOk;
+    final bypassMin = okCount == keys.length && okSum < 200;
+    if (!hasAny || bypassMin) {
+      var rolled = _rollAttributes();
+      for (var t = 1; t < 60 && !attrsUsable(rolled); t++) {
+        rolled = _rollAttributes();
+      }
+      attrs = rolled;
+    } else {
+      final base = _rollAttributes();
+      for (final k in keys) {
+        if (okVal(given[k])) base[k] = jsNum(given[k]).toInt();
+      }
+      if (okVal(given['luck'])) base['luck'] = jsNum(given['luck']).toInt();
+      attrs = base;
+      aiPartial = true;
+    }
   } else {
     var rolled = _rollAttributes();
     for (var t = 1; t < 60 && !attrsUsable(rolled); t++) {
@@ -1590,7 +1631,11 @@ Character? _build([PresetOptions? options]) {
     <String, Object?>{
       'at': nowMillis(),
       'mode': 'random',
-      'note': jsTruthy(pf['fromAI']) ? 'AI 车卡自动生成' : '第 0 步预设卡自动掷骰',
+      'note': aiMode
+          ? (aiPartial
+              ? 'AI 车卡自动生成（部分属性沿用 AI，其余补掷）'
+              : 'AI 车卡自动生成')
+          : '第 0 步预设卡自动掷骰',
       'attrs': <String, Object?>{...attrs},
     },
   ];

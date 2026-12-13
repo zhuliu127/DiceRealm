@@ -207,8 +207,13 @@ Map<String, Object?> _rollDamageBonus(Object? dbStr, [JsRng? rng]) {
 
 /// 骰式的理论最大值（贯穿武器「极难成功取最大值」用）。非法骰式返回 0。
 int _maxOfExpr(Object? expr) {
-  final p = _parseExpr(expr);
-  if (p['ok'] != true) return 0;
+  final Map<String, Object?> p =
+      expr is Map ? asMap(expr) : _parseExpr(expr);
+  if (p['terms'] == null) {
+    final inner = p['expr'];
+    if (inner != null && !identical(inner, expr)) return _maxOfExpr(inner);
+    return 0;
+  }
   var total = 0;
   for (final tRaw in asList(p['terms'])) {
     final t = asMap(tRaw);
@@ -216,8 +221,11 @@ int _maxOfExpr(Object? expr) {
     final count = _num(t['count']);
     if (count == 0) {
       total += sign * _num(t['constant']);
+    } else if (sign < 0) {
+      // 负骰项（如 -1D4）取每颗骰最小值 1，才是整条表达式的理论最大值。
+      total -= count;
     } else {
-      total += sign * count * _num(t['sides']);
+      total += count * _num(t['sides']);
     }
   }
   return total;

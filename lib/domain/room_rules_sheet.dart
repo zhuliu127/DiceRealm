@@ -78,8 +78,12 @@ Map<String, Object?> _resolveSanCheck(Map<String, Object?> opts) {
     final int mx = _maxOfExpr(branch);
     if (mx > 0) {
       rolled = <String, Object?>{
+        ...rolled,
         'ok': true,
         'total': mx,
+        'rolls': <Object?>[
+          <String, Object?>{'count': 1, 'sides': mx, 'sign': 1, 'dice': <int>[mx]},
+        ],
         'detail': '大失败：取最大损失 $mx',
       };
     }

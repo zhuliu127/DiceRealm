@@ -394,16 +394,15 @@ void main() {
             luck: 99),
         isNull,
       );
-      // 已被推动过：推动按钮消失，但**花幸运仍可用**（推动出来的结果也可以花点数）
-      final pushedAction = checkActionOf(
-        diceItem(pushed: true),
-        mySeat: 'p1',
-        role: RoomRole.player,
-        isLatestOfSeat: true,
-        luck: 99,
+      // 已被推动过：推动按钮消失，且**花幸运也不可用**（规则书：推动出来的结果不能花幸运点）
+      expect(
+        checkActionOf(diceItem(pushed: true),
+            mySeat: 'p1',
+            role: RoomRole.player,
+            isLatestOfSeat: true,
+            luck: 99),
+        isNull,
       );
-      expect(pushedAction, isNotNull);
-      expect(pushedAction!.canPush, isFalse);
       // 理智检定（幸运不可改）
       expect(
         checkActionOf(diceItem(kind: 'san'),

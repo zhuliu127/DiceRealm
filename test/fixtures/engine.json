@@ -3105,7 +3105,7 @@
      "maxHP": 10,
      "currentMP": 10,
      "maxMP": 10,
-     "currentSAN": 50,
+     "currentSAN": 0,
      "maxSAN": 0,
      "currentLuck": 50,
      "body": "正常",

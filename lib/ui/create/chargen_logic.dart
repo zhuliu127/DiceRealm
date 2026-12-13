@@ -527,6 +527,20 @@ int ageOf(Character card) => jsNum(card.basicInfo['age']);
 void setAge(Character card, Object? value) {
   card.basicInfo['age'] = value;
   card.raw['age'] = value;
+  // A07：年龄改小后允许的教育检定次数变少，超出部分作废（保留最早做的几次）。
+  final p = ensureEduProgress(card);
+  final log = asList(p['log']);
+  final allow = eduCheckAllowanceOf(card);
+  if (log.length > allow) {
+    final keep = log.sublist(0, allow);
+    p['log'] = keep;
+    p['done'] = keep.length;
+    var bonus = 0;
+    for (final row in keep) {
+      bonus += jsNum(asMap(row)['gain']);
+    }
+    p['bonus'] = bonus;
+  }
 }
 
 /* ============================================================
