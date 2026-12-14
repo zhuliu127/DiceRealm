@@ -13,7 +13,10 @@
     <uses-permission android:name="android.permission.CHANGE_WIFI_MULTICAST_STATE" />
     <!-- 应用内下载新版本 APK 后拉起系统安装器 -->
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
+    <!-- 2.51.44：公网中继/云分享可改裸 IP 的 http:// 地址（如
+         http://203.0.113.10/room）。Android 9+ 默认禁明文 HTTP。 -->
     <application
+        android:usesCleartextTraffic="true"
         android:label="骰境TRPG"
         android:name="${applicationName}"
         android:icon="@mipmap/ic_launcher">

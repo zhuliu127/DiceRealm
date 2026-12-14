@@ -32,10 +32,63 @@ class HttpResult {
   bool get ok => error == null && status >= 200 && status < 300;
 }
 
+/// 判一个错误文本是否属于 TLS 握手失败（自签证书 / 证书不匹配等）。
+///
+/// 2.51.44：用户把公网服务地址换成裸 IP 的 `http://203.0.113.10/...` 后，
+/// 设置里还留着旧的 `https://` 前缀，客户端拿到的是
+/// `HandshakeException ... CERTIFICATE_VERIFY_FAILED`。裸 IP 的公网服务
+/// 八成就是 http：命中握手失败时同址换 http 再试一次（不预先降级 https）。
+bool isTlsHandshakeErrorText(String error) =>
+    error.contains('HandshakeException') ||
+    error.contains('CERTIFICATE_VERIFY_FAILED') ||
+    error.contains('SSL handshake failed');
+
+/// https → http 的同址回退地址；非 https 返回 null。
+String? httpFallbackUrl(String url) =>
+    url.toLowerCase().startsWith('https://')
+        ? 'http://${url.substring(8)}'
+        : null;
+
 /// 发一次请求。
 ///
 /// [client] 由调用方持有（要取消就 close 它）；不传则内部临时建一个并在结束时关闭。
 Future<HttpResult> httpRequest(
+  String url,
+  String method,
+  Map<String, String> headers,
+  String body, {
+  required Duration timeout,
+  HttpClient? client,
+}) async {
+  final HttpResult first = await _httpRequestOnce(
+    url,
+    method,
+    headers,
+    body,
+    timeout: timeout,
+    client: client,
+  );
+  if (first.error != null && isTlsHandshakeErrorText(first.error!)) {
+    final String? alt = httpFallbackUrl(url);
+    if (alt != null) {
+      final HttpResult second = await _httpRequestOnce(
+        alt,
+        method,
+        headers,
+        body,
+        timeout: timeout,
+        client: client,
+      );
+      if (second.error == null) return second;
+      return HttpResult.fail(
+        '${first.error}；改用 $alt 重试仍失败：${second.error}',
+      );
+    }
+  }
+  return first;
+}
+
+Future<HttpResult> _httpRequestOnce(
   String url,
   String method,
   Map<String, String> headers,

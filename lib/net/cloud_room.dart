@@ -42,6 +42,7 @@ import '../domain/room_model_host_intent.dart' show RoomHostIntent;
 import '../domain/room_ports.dart' show AttachPeerResult;
 import '../domain/room_types.dart' show RoomIntent, RoomRole, SendPlan;
 import 'room_frame.dart';
+import 'http_io.dart' show isTlsHandshakeErrorText, httpFallbackUrl;
 import '../domain/safe.dart';
 
 // ------------------------------------------------------------
@@ -78,6 +79,29 @@ class IoCloudHttpTransport implements CloudHttpTransport {
 
   @override
   Future<CloudHttpResponse> postJson(
+    Uri url,
+    Map<String, Object?> body,
+  ) async {
+    final CloudHttpResponse first = await _postOnce(url, body);
+    // 2.51.44：https 地址握手失败时同址换 http 再试一次（用户把中继地址
+    // 改成了裸 IP 的 http://，设置里可能还留着 https:// 前缀）。
+    if (first.error.isNotEmpty && isTlsHandshakeErrorText(first.error)) {
+      final String? alt = httpFallbackUrl(url.toString());
+      if (alt != null) {
+        final CloudHttpResponse second = await _postOnce(Uri.parse(alt), body);
+        if (second.error.isEmpty) return second;
+        return CloudHttpResponse(
+          ok: false,
+          status: second.status,
+          json: second.json,
+          error: '${first.error}；改用 $alt 重试仍失败：${second.error}',
+        );
+      }
+    }
+    return first;
+  }
+
+  Future<CloudHttpResponse> _postOnce(
     Uri url,
     Map<String, Object?> body,
   ) async {
@@ -146,6 +170,17 @@ class WsCloudSocket implements CloudSocket {
   Future<void> connect(String url) async {
     // ★ 2.51.8 审计 P2：重复 connect 必须先关旧连接与订阅，否则双监听。
     await close();
+    try {
+      await _connectOnce(url);
+    } catch (e) {
+      // 2.51.44：wss 握手失败 → 同址 ws 再试一次（裸 IP 的 http 中继）。
+      final String? alt = wsFallbackUrl(url);
+      if (alt == null || !isTlsHandshakeErrorText('$e')) rethrow;
+      await _connectOnce(alt);
+    }
+  }
+
+  Future<void> _connectOnce(String url) async {
     final WebSocket ws = await WebSocket.connect(url).timeout(timeout);
     _ws = ws;
     ws.listen(
@@ -307,6 +342,14 @@ String cloudWsUrl(
       'd': d,
     },
   ).toString();
+}
+
+/// wss → ws 的同址回退地址（也接受 https → http）；非加密地址返回 null。
+String? wsFallbackUrl(String url) {
+  final String l = url.toLowerCase();
+  if (l.startsWith('wss://')) return 'ws://${url.substring(6)}';
+  if (l.startsWith('https://')) return 'http://${url.substring(8)}';
+  return null;
 }
 
 // ------------------------------------------------------------
