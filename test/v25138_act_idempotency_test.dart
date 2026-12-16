@@ -6,8 +6,6 @@
 // 两帧同 id ⇒ 只结算一次，且服务端 duplicateActs 记 1。
 // ============================================================
 
-import 'dart:async';
-
 import 'package:dice_realm/domain/js_compat.dart' show asMap;
 import 'package:dice_realm/net/lan_client.dart';
 import 'package:dice_realm/net/lan_server.dart';

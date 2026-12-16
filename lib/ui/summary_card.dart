@@ -8,6 +8,8 @@
 
 import 'package:flutter/material.dart';
 
+import '../domain/dnd5e/dnd5e_data.dart';
+import '../domain/dnd5e/dnd5e_rules.dart' show Dnd5e, dnd5eSigned;
 import '../domain/js_compat.dart';
 import '../domain/rule_registry.dart' show RuleRegistry;
 import '../theme.dart';
@@ -121,6 +123,9 @@ class SummaryCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final s = summary;
+    if (jsStr(s['ruleSystemId']) == Dnd5e.id) {
+      return _buildDnd5e(context, s);
+    }
     final attrs = asMap(s['attrs']);
     final topSkills = asList(s['topSkills']).map(asMap).toList();
 
@@ -425,6 +430,262 @@ class SummaryCard extends StatelessWidget {
       ),
     ),
   );
+
+  Widget _buildDnd5e(BuildContext context, Map<String, Object?> s) {
+    final attrs = asMap(s['attrs']);
+    final mods = asMap(s['mods']);
+    final profSkills = asList(s['profSkills']).map(asMap).toList();
+    final spells = asList(s['spells']).map(jsStr).toList();
+    final subclass = jsStr(s['subclassName']);
+
+    return Container(
+      decoration: BoxDecoration(
+        color: Palette.surface,
+        borderRadius: BorderRadius.circular(Radii.md),
+        border: Border.all(color: Palette.gold.withValues(alpha: 0.28)),
+      ),
+      clipBehavior: Clip.antiAlias,
+      child: Stack(
+        children: <Widget>[
+          const Positioned.fill(child: _CardFaceBackdrop()),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(14, 12, 14, 12),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: <Widget>[
+                Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: <Widget>[
+                    Container(
+                      width: 20,
+                      height: 20,
+                      alignment: Alignment.center,
+                      decoration: BoxDecoration(
+                        color: Palette.surface2,
+                        borderRadius: BorderRadius.circular(5),
+                        border: Border.all(color: Palette.border),
+                      ),
+                      child: Text(
+                        '${index + 1}',
+                        style: TextStyle(fontSize: 11, color: Palette.textDim),
+                      ),
+                    ),
+                    const SizedBox(width: 10),
+                    _Avatar(summary: s),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: <Widget>[
+                          Row(
+                            children: <Widget>[
+                              Flexible(
+                                child: Text(
+                                  jsStr(s['name']),
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: TextStyle(
+                                    fontSize: 17,
+                                    fontWeight: FontWeight.w600,
+                                    fontFamily: serifFamily,
+                                    color: Palette.text,
+                                    letterSpacing: 0.5,
+                                  ),
+                                ),
+                              ),
+                              const SizedBox(width: 6),
+                              _Badge(
+                                key: const Key('summary_rule_badge'),
+                                text: RuleRegistry.shortNameOf(
+                                  jsStr(s['ruleSystemId']),
+                                ),
+                                color: Palette.arcane,
+                              ),
+                            ],
+                          ),
+                          const SizedBox(height: 3),
+                          Text(
+                            '${s['gender']} · ${s['age']} 岁 · ${s['race']} · ${s['alignment']}',
+                            style: TextStyle(
+                              fontSize: 12,
+                              color: Palette.textMute,
+                            ),
+                          ),
+                          Text(
+                            '背景：${s['backgroundName']}'
+                            '${jsTruthy(s['world']) ? ' · ${s['world']}' : ''}',
+                            style: TextStyle(
+                              fontSize: 12,
+                              color: Palette.textMute,
+                            ),
+                          ),
+                          const SizedBox(height: 6),
+                          Wrap(
+                            spacing: 5,
+                            runSpacing: 5,
+                            children: <Widget>[
+                              _Badge(
+                                text:
+                                    'Lv.${s['level']} ${s['className']}${subclass.isNotEmpty ? ' ($subclass)' : ''}',
+                                color: Palette.gold,
+                              ),
+                              _Badge(
+                                text: 'AC ${s['ac']}',
+                                color: Palette.arcane,
+                              ),
+                              _Badge(
+                                text: 'HP ${s['hp']}',
+                                color: Palette.teal,
+                              ),
+                              _Badge(
+                                text: '先攻 ${s['initiative']}',
+                                color: Palette.textDim,
+                              ),
+                            ],
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 10),
+                HairLine(),
+                const SizedBox(height: 10),
+                _label('六维属性与调整值'),
+                Wrap(
+                  spacing: 6,
+                  runSpacing: 6,
+                  children: <Widget>[
+                    for (final k in dnd5eAbilityKeys)
+                      Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 7,
+                          vertical: 3,
+                        ),
+                        decoration: BoxDecoration(
+                          color: Palette.surface2,
+                          borderRadius: BorderRadius.circular(6),
+                          border: Border.all(color: Palette.border),
+                        ),
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: <Widget>[
+                            Text(
+                              dnd5eAbilityAbbr(k),
+                              style: TextStyle(
+                                fontSize: 9.5,
+                                color: Palette.textMute,
+                                letterSpacing: 0.4,
+                              ),
+                            ),
+                            const SizedBox(width: 4),
+                            Text(
+                              '${jsNum(attrs[k])} (${dnd5eSigned(jsNum(mods[k]))})',
+                              style: TextStyle(
+                                fontSize: 12,
+                                color: Palette.textDim,
+                                fontWeight: FontWeight.w600,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                  ],
+                ),
+                const SizedBox(height: 10),
+                _label('战斗与衍生'),
+                Text(
+                  '熟练加值 ${s['pb']}　生命骰 ${s['hitDice']}　速度 ${s['speed']}尺　'
+                  '被动察觉 ${s['passivePerception']}　金币 ${s['gp']} GP'
+                  '${jsNum(s['spellSaveDC']) > 0 ? '　法术DC ${s['spellSaveDC']} / 攻击 ${s['spellAttackBonus']}' : ''}',
+                  style: TextStyle(
+                    fontSize: 11.5,
+                    color: Palette.textMute,
+                    height: 1.8,
+                  ),
+                ),
+                if (profSkills.isNotEmpty) ...<Widget>[
+                  const SizedBox(height: 10),
+                  _label('熟练技能'),
+                  Wrap(
+                    spacing: 5,
+                    runSpacing: 5,
+                    children: <Widget>[
+                      for (final sk in profSkills)
+                        _Badge(
+                          text:
+                              '${sk['expertise'] == true ? '◆ ' : ''}${sk['name']} ${sk['total']}',
+                          color: Palette.gold,
+                        ),
+                    ],
+                  ),
+                ],
+                if (spells.isNotEmpty) ...<Widget>[
+                  const SizedBox(height: 10),
+                  _label('戏法与法术'),
+                  Text(
+                    spells.join('、'),
+                    style: TextStyle(
+                      fontSize: 11.5,
+                      color: Palette.textMute,
+                      height: 1.7,
+                    ),
+                  ),
+                ],
+                const SizedBox(height: 10),
+                _label('性格与背景'),
+                Text(
+                  '外貌：${s['look']}\n性格：${s['traits']}\n理想：${s['ideology']}\n'
+                  '牵绊：${s['bonds']}　缺陷：${s['flaws']}\n'
+                  '故事：${s['backstory']}',
+                  style: TextStyle(
+                    fontSize: 11.5,
+                    color: Palette.textMute,
+                    height: 1.75,
+                  ),
+                ),
+                const SizedBox(height: 10),
+                _label('装备'),
+                Text(
+                  '武器：${_join(s['weapons'])}　护甲：${_join(s['armors'])}　行囊：${_join(s['items'])}',
+                  style: TextStyle(
+                    fontSize: 11.5,
+                    color: Palette.textMute,
+                    height: 1.75,
+                  ),
+                ),
+                if (onUseThis != null || onContinueEdit != null) ...<Widget>[
+                  const SizedBox(height: 11),
+                  Row(
+                    children: <Widget>[
+                      if (onUseThis != null)
+                        Expanded(
+                          child: FilledButton(
+                            key: Key('result_use_this$keySuffix'),
+                            onPressed: onUseThis,
+                            child: const Text('就用这张'),
+                          ),
+                        ),
+                      if (onUseThis != null && onContinueEdit != null)
+                        const SizedBox(width: 10),
+                      if (onContinueEdit != null)
+                        Expanded(
+                          child: OutlinedButton(
+                            key: Key('result_continue_edit$keySuffix'),
+                            onPressed: onContinueEdit,
+                            child: const Text('继续完善'),
+                          ),
+                        ),
+                    ],
+                  ),
+                ],
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
 }
 
 /// 头像：自动生成的是 SVG dataURI，Flutter 不认 SVG，所以只画一个占位徽章

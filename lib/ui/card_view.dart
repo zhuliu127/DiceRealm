@@ -6,6 +6,8 @@
 // ============================================================
 
 import 'package:dice_realm/domain/character.dart';
+import 'package:dice_realm/domain/dnd5e/dnd5e_rules.dart'
+    show Dnd5e, dnd5eLevelOf, dnd5eSigned;
 import 'package:dice_realm/domain/js_compat.dart';
 import 'package:dice_realm/domain/occupation.dart';
 import 'package:dice_realm/repo/avatar_store.dart' show localAvatarRel;
@@ -27,6 +29,14 @@ String _disp(Object? v) {
 }
 
 String occupationLabel(Character c) {
+  if (c.ruleSystemId == Dnd5e.id) {
+    final race = _disp(c.basicInfo['raceName']);
+    final cls = _disp(c.basicInfo['className']);
+    final lv = dnd5eLevelOf(c);
+    final racePart = race.isEmpty ? '未选种族' : race;
+    final clsPart = cls.isEmpty ? '未选职业' : cls;
+    return '$racePart · $clsPart Lv.$lv';
+  }
   final occ = getOccupationById(c.occupationId);
   if (occ != null) return _disp(occ['name']);
   final txt = _disp(c.basicInfo['occupationName']);
@@ -50,6 +60,10 @@ String pairLabel(Object? cur, Object? max) => '${jsNum(cur)} / ${jsNum(max)}';
 
 String hpLabel(Character c) =>
     pairLabel(c.status['currentHP'], c.status['maxHP']);
+String acLabel(Character c) => '${jsNum(c.derivedStats['ac'])}';
+String initiativeLabel(Character c) =>
+    dnd5eSigned(jsNum(c.derivedStats['initiative']));
+String speedLabel(Character c) => '${jsNum(c.derivedStats['speed'])}尺';
 String mpLabel(Character c) =>
     pairLabel(c.status['currentMP'], c.status['maxMP']);
 String sanLabel(Character c) =>

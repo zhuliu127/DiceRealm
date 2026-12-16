@@ -13,6 +13,7 @@
 //   聚合与查找，绝不复制字面量。占位项如实标注 available=false「未开放」。
 // ============================================================
 
+import 'dnd5e/dnd5e_rules.dart' show Dnd5e;
 import 'rules_coc7.dart' show Coc7;
 
 /// 一条规则系统的元信息。
@@ -64,12 +65,12 @@ class RuleRegistry {
   );
 
   static const RuleMeta dnd5e = RuleMeta(
-    id: 'dnd5e',
-    name: '龙与地下城 第五版',
-    shortName: 'DND 5E',
-    rulebook: '占位项 · 规则层尚未实现',
-    available: false,
-    description: '另一套经典的奇幻跑团规则。占位项，规则层尚未实现。',
+    id: Dnd5e.id,
+    name: Dnd5e.name,
+    shortName: Dnd5e.shortName,
+    rulebook: Dnd5e.rulebook,
+    available: Dnd5e.available,
+    description: Dnd5e.description,
   );
 
   static const RuleMeta custom = RuleMeta(
@@ -85,10 +86,10 @@ class RuleRegistry {
   static const List<RuleMeta> all = <RuleMeta>[coc7, dnd5e, custom];
 
   /// 未开放占位项（`step_rules.dart` 里如实展示为「敬请期待」）。
-  static const List<RuleMeta> placeholders = <RuleMeta>[dnd5e, custom];
+  static const List<RuleMeta> placeholders = <RuleMeta>[custom];
 
   /// 已开放、真正可选的规则。
-  static const List<RuleMeta> availableRules = <RuleMeta>[coc7];
+  static const List<RuleMeta> availableRules = <RuleMeta>[coc7, dnd5e];
 
   static RuleMeta get defaultRule => coc7;
 

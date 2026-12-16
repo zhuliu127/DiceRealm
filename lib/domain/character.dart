@@ -16,6 +16,7 @@
 
 import 'dart:math' as math;
 
+import 'dnd5e/dnd5e_rules.dart' show Dnd5e, newDnd5eCharacter;
 import 'js_compat.dart';
 
 /// 精神状态的「正常」项。多选里它是特殊互斥项（选了就代表没有任何异常）。
@@ -89,6 +90,7 @@ Map<String, Object?> defaultSettings() {
 /// 全新的空白角色卡（`store.js#newCharacter`）。
 /// 新建时必须走这里，绝不能复用上一张卡的数据。
 Map<String, Object?> newCharacter([String? ruleSystemId]) {
+  if (ruleSystemId == Dnd5e.id) return newDnd5eCharacter();
   final now = nowMillis();
   return <String, Object?>{
     'id': uid(),

@@ -20,6 +20,7 @@
 // ============================================================
 
 import 'package:dice_realm/domain/character.dart';
+import 'package:dice_realm/domain/dnd5e/dnd5e_rules.dart' show Dnd5e;
 import 'package:dice_realm/domain/engine.dart';
 import 'package:dice_realm/domain/js_compat.dart';
 import 'package:dice_realm/domain/madness.dart' as mad;
@@ -122,13 +123,16 @@ void setStatusNumber(Character c, String field, int value) {
 ///   · `status` 里**根本没有**这个键 → 一律不标记（新卡 / 老卡按旧版语义补满）。
 void applyExplicitStatusMarks(Character c) {
   final st = c.status;
-  for (final field in <String>['currentHP', 'currentMP', 'currentSAN']) {
+  final fields = c.ruleSystemId == Dnd5e.id
+      ? const <String>['currentHP']
+      : const <String>['currentHP', 'currentMP', 'currentSAN'];
+  for (final field in fields) {
     if (!st.containsKey(field)) continue;
     final v = jsParseInt(st[field]);
     if (v == null) continue;
     if (v == 0) setStatusNumber(c, field, 0);
   }
-  if (st.containsKey('currentLuck')) {
+  if (c.ruleSystemId != Dnd5e.id && st.containsKey('currentLuck')) {
     final v = jsParseInt(st['currentLuck']);
     if (v != null && v != clamp(jsNum(c.attributes['luck']), 0, 99)) {
       setStatusNumber(c, 'currentLuck', v);
@@ -240,9 +244,10 @@ class RipPending {
 RipPending ripPending(Character c) {
   final st = c.status;
   final hpDown = jsNum(st['currentHP']) <= 0 || jsNum(st['maxHP']) <= 0;
-  final sanDown = jsNum(st['currentSAN']) <= 0 || jsNum(st['maxSAN']) <= 0;
+  final isDnd = c.ruleSystemId == Dnd5e.id;
+  final sanDown = !isDnd && (jsNum(st['currentSAN']) <= 0 || jsNum(st['maxSAN']) <= 0);
   final mental = asList(st['mental']).map(jsStr);
-  final flagged = jsStr(st['body']) == '死亡' || mental.contains(mentalPermanent);
+  final flagged = jsStr(st['body']) == '死亡' || (!isDnd && mental.contains(mentalPermanent));
   return RipPending(hpDown: hpDown, sanDown: sanDown, flagged: flagged);
 }
 

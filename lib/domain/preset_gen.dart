@@ -32,6 +32,8 @@ import 'combat_skill_map.dart';
 import 'data/armors.dart';
 import 'data/assets.dart';
 import 'data/weapons.dart';
+import 'dnd5e/dnd5e_gen.dart' show generateDnd5e, generateOneDnd5e, summaryOfDnd5e;
+import 'dnd5e/dnd5e_rules.dart' show Dnd5e;
 import 'easter_egg.dart' as egg;
 import 'engine.dart' as engine;
 import 'js_compat.dart';
@@ -78,6 +80,8 @@ class PresetOptions {
     this.ptsCap,
     this.profile,
     this.ruleSystemId,
+    this.dndLevel = 1,
+    this.dndFlavorId,
   });
 
   /// 指定世界设定（不传则按权重随机）
@@ -98,6 +102,12 @@ class PresetOptions {
   /// 本次生成所选的规则系统 id（不传则取 [RuleRegistry.defaultRule]）。
   /// 生成路径一律写进卡上的 `ruleSystemId`，不硬编码 'coc7' 字面量。
   String? ruleSystemId;
+
+  /// D&D 5e 角色等级（默认 1 级）
+  int dndLevel;
+
+  /// D&D 5e 战役风味 id
+  String? dndFlavorId;
 }
 
 /// 本次生成实际采用的规则 id。
@@ -1778,6 +1788,13 @@ bool isSound(Character? c) {
 
 /// 生成一张预设卡（最多试 8 次，最后一次不看自检结果）
 Character? generateOne([PresetOptions? opts]) {
+  if (ruleSystemIdOf(opts) == Dnd5e.id) {
+    return generateOneDnd5e(
+      level: opts?.dndLevel ?? 1,
+      flavorId: opts?.dndFlavorId,
+      profile: opts?.profile,
+    );
+  }
   for (var i = 0; i < 8; i++) {
     final c = _build(opts);
     if (c != null && isSound(c)) return c;
@@ -1798,6 +1815,13 @@ List<Character> generate([int? n, PresetOptions? opts]) {
   // ⚠️ 与 JS 一致：`parseInt(n,10) || 5` —— n=0 也会变成 5
   final count = (n == null || n == 0) ? 5 : n;
   final options = opts ?? PresetOptions();
+  if (ruleSystemIdOf(options) == Dnd5e.id) {
+    return generateDnd5e(
+      count,
+      level: options.dndLevel,
+      flavorId: options.dndFlavorId,
+    );
+  }
   final ctx = PickCtx();
   final out = <Character>[];
   final usedName = <String, bool>{};
@@ -1942,6 +1966,9 @@ Character? buildFrom(
 
 /// 一张卡的摘要数据（供第 0 步列表展示）
 Map<String, Object?> summaryOf(Character c) {
+  if (c.ruleSystemId == Dnd5e.id) {
+    return summaryOfDnd5e(c);
+  }
   engine.recalc(c);
   final d = c.derivedStats;
   final o = occ.getOccupationById(c.occupationId) ?? <String, Object?>{};

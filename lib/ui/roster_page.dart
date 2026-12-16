@@ -25,6 +25,7 @@
 import 'package:flutter/material.dart';
 
 import '../domain/character.dart';
+import '../domain/dnd5e/dnd5e_rules.dart' show Dnd5e;
 import '../domain/js_compat.dart';
 import '../domain/rule_registry.dart' show RuleRegistry;
 import '../repo/repo_scope.dart';
@@ -189,7 +190,10 @@ class _RosterCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     dependOnTheme(context);
-    final name = card.characterName.isEmpty ? '无名调查员' : card.characterName;
+    final isDnd = card.ruleSystemId == Dnd5e.id;
+    final name = card.characterName.isEmpty
+        ? (isDnd ? '无名冒险者' : '无名调查员')
+        : card.characterName;
 
     return Material(
       color: Colors.transparent,
@@ -291,23 +295,46 @@ class _RosterCard extends StatelessWidget {
               Wrap(
                 spacing: 6,
                 runSpacing: 6,
-                children: <Widget>[
-                  _StatChip(
-                    label: 'HP',
-                    value: hpLabel(card),
-                    color: Palette.danger,
-                  ),
-                  _StatChip(
-                    label: 'SAN',
-                    value: sanLabel(card),
-                    color: Palette.arcane,
-                  ),
-                  _StatChip(
-                    label: 'MP',
-                    value: mpLabel(card),
-                    color: Palette.teal,
-                  ),
-                ],
+                children: isDnd
+                    ? <Widget>[
+                        _StatChip(
+                          label: 'HP',
+                          value: hpLabel(card),
+                          color: Palette.danger,
+                        ),
+                        _StatChip(
+                          label: 'AC',
+                          value: acLabel(card),
+                          color: Palette.gold,
+                        ),
+                        _StatChip(
+                          label: '先攻',
+                          value: initiativeLabel(card),
+                          color: Palette.teal,
+                        ),
+                        _StatChip(
+                          label: '速度',
+                          value: speedLabel(card),
+                          color: Palette.arcane,
+                        ),
+                      ]
+                    : <Widget>[
+                        _StatChip(
+                          label: 'HP',
+                          value: hpLabel(card),
+                          color: Palette.danger,
+                        ),
+                        _StatChip(
+                          label: 'SAN',
+                          value: sanLabel(card),
+                          color: Palette.arcane,
+                        ),
+                        _StatChip(
+                          label: 'MP',
+                          value: mpLabel(card),
+                          color: Palette.teal,
+                        ),
+                      ],
               ),
               const SizedBox(height: 7),
               Text(

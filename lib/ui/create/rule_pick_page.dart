@@ -104,7 +104,20 @@ class RulePickPage extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     dependOnTheme(context);
-    final List<RuleMeta> list = rules ?? RuleRegistry.all;
+    final List<RuleMeta> rawList = rules ?? RuleRegistry.all;
+    final List<RuleMeta> list = rawList.map((RuleMeta r) {
+      if (next == RulePickTarget.room && r.id == 'dnd5e') {
+        return RuleMeta(
+          id: r.id,
+          name: r.name,
+          shortName: r.shortName,
+          rulebook: '跑团房间暂未开放（车卡功能已开放）',
+          available: false,
+          description: r.description,
+        );
+      }
+      return r;
+    }).toList();
 
     return AppBackground(
       child: Scaffold(

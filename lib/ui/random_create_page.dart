@@ -30,6 +30,7 @@
 import 'package:flutter/material.dart';
 
 import '../domain/character.dart';
+import '../domain/dnd5e/dnd5e_rules.dart' show Dnd5e;
 import '../domain/engine.dart' show recalc;
 import '../domain/js_compat.dart';
 import '../domain/preset_gen.dart' as preset;
@@ -79,8 +80,12 @@ class _RandomCreatePageState extends State<RandomCreatePage> {
   /// 每张卡原本的「系统自动头像」，用户清除自定义头像时还原
   final Map<Character, String> _autoAvatar = <Character, String>{};
 
+  /// D&D 5e 随机出卡起始等级（默认 1 级）
+  int _dndLevel = 1;
+
   /// 本页这一批卡统一用的规则 id（生成与文案同源，不各算一次）
   String get _ruleId => RuleRegistry.effectiveId(widget.initialRuleId);
+  bool get _isDnd5e => _ruleId == Dnd5e.id;
 
   @override
   void initState() {
@@ -115,7 +120,10 @@ class _RandomCreatePageState extends State<RandomCreatePage> {
     if (injected != null) return injected();
     return preset.generate(
       kRandomBatchSize,
-      preset.PresetOptions(ruleSystemId: _ruleId),
+      preset.PresetOptions(
+        ruleSystemId: _ruleId,
+        dndLevel: _dndLevel,
+      ),
     );
   }
 
@@ -253,9 +261,12 @@ class _RandomCreatePageState extends State<RandomCreatePage> {
                     ),
                     const SizedBox(height: 12),
                     Text(
-                      '纯本地随机，不联网、不花钱。一次出 $kRandomBatchSize 张完整卡：'
-                      '属性、职业点、技能、装备与背景都已按规则算好并通过自检，'
-                      '挑一张就能直接开跑。',
+                      _isDnd5e
+                          ? '纯本地随机，不联网、不花钱。一次出 $kRandomBatchSize 张完整 D&D 5e 冒险者：'
+                              '种族、职业、属性、技能、装备与法术都已按 PHB 规则算好，挑一张就能直接开团。'
+                          : '纯本地随机，不联网、不花钱。一次出 $kRandomBatchSize 张完整卡：'
+                              '属性、职业点、技能、装备与背景都已按规则算好并通过自检，'
+                              '挑一张就能直接开跑。',
                       style: TextStyle(
                         fontSize: 12.5,
                         color: Palette.textMute,
@@ -264,14 +275,49 @@ class _RandomCreatePageState extends State<RandomCreatePage> {
                     ),
                     const SizedBox(height: 6),
                     // ★ P9：规则在上一页选好了，这里只如实回报「这一批按哪套算」。
-                    Text(
-                      '本次规则：${RuleRegistry.resolve(_ruleId).shortName}'
-                      ' · ${RuleRegistry.resolve(_ruleId).rulebook}',
-                      key: const Key('random_rule_current'),
-                      style: TextStyle(
-                        fontSize: 11.5,
-                        color: Palette.textDim,
-                      ),
+                    Row(
+                      children: <Widget>[
+                        Expanded(
+                          child: Text(
+                            '本次规则：${RuleRegistry.resolve(_ruleId).shortName}'
+                            ' · ${RuleRegistry.resolve(_ruleId).rulebook}',
+                            key: const Key('random_rule_current'),
+                            style: TextStyle(
+                              fontSize: 11.5,
+                              color: Palette.textDim,
+                            ),
+                          ),
+                        ),
+                        if (_isDnd5e) ...<Widget>[
+                          const SizedBox(width: 8),
+                          Text(
+                            '等级',
+                            style: TextStyle(
+                              fontSize: 11.5,
+                              color: Palette.textMute,
+                            ),
+                          ),
+                          const SizedBox(width: 4),
+                          DropdownButton<int>(
+                            key: const Key('random_dnd_level'),
+                            value: _dndLevel,
+                            isDense: true,
+                            underline: const SizedBox.shrink(),
+                            items: <DropdownMenuItem<int>>[
+                              for (final lv in <int>[1, 2, 3, 5, 8, 10, 15, 20])
+                                DropdownMenuItem<int>(
+                                  value: lv,
+                                  child: Text('Lv.$lv', style: const TextStyle(fontSize: 12)),
+                                ),
+                            ],
+                            onChanged: (v) {
+                              if (v == null) return;
+                              setState(() => _dndLevel = v);
+                              _reroll();
+                            },
+                          ),
+                        ],
+                      ],
                     ),
                     const SizedBox(height: 12),
                     // ★ P10：生成（随机）之前就能选头像 —— 这一批卡都带上它。

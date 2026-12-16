@@ -20,6 +20,8 @@
 import '../domain/ai_caps.dart';
 import '../domain/ai_gen.dart';
 import '../domain/character.dart';
+import '../domain/dnd5e/dnd5e_ai.dart';
+import '../domain/dnd5e/dnd5e_rules.dart' show Dnd5e;
 import '../domain/js_compat.dart';
 import '../domain/preset_gen.dart' as preset;
 import '../domain/secret_mask.dart';
@@ -71,15 +73,35 @@ class AiCreateService {
     String desc, {
     Object? settingId,
     AiCaps? caps,
+    String? ruleSystemId,
+    int dndLevel = 1,
+    String? dndAttrMethod,
     void Function(String message)? onStage,
   }) async {
+    final isDnd = ruleSystemId == Dnd5e.id;
     if (desc.trim().isEmpty) {
-      throw AiException(AiErrorKind.badRequest, '先写一句你想创建什么样的调查员');
+      throw AiException(
+        AiErrorKind.badRequest,
+        isDnd ? '先写一句你想创建什么样的冒险者' : '先写一句你想创建什么样的调查员',
+      );
     }
     final c0 = caps ?? _caps();
     final messages = <Map<String, String>>[
-      <String, String>{'role': 'system', 'content': aiSystemPrompt},
-      <String, String>{'role': 'user', 'content': buildPrompt(desc, caps: c0)},
+      <String, String>{
+        'role': 'system',
+        'content': isDnd ? dnd5eAiSystemPrompt : aiSystemPrompt,
+      },
+      <String, String>{
+        'role': 'user',
+        'content': isDnd
+            ? buildDnd5ePrompt(
+                desc,
+                level: dndLevel,
+                flavorId: settingId is String ? settingId : null,
+                attrMethod: dndAttrMethod,
+              )
+            : buildPrompt(desc, caps: c0),
+      },
     ];
 
     var meta = const AiChatMeta();
@@ -107,7 +129,9 @@ class AiCreateService {
 
     // 没被截断且解析成功 → 直接用
     if (raw != null && !meta1.truncated) {
-      return _land(raw, desc, c0, settingId);
+      return isDnd
+          ? _landDnd5e(raw, desc, c0, settingId, dndLevel, dndAttrMethod)
+          : _land(raw, desc, c0, settingId);
     }
 
     // ---- 被截断 或 解析失败 → 大额度重发一次 ----
@@ -139,7 +163,45 @@ class AiCreateService {
         '模型返回的内容无法解析为角色卡（$why）。可以点「重新生成」再试一次。',
       );
     }
-    return _land(raw, desc, c0, settingId);
+    return isDnd
+        ? _landDnd5e(raw, desc, c0, settingId, dndLevel, dndAttrMethod)
+        : _land(raw, desc, c0, settingId);
+  }
+
+  AiCreateResult _landDnd5e(
+    Object? raw,
+    String desc,
+    AiCaps caps,
+    Object? settingId,
+    int dndLevel,
+    String? dndAttrMethod,
+  ) {
+    final profile = toDnd5eProfile(raw);
+    if (jsStr(profile['name']).trim().isEmpty) {
+      profile['name'] = randomDnd5eName();
+    }
+    final c = buildDnd5eFromAi(
+      raw,
+      desc,
+      level: dndLevel,
+      flavorId: settingId is String ? settingId : null,
+      attrMethod: dndAttrMethod,
+    );
+    final log = asList(c.raw['changeLog']);
+    log.add(<String, Object?>{
+      'version': 'v1.0',
+      'note':
+          'AI 车卡（DND5E）：${desc.trim().isEmpty ? '' : desc.trim().substring(0, desc.trim().length > 30 ? 30 : desc.trim().length)}',
+      'at': nowMillis(),
+    });
+    c.raw['changeLog'] = log;
+    return AiCreateResult(
+      character: c,
+      profile: profile,
+      raw: raw,
+      caps: caps,
+      attrScaled: false,
+    );
   }
 
   /// 把模型给的 JSON 落到一张合法的卡上

@@ -13,6 +13,7 @@
 // ============================================================
 
 import 'character.dart';
+import 'dnd5e/dnd5e_rules.dart' show Dnd5e, normalizeDnd5e;
 import 'js_compat.dart';
 import 'madness.dart' as madness;
 import 'madness_state.dart' as mental_state;
@@ -43,6 +44,9 @@ String bodyForHp(Object? hp, Object? maxHP) {
 Character normalize(Character c) {
   // 对应 `newCharacter(c.ruleSystemId)`：undefined/空 → 'coc7'（见 character.dart）
   final rsRaw = c.raw['ruleSystemId'];
+  if (rsRaw != null && jsStr(rsRaw) == Dnd5e.id) {
+    return normalizeDnd5e(c);
+  }
   final base = newCharacter(rsRaw == null ? null : jsStr(rsRaw));
 
   /* 迁移要放在「补默认值」之前做，否则会被 base 的 99 覆盖掉。

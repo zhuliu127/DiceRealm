@@ -6,6 +6,7 @@
 // ============================================================
 
 import 'character.dart';
+import 'dnd5e/dnd5e_rules.dart' show Dnd5e, recalcDnd5e;
 import 'js_compat.dart';
 import 'occupation.dart';
 import 'rules_coc7.dart';
@@ -16,6 +17,9 @@ import 'skillmodel.dart';
 const int coc7RuleSig = 4; // 4: 原始 EDU 变化时作废旧的教育进步检定
 
 Character recalc(Character character) {
+  if (character.ruleSystemId == Dnd5e.id) {
+    return recalcDnd5e(character);
+  }
   final a = character.attributes;
 
   // 同步基本信息顶层字段

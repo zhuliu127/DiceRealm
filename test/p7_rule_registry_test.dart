@@ -57,8 +57,8 @@ void main() {
   group('D · 注册表是规则元信息的单一真源', () {
     test('all / placeholders / availableRules 与 Coc7 常量一致', () {
       expect(RuleRegistry.all.length, 3);
-      expect(RuleRegistry.placeholders.length, 2);
-      expect(RuleRegistry.availableRules.length, 1);
+      expect(RuleRegistry.placeholders.length, 1);
+      expect(RuleRegistry.availableRules.length, 2);
       expect(RuleRegistry.defaultRule.id, 'coc7');
       expect(RuleRegistry.defaultRule.name, '克苏鲁的呼唤 第七版');
       expect(RuleRegistry.defaultRule.shortName, 'COC 7th');
@@ -81,10 +81,13 @@ void main() {
       expect(RuleRegistry.shortNameOf('nope'), 'COC 7th');
       expect(RuleRegistry.effectiveId(null), RuleRegistry.coc7.id);
       expect(RuleRegistry.effectiveId('nope'), RuleRegistry.coc7.id);
-      expect(RuleRegistry.effectiveId(RuleRegistry.dnd5e.id),
+      expect(RuleRegistry.effectiveId(RuleRegistry.custom.id),
           RuleRegistry.coc7.id,
           reason: '未开放占位规则绝不能写进卡');
-      expect(RuleRegistry.isAvailable(RuleRegistry.dnd5e.id), isFalse);
+      expect(RuleRegistry.isAvailable(RuleRegistry.custom.id), isFalse);
+      expect(RuleRegistry.effectiveId(RuleRegistry.dnd5e.id),
+          RuleRegistry.dnd5e.id);
+      expect(RuleRegistry.isAvailable(RuleRegistry.dnd5e.id), isTrue);
     });
 
     test('ruleSystemIdOf：未传 / 占位 / 未知一律回退已开放的默认规则', () {
@@ -93,9 +96,15 @@ void main() {
           RuleRegistry.defaultRule.id);
       expect(
         preset.ruleSystemIdOf(
-          preset.PresetOptions(ruleSystemId: RuleRegistry.dnd5e.id),
+          preset.PresetOptions(ruleSystemId: RuleRegistry.custom.id),
         ),
         RuleRegistry.defaultRule.id,
+      );
+      expect(
+        preset.ruleSystemIdOf(
+          preset.PresetOptions(ruleSystemId: RuleRegistry.dnd5e.id),
+        ),
+        RuleRegistry.dnd5e.id,
       );
       expect(
         preset.ruleSystemIdOf(preset.PresetOptions(ruleSystemId: 'unknown')),

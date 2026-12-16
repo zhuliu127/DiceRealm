@@ -21,6 +21,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../../domain/character.dart';
+import '../../domain/dnd5e/dnd5e_rules.dart' show Dnd5e;
 import '../../domain/engine.dart';
 import '../../domain/js_compat.dart';
 import '../../domain/rule_registry.dart' show RuleRegistry;
@@ -78,7 +79,8 @@ class CreateFlowPage extends StatefulWidget {
 
 class _CreateFlowPageState extends State<CreateFlowPage> {
   late Character _draft;
-  late final WizardSteps _steps;
+  late WizardSteps _steps;
+  late String _stepsRuleId;
   int _index = 0;
   String? _stepError;
   bool _saving = false;
@@ -114,25 +116,34 @@ class _CreateFlowPageState extends State<CreateFlowPage> {
        ⚠️ 但**带着一张已经填好的卡进来时不能改**（AI 车卡 / 预设卡都是
        random 掷出来的）：强行改 pointbuy 会让玩家一进向导就被告知
        「点数超标」，等于把刚生成的好卡判成坏卡。 */
-    if (widget.initial == null) {
+    if (widget.initial == null && ruleId != Dnd5e.id) {
       _draft.raw['attributeMode'] = 'pointbuy';
     }
     // ★ 2.51.8 审计 P2：jsStr(null)=='null' 会让缺失字段永远非空，改用数值兜底。
-    if (_draft.raw['pbCap'] == null || jsNum(_draft.raw['pbCap']) <= 0) {
+    if (ruleId != Dnd5e.id &&
+        (_draft.raw['pbCap'] == null || jsNum(_draft.raw['pbCap']) <= 0)) {
       _draft.raw['pbCap'] = 480;
     }
-    _steps = WizardSteps(
-      draft: _draft,
-      onChanged: _rebuild,
-      onJumpTo: _jumpTo,
-      skipStepIds: widget.skipRules
-          ? const <String>{'rules'}
-          : const <String>{},
-    );
+    _stepsRuleId = _draft.ruleSystemId;
+    _steps = _buildSteps();
   }
+
+  WizardSteps _buildSteps() => WizardSteps(
+        draft: _draft,
+        onChanged: _rebuild,
+        onJumpTo: _jumpTo,
+        skipStepIds: widget.skipRules
+            ? const <String>{'rules'}
+            : const <String>{},
+      );
 
   void _rebuild() {
     _dirty = true;
+    if (_draft.ruleSystemId != _stepsRuleId) {
+      _stepsRuleId = _draft.ruleSystemId;
+      _steps = _buildSteps();
+      if (_index >= _steps.length) _index = _steps.length - 1;
+    }
     if (mounted) setState(() {});
   }
 
@@ -249,7 +260,9 @@ class _CreateFlowPageState extends State<CreateFlowPage> {
     // ★ P10：校验通过后先看一眼「教育进步检定做了没有」——只提示，照常前进。
     //   只在**离开属性页**时提示（玩家刚在那一页看到检定区），
     //   否则「基本资料 → 属性」也会弹一次，人还没见到那个按钮就被念一句。
-    if (_steps.at(_index).id == 'attrs') _maybeHintEduCheck();
+    if (_draft.ruleSystemId != Dnd5e.id && _steps.at(_index).id == 'attrs') {
+      _maybeHintEduCheck();
+    }
     final next = _index + 1;
     // 进入下一步之前的准备（建技能列表 / 重算派生值），定义在注册表的 onEnter 里
     _steps.runOnEnter(next);
@@ -314,7 +327,7 @@ class _CreateFlowPageState extends State<CreateFlowPage> {
     final messenger = ScaffoldMessenger.of(context);
     final navigator = Navigator.of(context);
     // ★ P10：保存前也提示一次（未检定 → 不会拦，只告诉玩家还能补做）
-    _maybeHintEduCheck(saving: true);
+    if (_draft.ruleSystemId != Dnd5e.id) _maybeHintEduCheck(saving: true);
     try {
       // domain 的 uid() 是 8 位随机串。极端情况下可能撞车，
       // 这里兜一道：已存在就换一个 —— 不能让新建覆盖掉一张已有的卡。

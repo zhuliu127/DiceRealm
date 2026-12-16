@@ -22,6 +22,7 @@
 import 'package:flutter/material.dart';
 
 import '../../domain/character.dart';
+import '../../domain/dnd5e/dnd5e_rules.dart' show Dnd5e;
 import '../../domain/engine.dart';
 import '../../domain/js_compat.dart';
 import '../../domain/occupation.dart';
@@ -29,6 +30,7 @@ import '../../domain/skillmodel.dart';
 import '../attr_meta.dart';
 import '../card_edit/assets_logic.dart';
 import 'chargen_logic.dart';
+import 'dnd5e/dnd5e_wizard_steps.dart';
 import 'steps/step_assets.dart';
 import 'steps/step_attrs.dart';
 import 'steps/step_background.dart';
@@ -189,6 +191,16 @@ class WizardSteps {
     required void Function(String stepId) onJumpTo,
     Set<String> skipStepIds = const <String>{},
   }) {
+    if (draft.ruleSystemId == Dnd5e.id) {
+      return WizardSteps._(
+        buildDnd5eWizardSteps(
+          draft: draft,
+          onChanged: onChanged,
+          onJumpTo: onJumpTo,
+          skipStepIds: skipStepIds,
+        ),
+      );
+    }
     void refresh() {
       recalc(draft);
       syncSkills(draft);

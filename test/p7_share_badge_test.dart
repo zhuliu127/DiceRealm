@@ -146,7 +146,6 @@ void main() {
         '',
         '   ',
         'garbage-xyz',
-        'dnd5e', // 未开放占位项
         'custom', // 未开放占位项
         'null',
         'None',
@@ -163,8 +162,7 @@ void main() {
         expect(data['ruleSystemId'], 'coc7', reason: '变体 $v 的 ruleSystemId');
         expect(data['ruleShortName'], 'COC 7th',
             reason: '变体 $v 的 ruleShortName');
-        // 占位 id 绝不能让两个字段打架（'coc7' + 'DND 5E'）。
-        expect(data['ruleShortName'], isNot('DND 5E'), reason: '变体 $v');
+        // 占位 id 绝不能让两个字段打架（'coc7' + '自定义'）。
         expect(data['ruleShortName'], isNot('自定义'), reason: '变体 $v');
 
         // 只针对规则字段检查：绝不把 jsStr(null) 的字符串 'null' 印出去。
@@ -329,7 +327,7 @@ void main() {
         store: store,
       );
       final c = _card();
-      c.raw['ruleSystemId'] = 'dnd5e'; // 未开放占位项 → 收敛回 coc7
+      c.raw['ruleSystemId'] = 'custom'; // 未开放占位项 → 收敛回 coc7
       final rec = await service.create(c);
       expect(rec.ruleShortName, 'COC 7th');
       expect(store.forCard('cardBadge')?.ruleShortName, 'COC 7th');

@@ -447,7 +447,7 @@ void main() {
         expect(RuleRegistry.effectiveId(r.id), RuleRegistry.coc7.id,
             reason: '占位规则绝不能写进卡');
       }
-      expect(RuleRegistry.availableRules.length, 1);
+      expect(RuleRegistry.availableRules.length, 2);
     });
   });
 }

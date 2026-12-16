@@ -22,6 +22,8 @@ import 'package:flutter/material.dart';
 
 import 'art.dart';
 import '../domain/character.dart';
+import '../domain/dnd5e/dnd5e_data.dart';
+import '../domain/dnd5e/dnd5e_rules.dart';
 import '../domain/js_compat.dart';
 import '../domain/occupation.dart';
 import '../domain/rule_registry.dart' show RuleRegistry;
@@ -34,10 +36,15 @@ import '../theme.dart';
 import 'attr_meta.dart';
 import 'card_edit/background_editor.dart';
 import 'card_edit/basics_editor.dart';
+import 'card_edit/dnd5e_editors.dart';
 import 'card_edit/skills_editor.dart';
 import 'card_edit/status_editor.dart';
 import 'card_transfer_io.dart';
 import 'card_view.dart';
+import 'create/dnd5e/step_dnd5e_attrs.dart';
+import 'create/dnd5e/step_dnd5e_background.dart';
+import 'create/dnd5e/step_dnd5e_combat.dart';
+import 'create/dnd5e/step_dnd5e_gear.dart';
 import 'create/steps/step_combat.dart';
 import 'create/steps/step_gear.dart';
 import 'share_panel.dart';
@@ -161,11 +168,20 @@ class _CardDetailPageState extends State<CardDetailPage> {
     final repo = RepoScope.read(context);
 
     // ★ P2-15：详情页编辑同样要守 15-90 岁的边界（此前只有建卡向导校验）。
-    final errs = validateBasicInfo(draft);
-    if (errs.isNotEmpty) {
+    if (draft.ruleSystemId != Dnd5e.id) {
+      final errs = validateBasicInfo(draft);
+      if (errs.isNotEmpty) {
+        setState(() => _busy = false);
+        messenger.showSlot(SnackBar(
+          content: Text(jsStr(errs.first['text'])),
+          backgroundColor: Palette.danger,
+        ));
+        return;
+      }
+    } else if (draft.characterName.trim().isEmpty) {
       setState(() => _busy = false);
       messenger.showSlot(SnackBar(
-        content: Text(jsStr(errs.first['text'])),
+        content: const Text('请填写角色姓名'),
         backgroundColor: Palette.danger,
       ));
       return;
@@ -268,7 +284,8 @@ class _CardDetailPageState extends State<CardDetailPage> {
         .replaceAll(RegExp(r'[^A-Za-z0-9_\-\u4e00-\u9fff]'), '_')
         .replaceAll(RegExp(r'^\.+'), '_');
     try {
-      final path = await cardTransferIo.export('coc7-$safeName.json', json);
+      final prefix = card.ruleSystemId == Dnd5e.id ? 'dnd5e' : 'coc7';
+      final path = await cardTransferIo.export('$prefix-$safeName.json', json);
       if (!mounted) return;
       messenger.showSlot(
         SnackBar(content: Text(path == null ? '已导出' : '已导出到 $path')),
@@ -340,7 +357,10 @@ class _CardDetailPageState extends State<CardDetailPage> {
     }
 
     final ripped = isRippedCard(card);
-    final title = card.characterName.isEmpty ? '无名调查员' : card.characterName;
+    final isDnd = card.ruleSystemId == Dnd5e.id;
+    final title = card.characterName.isEmpty
+        ? (isDnd ? '无名冒险者' : '无名调查员')
+        : card.characterName;
 
     return PopScope(
       canPop: !_editing,
@@ -445,6 +465,7 @@ class _CardDetailPageState extends State<CardDetailPage> {
   }
 
   Widget _editBody(Character card) {
+    final bool isDnd = card.ruleSystemId == Dnd5e.id;
     return ListView(
       padding: const EdgeInsets.fromLTRB(16, 6, 16, 32),
       children: <Widget>[
@@ -482,24 +503,36 @@ class _CardDetailPageState extends State<CardDetailPage> {
           ),
         ),
         const SizedBox(height: 12),
-        BasicsEditor(card: card, onChanged: _rebuild),
-        const SizedBox(height: 12),
-        StatusEditor(key: _statusKey, card: card, onChanged: _rebuild),
-        const SizedBox(height: 12),
-        SkillsEditor(card: card, onChanged: _rebuild),
-        const SizedBox(height: 12),
-        BackgroundEditor(
-          card: card,
-          onChanged: _rebuild,
-          showPresets: false,
-          showMadnessTable: true,
-        ),
-        const SizedBox(height: 12),
-        // ---------- 战斗装备（武器 / 防具 / 载具）----------
-        StepCombat(draft: card, onChanged: _rebuild, embedded: true),
-        const SizedBox(height: 12),
-        // ---------- 随身物品 ----------
-        StepGear(draft: card, onChanged: _rebuild, embedded: true),
+        if (isDnd) ...<Widget>[
+          Dnd5eBasicsStatusEditor(card: card, onChanged: _rebuild),
+          const SizedBox(height: 12),
+          StepDnd5eAttrs(draft: card, onChanged: _rebuild, embedded: true),
+          const SizedBox(height: 12),
+          StepDnd5eBackground(draft: card, onChanged: _rebuild, embedded: true),
+          const SizedBox(height: 12),
+          StepDnd5eCombat(draft: card, onChanged: _rebuild, embedded: true),
+          const SizedBox(height: 12),
+          StepDnd5eGear(draft: card, onChanged: _rebuild, embedded: true),
+        ] else ...<Widget>[
+          BasicsEditor(card: card, onChanged: _rebuild),
+          const SizedBox(height: 12),
+          StatusEditor(key: _statusKey, card: card, onChanged: _rebuild),
+          const SizedBox(height: 12),
+          SkillsEditor(card: card, onChanged: _rebuild),
+          const SizedBox(height: 12),
+          BackgroundEditor(
+            card: card,
+            onChanged: _rebuild,
+            showPresets: false,
+            showMadnessTable: true,
+          ),
+          const SizedBox(height: 12),
+          // ---------- 战斗装备（武器 / 防具 / 载具）----------
+          StepCombat(draft: card, onChanged: _rebuild, embedded: true),
+          const SizedBox(height: 12),
+          // ---------- 随身物品 ----------
+          StepGear(draft: card, onChanged: _rebuild, embedded: true),
+        ],
       ],
     );
   }
@@ -512,6 +545,9 @@ class _CardDetailPageState extends State<CardDetailPage> {
   }
 
   Widget _readBody(Character card, bool ripped) {
+    if (card.ruleSystemId == Dnd5e.id) {
+      return _readDnd5eBody(card, ripped);
+    }
     final occSet = occupationalSet(card);
     final rows = skillRows(card, occKeys: occSet.keys.toSet());
     final adj = card.raw['ageAdj'];
@@ -933,6 +969,423 @@ class _CardDetailPageState extends State<CardDetailPage> {
       if (n > 0) parts.add('$v −$n');
     });
     return parts.join('，');
+  }
+
+  Widget _readDnd5eBody(Character card, bool ripped) {
+    final d = dnd5eData(card);
+    final der = card.derivedStats;
+    final mods = asMap(der['modifiers']);
+    final saves = asMap(der['savingThrows']);
+    final saveProfs = asList(der['saveProficiencies']).map(jsStr).toSet();
+    final race = dnd5eRaceById(jsStr(d['raceId']));
+    final sub = dnd5eSubraceById(race, jsStr(d['subraceId']));
+    final cls = dnd5eClassById(jsStr(d['classId']));
+    final bg = dnd5eBackgroundById(jsStr(d['backgroundId']));
+    final lv = dnd5eLevelOf(card);
+    final slots = asMap(der['spellSlots']);
+    final cantrips = asList(d['cantrips']).map(jsStr).toList();
+    final spells = asList(d['spells']).map(jsStr).toList();
+    final cur = asMap(d['currency']);
+
+    var subclassName = '';
+    if (cls != null && jsStr(d['subclassId']).isNotEmpty) {
+      for (final sc in cls.subclasses) {
+        if (sc.id == jsStr(d['subclassId'])) subclassName = sc.name;
+      }
+    }
+
+    return ListView(
+      controller: _readScroll,
+      padding: const EdgeInsets.fromLTRB(16, 6, 16, 32),
+      children: <Widget>[
+        if (ripped) ...<Widget>[
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+            decoration: BoxDecoration(
+              color: Palette.dangerSoft,
+              borderRadius: BorderRadius.circular(Radii.sm),
+              border: Border.all(color: Palette.danger.withValues(alpha: 0.4)),
+            ),
+            child: Row(
+              children: <Widget>[
+                SizedBox(
+                  width: 30,
+                  height: 30,
+                  child: ArtImage(
+                    Art.rippedStamp,
+                    fit: BoxFit.contain,
+                    fallback: Icon(
+                      Icons.dangerous_outlined,
+                      size: 26,
+                      color: Palette.danger,
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Text(
+                    '这名冒险者已阵亡，角色卡已收入英灵殿。',
+                    style: TextStyle(
+                      fontSize: 12.5,
+                      color: Palette.danger,
+                      height: 1.45,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 12),
+        ],
+        SectionCard(
+          title: '概要',
+          child: Column(
+            children: <Widget>[
+              KeyValueRow(
+                '规则',
+                '${RuleRegistry.shortNameOf(card.ruleSystemId)} · '
+                    '${RuleRegistry.resolve(card.ruleSystemId).name}',
+              ),
+              KeyValueRow('种族', jsStr(card.basicInfo['raceName'])),
+              KeyValueRow(
+                '职业与等级',
+                'Lv.$lv ${jsStr(card.basicInfo['className'])}${subclassName.isNotEmpty ? '（$subclassName）' : ''}',
+              ),
+              KeyValueRow('背景', jsStr(card.basicInfo['backgroundName'])),
+              KeyValueRow('阵营', jsStr(d['alignment'])),
+              KeyValueRow('玩家', card.playerName.isEmpty ? '—' : card.playerName),
+              KeyValueRow('年龄', ageLabel(card)),
+              KeyValueRow('性别', genderLabel(card)),
+              KeyValueRow(
+                '身体状态',
+                bodyView(card),
+                valueColor: bodyView(card) == '正常'
+                    ? Palette.success
+                    : Palette.danger,
+              ),
+            ],
+          ),
+        ),
+        const SizedBox(height: 12),
+        SectionCard(
+          title: '战斗与状态',
+          child: Column(
+            children: <Widget>[
+              Row(
+                children: <Widget>[
+                  Expanded(
+                    child: StatTile(
+                      label: '生命 HP',
+                      value: hpLabel(card),
+                      color: Palette.danger,
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: StatTile(
+                      label: '护甲等级 AC',
+                      value: acLabel(card),
+                      color: Palette.gold,
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: StatTile(
+                      label: '先攻',
+                      value: initiativeLabel(card),
+                      color: Palette.teal,
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 8),
+              Row(
+                children: <Widget>[
+                  Expanded(
+                    child: StatTile(
+                      label: '熟练加值',
+                      value: dnd5eSigned(jsNum(der['proficiencyBonus'])),
+                      compact: true,
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: StatTile(
+                      label: '速度',
+                      value: speedLabel(card),
+                      compact: true,
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: StatTile(
+                      label: '生命骰',
+                      value: jsStr(der['hitDice']),
+                      compact: true,
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: StatTile(
+                      label: '被动察觉',
+                      value: '${jsNum(der['passivePerception'])}',
+                      compact: true,
+                    ),
+                  ),
+                ],
+              ),
+            ],
+          ),
+        ),
+        const SizedBox(height: 12),
+        SectionCard(
+          title: '六维属性与豁免',
+          child: Column(
+            children: <Widget>[
+              for (var i = 0; i < dnd5eAbilityKeys.length; i += 3)
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 8),
+                  child: Row(
+                    children: <Widget>[
+                      for (var j = i;
+                          j < i + 3 && j < dnd5eAbilityKeys.length;
+                          j++) ...<Widget>[
+                        if (j > i) const SizedBox(width: 8),
+                        Expanded(
+                          child: Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 10,
+                              vertical: 8,
+                            ),
+                            decoration: BoxDecoration(
+                              color: Palette.surface2,
+                              borderRadius: BorderRadius.circular(Radii.sm),
+                              border: Border.all(color: Palette.border),
+                            ),
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: <Widget>[
+                                Text(
+                                  '${dnd5eAbilityName(dnd5eAbilityKeys[j])} ${dnd5eAbilityAbbr(dnd5eAbilityKeys[j])}',
+                                  style: TextStyle(
+                                    fontSize: 10.5,
+                                    color: Palette.textMute,
+                                  ),
+                                ),
+                                const SizedBox(height: 2),
+                                Text(
+                                  '${jsNum(card.attributes[dnd5eAbilityKeys[j]])} (${dnd5eSigned(jsNum(mods[dnd5eAbilityKeys[j]]))})',
+                                  style: TextStyle(
+                                    fontSize: 14,
+                                    fontWeight: FontWeight.w700,
+                                    color: Palette.text,
+                                  ),
+                                ),
+                                Text(
+                                  '${saveProfs.contains(dnd5eAbilityKeys[j]) ? '● ' : ''}豁免 ${dnd5eSigned(jsNum(saves[dnd5eAbilityKeys[j]]))}',
+                                  style: TextStyle(
+                                    fontSize: 10.5,
+                                    color: saveProfs
+                                            .contains(dnd5eAbilityKeys[j])
+                                        ? Palette.goldStr
+                                        : Palette.textMute,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
+                      ],
+                    ],
+                  ),
+                ),
+            ],
+          ),
+        ),
+        const SizedBox(height: 12),
+        SectionCard(
+          title: '18 项技能',
+          subtitle: '● 熟练 · ◆ 专精',
+          child: Wrap(
+            spacing: 6,
+            runSpacing: 6,
+            children: <Widget>[
+              for (final raw in card.skills) ...<Widget>[
+                Builder(builder: (_) {
+                  final s = asMap(raw);
+                  final prof = s['proficient'] == true;
+                  final exp = s['expertise'] == true;
+                  return Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 8,
+                      vertical: 4,
+                    ),
+                    decoration: BoxDecoration(
+                      color: prof ? Palette.goldSoft : Palette.surface2,
+                      borderRadius: BorderRadius.circular(6),
+                      border: Border.all(
+                        color: prof ? Palette.gold : Palette.border,
+                      ),
+                    ),
+                    child: Text(
+                      '${exp ? '◆ ' : (prof ? '● ' : '')}${jsStr(s['name'])} ${dnd5eSigned(jsNum(s['total']))}',
+                      style: TextStyle(
+                        fontSize: 11.5,
+                        fontWeight: prof ? FontWeight.w700 : FontWeight.w400,
+                        color: prof ? Palette.goldStr : Palette.textMute,
+                      ),
+                    ),
+                  );
+                }),
+              ],
+            ],
+          ),
+        ),
+        if (jsNum(der['spellSaveDC']) > 0 ||
+            cantrips.isNotEmpty ||
+            spells.isNotEmpty) ...<Widget>[
+          const SizedBox(height: 12),
+          SectionCard(
+            title: '施法与法术',
+            subtitle:
+                '法术豁免 DC ${jsNum(der['spellSaveDC'])} · 法术攻击 ${dnd5eSigned(jsNum(der['spellAttackBonus']))}'
+                '${slots.isNotEmpty ? ' · 法术位 ${slots.entries.map((e) => '${e.key}环×${e.value}').join('/')}' : ''}',
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: <Widget>[
+                if (cantrips.isNotEmpty)
+                  KeyValueRow(
+                    '戏法',
+                    cantrips
+                        .map((id) => dnd5eSpellById(id)?.name ?? id)
+                        .join('、'),
+                  ),
+                if (spells.isNotEmpty)
+                  KeyValueRow(
+                    '法术',
+                    spells
+                        .map((id) => dnd5eSpellById(id)?.name ?? id)
+                        .join('、'),
+                  ),
+              ],
+            ),
+          ),
+        ],
+        const SizedBox(height: 12),
+        SectionCard(
+          title: '种族、职业与背景特性',
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: <Widget>[
+              if (race != null)
+                for (final t in <Dnd5eTraitDef>[
+                  ...race.traits,
+                  if (sub != null) ...sub.traits,
+                ])
+                  Padding(
+                    padding: const EdgeInsets.only(bottom: 5),
+                    child: Text(
+                      '【种族】${t.name}：${t.desc}',
+                      style: TextStyle(fontSize: 12, color: Palette.textDim, height: 1.5),
+                    ),
+                  ),
+              if (cls != null)
+                for (final f in cls.features)
+                  Padding(
+                    padding: const EdgeInsets.only(bottom: 5),
+                    child: Text(
+                      '【职业】${f.name}：${f.desc}',
+                      style: TextStyle(fontSize: 12, color: Palette.textDim, height: 1.5),
+                    ),
+                  ),
+              if (bg != null)
+                Text(
+                  '【背景】${bg.featureName}：${bg.featureDesc}',
+                  style: TextStyle(fontSize: 12, color: Palette.textDim, height: 1.5),
+                ),
+            ],
+          ),
+        ),
+        const SizedBox(height: 12),
+        SectionCard(
+          title: '战斗装备',
+          subtitle:
+              '武器 ${asList(card.raw['weapons']).length} 件 · 护甲 ${asList(card.raw['armors']).length} 件'
+              '${jsTruthy(d['shieldEquipped']) ? ' · 已持盾' : ''}',
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: <Widget>[
+              if (asList(card.raw['weapons']).isEmpty &&
+                  asList(card.raw['armors']).isEmpty)
+                Text(
+                  '暂无战斗装备（可在「编辑」中添加）',
+                  style: TextStyle(fontSize: 12.5, color: Palette.textMute),
+                ),
+              ..._equipGroup(
+                '武器',
+                asList(card.raw['weapons']),
+                (w) =>
+                    '命中 ${jsStr(w['attackBonus'])} · 伤害 ${jsStr(w['damage'])} ${jsStr(w['damageBonus'])} · ${jsStr(w['properties'])}',
+              ),
+              ..._equipGroup(
+                '护甲',
+                asList(card.raw['armors']),
+                (a) =>
+                    '基础 AC ${jsNum(a['baseAc'])} · ${jsStr(a['category'])}${a['equipped'] != false ? '（穿戴中）' : '（未穿戴）'}',
+              ),
+            ],
+          ),
+        ),
+        const SizedBox(height: 12),
+        SectionCard(
+          title: '性格与背景',
+          child: Column(
+            children: <Widget>[
+              KeyValueRow('外貌特征', jsStr(card.background['description'])),
+              KeyValueRow('性格特征', jsStr(card.background['traits'])),
+              KeyValueRow('理想', jsStr(card.background['ideology'])),
+              KeyValueRow('牵绊', jsStr(card.background['significantPeople'])),
+              KeyValueRow('缺陷', jsStr(card.background['flaws'])),
+              KeyValueRow('背景故事', jsStr(card.background['backstory'])),
+            ],
+          ),
+        ),
+        const SizedBox(height: 12),
+        SectionCard(
+          title: '随身行囊与金币',
+          subtitle:
+              'PP ${jsNum(cur['pp'])} · GP ${jsNum(cur['gp'])} · EP ${jsNum(cur['ep'])} · SP ${jsNum(cur['sp'])} · CP ${jsNum(cur['cp'])}',
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: <Widget>[
+              if (asList(card.raw['items']).isEmpty)
+                Text('背包是空的', style: TextStyle(fontSize: 12.5, color: Palette.textMute))
+              else
+                for (final raw in asList(card.raw['items']))
+                  Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 3),
+                    child: Row(
+                      children: <Widget>[
+                        Expanded(
+                          child: Text(
+                            jsStr(asMap(raw)['name']),
+                            style: TextStyle(fontSize: 13.5, color: Palette.text),
+                          ),
+                        ),
+                        Text(
+                          '×${jsNum(asMap(raw)['quantity']) == 0 ? 1 : jsNum(asMap(raw)['quantity'])}',
+                          style: TextStyle(fontSize: 12, color: Palette.gold),
+                        ),
+                      ],
+                    ),
+                  ),
+            ],
+          ),
+        ),
+        const SizedBox(height: 12),
+        SharePanel(key: _shareKey, card: card),
+      ],
+    );
   }
 }
 

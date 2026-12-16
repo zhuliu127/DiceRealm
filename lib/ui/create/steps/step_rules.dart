@@ -11,6 +11,7 @@
 import 'package:flutter/material.dart';
 
 import '../../../domain/character.dart';
+import '../../../domain/dnd5e/dnd5e_rules.dart' show Dnd5e, normalizeDnd5e;
 import '../../../domain/rule_registry.dart' show RuleRegistry;
 import '../../../theme.dart';
 import '../../widgets.dart';
@@ -23,8 +24,6 @@ class StepRules extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final rule = RuleRegistry.defaultRule;
-    final selected = draft.ruleSystemId == rule.id;
     return ListView(
       padding: const EdgeInsets.fromLTRB(16, 4, 16, 24),
       children: <Widget>[
@@ -37,19 +36,23 @@ class StepRules extends StatelessWidget {
           ),
         ),
         const SizedBox(height: 14),
-        _RuleCard(
-          key: const Key('rule_coc7'),
-          title: rule.name,
-          subtitle: rule.shortName,
-          desc: rule.description,
-          version: rule.rulebook,
-          selected: selected,
-          onTap: () {
-            draft.raw['ruleSystemId'] = rule.id;
-            onChanged();
-          },
-        ),
-        const SizedBox(height: 20),
+        for (final rule in RuleRegistry.availableRules) ...<Widget>[
+          _RuleCard(
+            key: Key('rule_${rule.id}'),
+            title: rule.name,
+            subtitle: rule.shortName,
+            desc: rule.description,
+            version: rule.rulebook,
+            selected: draft.ruleSystemId == rule.id,
+            onTap: () {
+              draft.raw['ruleSystemId'] = rule.id;
+              if (rule.id == Dnd5e.id) normalizeDnd5e(draft);
+              onChanged();
+            },
+          ),
+          const SizedBox(height: 10),
+        ],
+        const SizedBox(height: 10),
         Text(
           '未开放',
           style: TextStyle(

@@ -41,6 +41,9 @@ import 'art.dart';
 import '../domain/ai_caps.dart';
 import '../domain/ai_gen.dart';
 import '../domain/character.dart';
+import '../domain/dnd5e/dnd5e_ai.dart';
+import '../domain/dnd5e/dnd5e_data.dart';
+import '../domain/dnd5e/dnd5e_rules.dart' show Dnd5e;
 import '../domain/engine.dart' show recalc;
 import '../domain/js_compat.dart';
 import '../domain/personas.dart' as per;
@@ -68,6 +71,8 @@ class AiGenerateRequest {
     this.settingId,
     required this.caps,
     this.ruleSystemId,
+    this.dndLevel = 1,
+    this.dndAttrMethod = 'standard_array',
   });
   final String desc;
   final String? settingId;
@@ -75,6 +80,12 @@ class AiGenerateRequest {
 
   /// ★ P7-C：生成前所选的规则系统 id（写进结果卡 `ruleSystemId`）。
   final String? ruleSystemId;
+
+  /// D&D 5e 起始等级（1-20）
+  final int dndLevel;
+
+  /// D&D 5e 属性模式（standard_array / roll_4d6）
+  final String dndAttrMethod;
 }
 
 /// 生成函数：desc → 一张卡（[onStage] 给界面显示阶段消息）
@@ -168,6 +179,9 @@ class LiveAiRunner {
       req.desc,
       settingId: req.settingId,
       caps: req.caps,
+      ruleSystemId: req.ruleSystemId,
+      dndLevel: req.dndLevel,
+      dndAttrMethod: req.dndAttrMethod,
       onStage: onStage,
     );
     // ★ P7-C/D：net 层不改，规则标记在 UI 落地后盖上（值来自生成前所选规则）。
@@ -235,6 +249,20 @@ class _AiCreatePageState extends State<AiCreatePage> {
 
   /* ---- P7-C：生成前所选规则 ---- */
   late String? _selectedRuleId;
+  int _dndLevel = 1;
+  String _dndAttrMethod = 'standard_array';
+
+  bool get _isDnd5e => RuleRegistry.effectiveId(_selectedRuleId) == Dnd5e.id;
+
+  void _openRandomFallback() {
+    Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) => RandomCreatePage(
+          initialRuleId: RuleRegistry.effectiveId(_selectedRuleId),
+        ),
+      ),
+    );
+  }
 
   /* ---- P10：生成前可先选头像 ---- */
   ///
@@ -380,6 +408,8 @@ class _AiCreatePageState extends State<AiCreatePage> {
           settingId: _settingId,
           caps: caps,
           ruleSystemId: _selectedRuleId,
+          dndLevel: _dndLevel,
+          dndAttrMethod: _dndAttrMethod,
         ),
         (msg) {
           if (mounted) setState(() => _stage = msg);
@@ -418,7 +448,7 @@ class _AiCreatePageState extends State<AiCreatePage> {
 
   /// 「上限到底起没起作用」必须说清 —— 静默生效的话，看到数值被压会以为生成错了
   String _buildCapNote(AiCreateResult r, AiCaps caps) {
-    if (!caps.active) return '';
+    if (_isDnd5e || !caps.active) return '';
     var note = '已按上限生成：${caps.text}';
     if (r.attrScaled) note += '　（模型给的属性超了，已按比例压缩）';
     if (caps.occCap > 0 || caps.intCap > 0) {
@@ -704,8 +734,7 @@ class _AiCreatePageState extends State<AiCreatePage> {
                 child: OutlinedButton(
                   key: const Key('ai_use_random_from_config'),
                   // ★ P8：改成跳「一键出卡」页 —— 本页不再就地生成随机候选。
-                  onPressed: () =>
-                      Navigator.of(context).pushNamed(RandomCreatePage.route),
+                  onPressed: _openRandomFallback,
                   child: Row(
                     mainAxisSize: MainAxisSize.min,
                     children: <Widget>[
@@ -736,9 +765,13 @@ class _AiCreatePageState extends State<AiCreatePage> {
 
   Widget _inputCard(AiCaps caps) {
     final labels = per.labels;
+    final isDnd = _isDnd5e;
+    final examples = isDnd ? dnd5eAiExamples : aiExamples;
     return SectionCard(
-      title: '描述你想创建什么样的调查员',
-      subtitle: '一句话就行 —— 时代、职业、性格、经历，想到什么写什么。写得越具体，出来的卡越贴你的想法。',
+      title: isDnd ? '描述你想创建什么样的冒险者' : '描述你想创建什么样的调查员',
+      subtitle: isDnd
+          ? '一句话就行 —— 种族、职业、性格、经历，想到什么写什么。写得越具体，出来的卡越贴你的想法。'
+          : '一句话就行 —— 时代、职业、性格、经历，想到什么写什么。写得越具体，出来的卡越贴你的想法。',
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: <Widget>[
@@ -747,8 +780,10 @@ class _AiCreatePageState extends State<AiCreatePage> {
             controller: _desc,
             maxLines: 3,
             minLines: 2,
-            decoration: const InputDecoration(
-              hintText: '例如：民国时期的私家侦探，前警察，因为一桩案子丢了差事，随身带着一副旧手铐',
+            decoration: InputDecoration(
+              hintText: isDnd
+                  ? '例如：在法师塔偷学禁书的提夫林邪术师，与旧日支配者签下了危险的契约'
+                  : '例如：民国时期的私家侦探，前警察，因为一桩案子丢了差事，随身带着一副旧手铐',
             ),
           ),
           const SizedBox(height: 10),
@@ -756,7 +791,7 @@ class _AiCreatePageState extends State<AiCreatePage> {
             spacing: 6,
             runSpacing: 6,
             children: <Widget>[
-              for (final ex in aiExamples)
+              for (final ex in examples)
                 ActionChip(
                   label: Text(
                     ex.length > 14 ? '${ex.substring(0, 14)}…' : ex,
@@ -767,27 +802,108 @@ class _AiCreatePageState extends State<AiCreatePage> {
             ],
           ),
           const SizedBox(height: 14),
-           FieldLabel('世界设定', hint: '不选由模型按描述判断'),
-          DropdownButtonFormField<String>(
-            key: const Key('ai_setting'),
-            initialValue: _settingId,
-            isExpanded: true,
-            decoration: const InputDecoration(),
-            items: <DropdownMenuItem<String>>[
-              const DropdownMenuItem<String>(
-                value: null,
-                child: Text('自动（按描述判断）'),
-              ),
-              for (var i = 0; i < labels.length; i++)
-                DropdownMenuItem<String>(
-                  value: jsStr(per.list[i]['id']),
-                  child: Text(labels[i]),
+          if (isDnd) ...<Widget>[
+            FieldLabel('战役风味', hint: '不选由模型按描述判断'),
+            DropdownButtonFormField<String>(
+              key: const Key('ai_dnd_flavor'),
+              initialValue: dnd5eCampaignFlavors.any((f) => f.id == _settingId)
+                  ? _settingId
+                  : null,
+              isExpanded: true,
+              decoration: const InputDecoration(),
+              items: <DropdownMenuItem<String>>[
+                const DropdownMenuItem<String>(
+                  value: null,
+                  child: Text('经典奇幻（按描述自动匹配）'),
                 ),
-            ],
-            onChanged: (v) => setState(() => _settingId = v),
-          ),
-          const SizedBox(height: 14),
-          _capsEditor(caps),
+                for (final f in dnd5eCampaignFlavors)
+                  DropdownMenuItem<String>(
+                    value: f.id,
+                    child: Text(f.label),
+                  ),
+              ],
+              onChanged: (v) => setState(() => _settingId = v),
+            ),
+            const SizedBox(height: 12),
+            Row(
+              children: <Widget>[
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: <Widget>[
+                      const FieldLabel('起始等级'),
+                      DropdownButtonFormField<int>(
+                        key: const Key('ai_dnd_level'),
+                        initialValue: _dndLevel,
+                        isExpanded: true,
+                        decoration: const InputDecoration(isDense: true),
+                        items: <DropdownMenuItem<int>>[
+                          for (final lv in <int>[1, 2, 3, 5, 8, 10, 15, 20])
+                            DropdownMenuItem<int>(
+                              value: lv,
+                              child: Text('$lv 级'),
+                            ),
+                        ],
+                        onChanged: (v) {
+                          if (v != null) setState(() => _dndLevel = v);
+                        },
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: <Widget>[
+                      const FieldLabel('属性生成方式'),
+                      DropdownButtonFormField<String>(
+                        key: const Key('ai_dnd_attr_method'),
+                        initialValue: _dndAttrMethod,
+                        isExpanded: true,
+                        decoration: const InputDecoration(isDense: true),
+                        items: const <DropdownMenuItem<String>>[
+                          DropdownMenuItem<String>(
+                            value: 'standard_array',
+                            child: Text('标准数列'),
+                          ),
+                          DropdownMenuItem<String>(
+                            value: 'roll_4d6',
+                            child: Text('4d6 取高 3'),
+                          ),
+                        ],
+                        onChanged: (v) {
+                          if (v != null) setState(() => _dndAttrMethod = v);
+                        },
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          ] else ...<Widget>[
+            FieldLabel('世界设定', hint: '不选由模型按描述判断'),
+            DropdownButtonFormField<String>(
+              key: const Key('ai_setting'),
+              initialValue: _settingId,
+              isExpanded: true,
+              decoration: const InputDecoration(),
+              items: <DropdownMenuItem<String>>[
+                const DropdownMenuItem<String>(
+                  value: null,
+                  child: Text('自动（按描述判断）'),
+                ),
+                for (var i = 0; i < labels.length; i++)
+                  DropdownMenuItem<String>(
+                    value: jsStr(per.list[i]['id']),
+                    child: Text(labels[i]),
+                  ),
+              ],
+              onChanged: (v) => setState(() => _settingId = v),
+            ),
+            const SizedBox(height: 14),
+            _capsEditor(caps),
+          ],
           const SizedBox(height: 14),
           // ★ P10：生成**之前**就能选头像 —— 生成出来的卡直接带上这张图
           Padding(
@@ -811,7 +927,7 @@ class _AiCreatePageState extends State<AiCreatePage> {
               children: <Widget>[
                 const Icon(Icons.auto_awesome, size: 16),
                 const SizedBox(width: 6),
-                const Text('生成调查员'),
+                Text(_isDnd5e ? '生成冒险者' : '生成调查员'),
               ],
             ),
           ),
@@ -1172,8 +1288,7 @@ class _AiCreatePageState extends State<AiCreatePage> {
              不再就地生成候选卡 —— 本页只负责 AI 那一条路。 */
           FilledButton.tonal(
             key: const Key('ai_fallback_random'),
-            onPressed: () =>
-                Navigator.of(context).pushNamed(RandomCreatePage.route),
+            onPressed: _openRandomFallback,
             child: Row(
               mainAxisSize: MainAxisSize.min,
               children: <Widget>[
@@ -1288,7 +1403,7 @@ class _AiCreatePageState extends State<AiCreatePage> {
       title: '它是怎么工作的',
       child: Text(
         'AI 只负责「是谁、做什么职业、长什么样、有什么故事」这些创意部分；'
-        '属性、职业点、技能分配、装备与资产全部由本地规则引擎生成，'
+        '${_isDnd5e ? '属性调整值、HP、AC、熟练加值、技能与装备全部由本地 PHB 规则引擎计算' : '属性、职业点、技能分配、装备与资产全部由本地规则引擎生成'}，'
         '所以生成的卡一定能通过完整性校验，可以直接拿去跑团。',
         style: TextStyle(fontSize: 12.5, color: Palette.textMute, height: 1.85),
       ),
@@ -1316,8 +1431,7 @@ class _AiCreatePageState extends State<AiCreatePage> {
           const SizedBox(height: 12),
           OutlinedButton(
             key: const Key('ai_entry_random'),
-            onPressed: () =>
-                Navigator.of(context).pushNamed(RandomCreatePage.route),
+            onPressed: _openRandomFallback,
             child: Row(
               mainAxisSize: MainAxisSize.min,
               children: <Widget>[
