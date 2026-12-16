@@ -97,9 +97,11 @@ const List<Dnd5eSkillDef> dnd5eSkills = <Dnd5eSkillDef>[
 ];
 
 class Dnd5eTraitDef {
-  const Dnd5eTraitDef(this.name, this.desc);
+  const Dnd5eTraitDef(this.name, this.desc, {this.level = 1});
   final String name;
   final String desc;
+  /// 解锁等级（1 级默认）
+  final int level;
 }
 
 class Dnd5eSubraceDef {
@@ -1637,6 +1639,163 @@ const List<String> dnd5eFantasyNames = <String>[
 ];
 
 // -------- 查找辅助函数 --------
+
+/// 职业随等级解锁的职业特性（1 级特性仍放在各职业 features 里）。
+const Map<String, List<Dnd5eTraitDef>> dnd5eClassFeatureTable =
+    <String, List<Dnd5eTraitDef>>{
+  'barbarian': <Dnd5eTraitDef>[
+    Dnd5eTraitDef('鲁莽攻击', '近战力量攻击可选择取得优势，但直到下回合开始对你的攻击检定也具有优势。', level: 2),
+    Dnd5eTraitDef('危险感知', '对抗可见的陷阱或法术等敏捷豁免时具有优势。', level: 2),
+    Dnd5eTraitDef('原初道途', '3级选择一条原初道途（狂战士道途/图腾勇士道途）。', level: 3),
+    Dnd5eTraitDef('额外攻击', '攻击动作可进行两次武器攻击。', level: 5),
+    Dnd5eTraitDef('快速移动', '未穿重甲时速度 +10 尺。', level: 5),
+    Dnd5eTraitDef('野性直觉', '先攻检定具有优势。', level: 7),
+    Dnd5eTraitDef('凶蛮打击', '近战武器攻击重击时，额外多掷一颗武器伤害骰。', level: 9),
+    Dnd5eTraitDef('持久狂暴', '狂暴期间生命值降至 0 时，可进行一次 DC10 体质豁免，成功改为降至 1。', level: 11),
+    Dnd5eTraitDef('狂暴重击', '狂暴期间近战攻击重击可多掷一颗伤害骰。', level: 15),
+    Dnd5eTraitDef('原始冠军', '力量与体质各 +4，上限 24。', level: 20),
+  ],
+  'bard': <Dnd5eTraitDef>[
+    Dnd5eTraitDef('万事通', '任何不熟练的属性检定时，可加入熟练加值的一半。', level: 2),
+    Dnd5eTraitDef('专精', '选择两项熟练技能，熟练加值翻倍。', level: 2),
+    Dnd5eTraitDef('诗人学院', '3级选择一所诗人学院（逸闻学院/勇气学院）。', level: 3),
+    Dnd5eTraitDef('激励之源', '短休即可恢复所有诗人激励次数。', level: 5),
+    Dnd5eTraitDef('激励提升', '诗人激励骰变为 d8。', level: 5),
+    Dnd5eTraitDef('反激励', '可用反应消耗一枚诗人激励骰，令敌人的攻击或检定减值。', level: 6),
+    Dnd5eTraitDef('激励提升', '诗人激励骰变为 d10。', level: 10),
+    Dnd5eTraitDef('激励提升', '诗人激励骰变为 d12。', level: 15),
+    Dnd5eTraitDef('卓越激励', '使用诗人激励时掷 d20，掷出 20 可给另一位队友追加一枚。', level: 20),
+  ],
+  'cleric': <Dnd5eTraitDef>[
+    Dnd5eTraitDef('引导神力', '引导神力，消耗一次使用次数驱散亡灵。', level: 2),
+    Dnd5eTraitDef('驱散亡灵', '引导神力：30尺内亡灵感知豁免，失败则被驱散 1 分钟。', level: 2),
+    Dnd5eTraitDef('摧毁亡灵', '驱散亡灵时，挑战等级不高于 1 的亡灵直接死亡。', level: 5),
+    Dnd5eTraitDef('神圣打击', '近战武器攻击命中时，可额外造成 1d8 光耀伤害（每回合一次）。', level: 8),
+    Dnd5eTraitDef('神圣干预', '每日一次，向神祈愿祈求一个效果。', level: 10),
+    Dnd5eTraitDef('神圣打击强化', '神圣打击额外伤害提升至 2d8。', level: 14),
+    Dnd5eTraitDef('神圣打击终极', '神圣打击额外伤害提升至 3d8。', level: 17),
+    Dnd5eTraitDef('神圣干预成功', '神圣干预不再有失败几率。', level: 20),
+  ],
+  'druid': <Dnd5eTraitDef>[
+    Dnd5eTraitDef('德鲁伊结社', '2级选择大地结社或月亮结社。', level: 2),
+    Dnd5eTraitDef('荒野形态', '以动作变为熟悉的野兽形态，每短休可用两次。', level: 2),
+    Dnd5eTraitDef('荒野形态强化', '荒野形态下可变成挑战等级更高的野兽。', level: 4),
+    Dnd5eTraitDef('自然之子', '荒野形态下可变身元素形态，并获得相应能力。', level: 8),
+    Dnd5eTraitDef('德鲁伊语', '掌握德鲁伊秘密语言。', level: 1),
+    Dnd5eTraitDef('兽语', '可与野兽交朋友并交流。', level: 18),
+    Dnd5eTraitDef('大德鲁伊', '不限次数使用荒野形态，且可施放部分法术。', level: 20),
+  ],
+  'fighter': <Dnd5eTraitDef>[
+    Dnd5eTraitDef('动作如潮', '短期内再获得一个额外动作，短休或长休后可再次使用。', level: 2),
+    Dnd5eTraitDef('武术范型', '3级选择武者范型（勇士/战策大师/奥法骑士）。', level: 3),
+    Dnd5eTraitDef('属性值提升', '可让一项属性 +2 或两项属性各 +1。', level: 4),
+    Dnd5eTraitDef('额外攻击', '攻击动作可进行两次武器攻击。', level: 5),
+    Dnd5eTraitDef('不屈', '豁免失败时，可重掷一次（每次长休一次）。', level: 9),
+    Dnd5eTraitDef('额外攻击（2）', '攻击动作可进行三次武器攻击。', level: 11),
+    Dnd5eTraitDef('不屈（2）', '不屈可使用的次数增加至两次。', level: 15),
+    Dnd5eTraitDef('四重攻击', '攻击动作可进行四次武器攻击。', level: 20),
+  ],
+  'monk': <Dnd5eTraitDef>[
+    Dnd5eTraitDef('气', '获得相当于武僧等级的「气」点数，可施展气功。', level: 2),
+    Dnd5eTraitDef('无甲移动', '未着甲且未持盾时，速度 +10 尺。', level: 2),
+    Dnd5eTraitDef('宗派', '3级选择武僧宗派（散打宗/暗影宗/四象宗）。', level: 3),
+    Dnd5eTraitDef('轻身落地', '从高处坠落时可用反应减去坠落伤害。', level: 4),
+    Dnd5eTraitDef('额外攻击', '攻击动作可进行两次武器攻击。', level: 5),
+    Dnd5eTraitDef('震慑拳', '消耗 1 点气：命中后目标体质豁免，失败则震慑。', level: 5),
+    Dnd5eTraitDef('真气化劲', '气功攻击可穿过非魔法抗性。', level: 6),
+    Dnd5eTraitDef('闪避', '以附赠动作进行闪避。', level: 7),
+    Dnd5eTraitDef('身轻如燕', '可在水面、垂直墙面行走。', level: 10),
+    Dnd5eTraitDef('金刚心', '免疫毒素与疾病，且免疫恐慌。', level: 13),
+    Dnd5eTraitDef('无影步', '可用 1 点气在阴影间传送。', level: 14),
+    Dnd5eTraitDef('不老身躯', '不再因年老而衰弱。', level: 15),
+    Dnd5eTraitDef('空灵体', '可进入以太界。', level: 18),
+    Dnd5eTraitDef('完美宗', '能量充满，可在每次先攻时恢复 4 点气。', level: 20),
+  ],
+  'paladin': <Dnd5eTraitDef>[
+    Dnd5eTraitDef('战斗风格', '2级获得一项战斗风格。', level: 2),
+    Dnd5eTraitDef('施法', '2级起获得圣武士施法能力。', level: 2),
+    Dnd5eTraitDef('神圣誓言', '3级选择一项神圣誓言（奉献/古贤/复仇）。', level: 3),
+    Dnd5eTraitDef('额外攻击', '攻击动作可进行两次武器攻击。', level: 5),
+    Dnd5eTraitDef('守护灵光', '10尺内队友及自身所有豁免获得魅力调整值加值。', level: 6),
+    Dnd5eTraitDef('勇气灵光', '10尺内队友及自身免疫恐慌。', level: 10),
+    Dnd5eTraitDef('强化神圣打击', '近战武器命中可额外造成 1d8 光耀伤害。', level: 11),
+    Dnd5eTraitDef('净化之触', '可用动作消除自身或触碰生物的疾病、毒素。', level: 14),
+    Dnd5eTraitDef('圣战化身', '发动神圣化身，获得多项神圣增益。', level: 20),
+  ],
+  'ranger': <Dnd5eTraitDef>[
+    Dnd5eTraitDef('战斗风格', '2级获得一项战斗风格。', level: 2),
+    Dnd5eTraitDef('施法', '2级起获得游侠施法能力。', level: 2),
+    Dnd5eTraitDef('游侠范型', '3级选择游侠范型（猎人/驯兽师）。', level: 3),
+    Dnd5eTraitDef('额外攻击', '攻击动作可进行两次武器攻击。', level: 5),
+    Dnd5eTraitDef('轻巧', '在偏好地形中可独自行军、潜行与搜索。', level: 8),
+    Dnd5eTraitDef('隐匿', '可用附赠动作隐匿，且攻击不暴露位置。', level: 10),
+    Dnd5eTraitDef('消失', '可用附赠动作进行隐匿（经过 10 分钟准备可隐藏整个队伍）。', level: 14),
+    Dnd5eTraitDef('敌人判断', '以附赠动作指定一个目标，命中时伤害增加。', level: 20),
+  ],
+  'rogue': <Dnd5eTraitDef>[
+    Dnd5eTraitDef('灵巧动作', '每回合可用附赠动作进行疾走、撤离或躲藏。', level: 2),
+    Dnd5eTraitDef('游荡者范型', '3级选择游荡者范型（窃贼/刺客/诡术师）。', level: 3),
+    Dnd5eTraitDef('直觉闪避', '受攻击命中时可反应减半伤害。', level: 5),
+    Dnd5eTraitDef('闪避', '敏捷豁免成功时不受伤害，失败只受一半。', level: 7),
+    Dnd5eTraitDef('精妙', '技能检定可把 d20 掷出 9 或以下视为 10。', level: 11),
+    Dnd5eTraitDef('心智无瑕', '免疫恐惧与魅惑。', level: 15),
+    Dnd5eTraitDef('狡诈', '若连续两回合未行动，下回合可使用一次额外行动。', level: 20),
+  ],
+  'sorcerer': <Dnd5eTraitDef>[
+    Dnd5eTraitDef('术法点', '拥有术法点，可用于制作法术位或发动超魔法。', level: 2),
+    Dnd5eTraitDef('超魔法', '消耗术法点强化法术效果。', level: 3),
+    Dnd5eTraitDef('术法起源', '5级起觉醒更多术法起源特性。', level: 5),
+    Dnd5eTraitDef('元素亲和', '与血脉相关的元素亲和效果。', level: 6),
+    Dnd5eTraitDef('法术变异', '可为法术选择更廉价的代价。', level: 10),
+    Dnd5eTraitDef('术法复生', '术法点用完时可通过长休恢复 4 点。', level: 20),
+  ],
+  'warlock': <Dnd5eTraitDef>[
+    Dnd5eTraitDef('魔能祈唤', '2级起获得魔能祈唤能力。', level: 2),
+    Dnd5eTraitDef('契约恩泽', '3级选择契约恩泽（链/刃/书）。', level: 3),
+    Dnd5eTraitDef('魔能', '5级起获得更多魔能祈唤。', level: 5),
+    Dnd5eTraitDef('秘法', '11级起获得秘法奥秘。', level: 11),
+    Dnd5eTraitDef('魔鬼之选', '20级时可向宗主许愿，获得一项强力恩赐。', level: 20),
+  ],
+  'wizard': <Dnd5eTraitDef>[
+    Dnd5eTraitDef('奥术传统', '2级选择奥术传统（塑能/防护/预言学派）。', level: 2),
+    Dnd5eTraitDef('法术研习', '5级起可无代价学习更多法师法术。', level: 5),
+    Dnd5eTraitDef('法术精通', '18级可选择一项法师法术永久免环位施放。', level: 18),
+    Dnd5eTraitDef('招牌法术', '20级可选两项招牌法术。', level: 20),
+  ],
+};
+
+/// 子职的专属职业特性（按 "classId:subclassId" 键）。
+const Map<String, List<Dnd5eTraitDef>> dnd5eSubclassFeatureTable =
+    <String, List<Dnd5eTraitDef>>{
+  'wizard:abjuration': <Dnd5eTraitDef>[
+    Dnd5eTraitDef('奥术守御', '2级起，施放防护系法术时产生拥有 2×法师等级+智力调整值生命值的奥术守御护盾。', level: 2),
+    Dnd5eTraitDef('投射守御', '6级起，当你看见 30 尺内另一生物受到伤害时，可用反应让奥术守御的护盾承受该伤害，且不占用法术位。', level: 6),
+    Dnd5eTraitDef('强化守御', '10级起，奥术守御对法术伤害具有抗性。', level: 10),
+    Dnd5eTraitDef('法术抗性', '14级起，对抗法术的豁免具有优势。', level: 14),
+  ],
+  'wizard:evocation': <Dnd5eTraitDef>[
+    Dnd5eTraitDef('塑能学派', '2级起，施展塑能系法术时可避开盟友，避免误伤。', level: 2),
+    Dnd5eTraitDef('强化塑能', '6级起，塑能法术对未受伤目标造成伤害时可加智力调整值。', level: 6),
+  ],
+  'wizard:divination': <Dnd5eTraitDef>[
+    Dnd5eTraitDef('预兆', '2级起，预知未来，可提前掷出两颗 d20 替换检定结果。', level: 2),
+  ],
+  'fighter:champion': <Dnd5eTraitDef>[
+    Dnd5eTraitDef('强化重击', '3级起，武器攻击重击范围扩大至 19-20。', level: 3),
+    Dnd5eTraitDef('运动健将', '7级起，可增加一项属性。', level: 7),
+  ],
+  'cleric:life': <Dnd5eTraitDef>[
+    Dnd5eTraitDef('生命领域法术', '1级起，生命领域法术总是已准备。', level: 1),
+    Dnd5eTraitDef('祝福医者', '6级起，治疗法术对自身也能生效。', level: 6),
+  ],
+  'sorcerer:draconic': <Dnd5eTraitDef>[
+    Dnd5eTraitDef('龙族血脉', '1级起，未着甲时 AC = 13 + 敏捷调整值。', level: 1),
+    Dnd5eTraitDef('元素亲和', '6级起，与龙族血脉元素相同的法术造成额外伤害。', level: 6),
+  ],
+  'warlock:fiend': <Dnd5eTraitDef>[
+    Dnd5eTraitDef('黑暗者赐福', '1级起，击杀敌人时获得魅力调整值+等级点临时生命值。', level: 1),
+  ],
+};
 
 Dnd5eRaceDef? dnd5eRaceById(String? id) {
   if (id == null || id.isEmpty) return null;

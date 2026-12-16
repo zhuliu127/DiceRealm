@@ -188,8 +188,8 @@ class StepDnd5eClass extends StatelessWidget {
                   ],
                 ),
                 const SizedBox(height: 12),
-                FieldLabel('1级核心职业特性'),
-                for (final f in cls.features)
+                FieldLabel('$lv级已解锁的职业特性'),
+                for (final f in dnd5eUnlockedFeatures(draft))
                   Padding(
                     padding: const EdgeInsets.only(bottom: 6),
                     child: RichText(
@@ -201,7 +201,7 @@ class StepDnd5eClass extends StatelessWidget {
                         ),
                         children: <InlineSpan>[
                           TextSpan(
-                            text: '${f.name}：',
+                            text: '${f.name}（${f.level}级）：',
                             style: TextStyle(
                               fontWeight: FontWeight.w700,
                               color: Palette.goldStr,

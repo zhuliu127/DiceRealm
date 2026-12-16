@@ -453,6 +453,9 @@ Map<String, Object?> summaryOfDnd5e(Character c) {
     'spellAttackBonus': dnd5eSigned(jsNum(der['spellAttackBonus'])),
     'profSkills': profSkills,
     'spells': spellNames,
+    'features': dnd5eUnlockedFeatures(c)
+        .map((f) => '${f.name}（${f.level}级）：${f.desc}')
+        .toList(),
     'traits': c.background['traits'],
     'ideology': c.background['ideology'],
     'bonds': c.background['significantPeople'],

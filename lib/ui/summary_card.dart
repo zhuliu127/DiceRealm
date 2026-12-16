@@ -436,6 +436,7 @@ class SummaryCard extends StatelessWidget {
     final mods = asMap(s['mods']);
     final profSkills = asList(s['profSkills']).map(asMap).toList();
     final spells = asList(s['spells']).map(jsStr).toList();
+    final features = asList(s['features']).map(jsStr).toList();
     final subclass = jsStr(s['subclassName']);
 
     return Container(
@@ -625,6 +626,18 @@ class SummaryCard extends StatelessWidget {
                   _label('戏法与法术'),
                   Text(
                     spells.join('、'),
+                    style: TextStyle(
+                      fontSize: 11.5,
+                      color: Palette.textMute,
+                      height: 1.7,
+                    ),
+                  ),
+                ],
+                if (features.isNotEmpty) ...<Widget>[
+                  const SizedBox(height: 10),
+                  _label('职业特性'),
+                  Text(
+                    features.join('\n'),
                     style: TextStyle(
                       fontSize: 11.5,
                       color: Palette.textMute,

@@ -1290,11 +1290,11 @@ class _CardDetailPageState extends State<CardDetailPage> {
                     ),
                   ),
               if (cls != null)
-                for (final f in cls.features)
+                for (final f in dnd5eUnlockedFeatures(card))
                   Padding(
                     padding: const EdgeInsets.only(bottom: 5),
                     child: Text(
-                      '【职业】${f.name}：${f.desc}',
+                      '【职业】${f.name}${f.level > 1 ? '（${f.level}级）' : ''}：${f.desc}',
                       style: TextStyle(fontSize: 12, color: Palette.textDim, height: 1.5),
                     ),
                   ),

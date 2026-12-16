@@ -40,7 +40,7 @@ class _StepDnd5eAttrsState extends State<StepDnd5eAttrs> {
 
   String get _method {
     final m = jsStr(_d['attrMethod']);
-    return (m == 'point_buy' || m == 'roll_4d6') ? m : 'standard_array';
+    return (m == 'point_buy' || m == 'roll_4d6' || m == 'custom') ? m : 'standard_array';
   }
 
   int get _budget => dnd5ePointBuyBudgetOf(_c);
@@ -142,6 +142,15 @@ class _StepDnd5eAttrsState extends State<StepDnd5eAttrs> {
     widget.onChanged();
   }
 
+  void _setCustomAttr(String key, int value) {
+    if ((jsParseInt(_base[key]) ?? 10) == value) return;
+    setState(() {
+      _base[key] = value;
+      recalcDnd5e(_c);
+    });
+    widget.onChanged();
+  }
+
   @override
   Widget build(BuildContext context) {
     final cls = dnd5eClassById(jsStr(_d['classId']));
@@ -174,37 +183,43 @@ class _StepDnd5eAttrsState extends State<StepDnd5eAttrs> {
                     value: 'roll_4d6',
                     label: Text('4d6取高3'),
                   ),
+                  ButtonSegment<String>(
+                    value: 'custom',
+                    label: Text('自定义'),
+                  ),
                 ],
                 selected: <String>{_method},
                 showSelectedIcon: false,
                 onSelectionChanged: (v) => _setMethod(v.first),
               ),
-              const SizedBox(height: 8),
-              Row(
-                children: <Widget>[
-                  const Expanded(
-                    child: Text(
-                      '属性上限（可分配的最高单项数值）',
-                      style: TextStyle(fontSize: 12.5),
+              if (_method != 'custom') ...<Widget>[
+                const SizedBox(height: 8),
+                Row(
+                  children: <Widget>[
+                    const Expanded(
+                      child: Text(
+                        '属性上限（可分配的最高单项数值）',
+                        style: TextStyle(fontSize: 12.5),
+                      ),
                     ),
-                  ),
-                  DropdownButton<int>(
-                    key: const Key('dnd_attr_cap'),
-                    value: _cap,
-                    isDense: true,
-                    items: <DropdownMenuItem<int>>[
-                      for (final cap in dnd5eAttrCapOptions)
-                        DropdownMenuItem<int>(
-                          value: cap,
-                          child: Text('$cap'),
-                        ),
-                    ],
-                    onChanged: (v) {
-                      if (v != null) _setAttrCap(v);
-                    },
-                  ),
-                ],
-              ),
+                    DropdownButton<int>(
+                      key: const Key('dnd_attr_cap'),
+                      value: _cap,
+                      isDense: true,
+                      items: <DropdownMenuItem<int>>[
+                        for (final cap in dnd5eAttrCapOptions)
+                          DropdownMenuItem<int>(
+                            value: cap,
+                            child: Text('$cap'),
+                          ),
+                      ],
+                      onChanged: (v) {
+                        if (v != null) _setAttrCap(v);
+                      },
+                    ),
+                  ],
+                ),
+              ],
               const SizedBox(height: 10),
               if (_method == 'standard_array') ...<Widget>[
                 Row(
@@ -255,7 +270,7 @@ class _StepDnd5eAttrsState extends State<StepDnd5eAttrs> {
                     ),
                   ],
                 ),
-              ] else ...<Widget>[
+              ] else if (_method == 'roll_4d6') ...<Widget>[
                 Row(
                   children: <Widget>[
                     Expanded(
@@ -283,6 +298,11 @@ class _StepDnd5eAttrsState extends State<StepDnd5eAttrs> {
                     ],
                   ),
                 ],
+              ] else ...<Widget>[
+                Text(
+                  '自定义：六维属性可自由填写，不受范围与购点限制。',
+                  style: TextStyle(fontSize: 12.5, color: Palette.textDim),
+                ),
               ],
             ],
           ),
@@ -307,6 +327,7 @@ class _StepDnd5eAttrsState extends State<StepDnd5eAttrs> {
                   isPrimary: cls?.primaryAbilities.contains(k) ?? false,
                   onSwapPool: (v) => _swapScore(k, v),
                   onBumpPointBuy: (delta) => _bumpPointBuy(k, delta),
+                  onSetCustom: (v) => _setCustomAttr(k, v),
                 ),
                 const SizedBox(height: 8),
               ],
@@ -384,6 +405,7 @@ class _AbilityRow extends StatelessWidget {
     required this.isPrimary,
     required this.onSwapPool,
     required this.onBumpPointBuy,
+    this.onSetCustom,
   });
 
   final String abilityKey;
@@ -398,6 +420,7 @@ class _AbilityRow extends StatelessWidget {
   final bool isPrimary;
   final void Function(int val) onSwapPool;
   final void Function(int delta) onBumpPointBuy;
+  final void Function(int val)? onSetCustom;
 
   @override
   Widget build(BuildContext context) {
@@ -454,7 +477,30 @@ class _AbilityRow extends StatelessWidget {
               ],
             ),
           ),
-          if (method == 'point_buy') ...<Widget>[
+          if (method == 'custom') ...<Widget>[
+            SizedBox(
+              width: 52,
+              child: TextFormField(
+                key: Key('dnd_custom_attr_$abilityKey'),
+                initialValue: '$baseVal',
+                keyboardType: TextInputType.number,
+                textAlign: TextAlign.center,
+                style: const TextStyle(
+                  fontSize: 14,
+                  fontWeight: FontWeight.w700,
+                ),
+                decoration: const InputDecoration(
+                  isDense: true,
+                  contentPadding: EdgeInsets.symmetric(
+                    horizontal: 4,
+                    vertical: 8,
+                  ),
+                  border: OutlineInputBorder(),
+                ),
+                onChanged: (v) => onSetCustom?.call(jsParseInt(v) ?? 10),
+              ),
+            ),
+          ] else if (method == 'point_buy') ...<Widget>[
             IconButton(
               key: Key('dnd_pb_dec_$abilityKey'),
               onPressed: baseVal > 8 ? () => onBumpPointBuy(-1) : null,

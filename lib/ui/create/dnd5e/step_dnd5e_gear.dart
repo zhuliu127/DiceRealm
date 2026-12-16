@@ -87,6 +87,127 @@ class _StepDnd5eGearState extends State<StepDnd5eGear> {
     }
   }
 
+  static const Map<String, int> _coinCopper = <String, int>{
+    'cp': 1,
+    'sp': 10,
+    'ep': 50,
+    'gp': 100,
+    'pp': 1000,
+  };
+  static const Map<String, String> _coinNames = <String, String>{
+    'pp': '白金币（PP）',
+    'gp': '金币（GP）',
+    'ep': '银金币（EP）',
+    'sp': '银币（SP）',
+    'cp': '铜币（CP）',
+  };
+
+  Future<void> _openConvertDialog() async {
+    final cur = _currency;
+    var from = 'gp';
+    var to = 'sp';
+    var error = '';
+    final amountCtrl = TextEditingController(text: '1');
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setDialogState) => AlertDialog(
+          title: const Text('货币换算'),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: <Widget>[
+              Row(
+                children: <Widget>[
+                  const Text('从'),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: DropdownButton<String>(
+                      key: const Key('dnd_convert_from'),
+                      value: from,
+                      isExpanded: true,
+                      items: <DropdownMenuItem<String>>[
+                        for (final k in _coinNames.keys)
+                          DropdownMenuItem<String>(
+                            value: k,
+                            child: Text(_coinNames[k]!),
+                          ),
+                      ],
+                      onChanged: (v) => setDialogState(() => from = v ?? from),
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  const Icon(Icons.arrow_forward, size: 16),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: DropdownButton<String>(
+                      key: const Key('dnd_convert_to'),
+                      value: to,
+                      isExpanded: true,
+                      items: <DropdownMenuItem<String>>[
+                        for (final k in _coinNames.keys)
+                          DropdownMenuItem<String>(
+                            value: k,
+                            child: Text(_coinNames[k]!),
+                          ),
+                      ],
+                      onChanged: (v) => setDialogState(() => to = v ?? to),
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 8),
+              TextField(
+                key: const Key('dnd_convert_amount'),
+                controller: amountCtrl,
+                keyboardType: TextInputType.number,
+                decoration: InputDecoration(
+                  labelText: '换算数量（${_coinNames[from]} → ${_coinNames[to]}）',
+                  errorText: error.isEmpty ? null : error,
+                ),
+              ),
+              const SizedBox(height: 6),
+              Text(
+                '汇率：1 白金币 = 10 金币 = 20 银金币 = 100 银币 = 1000 铜币',
+                style: const TextStyle(fontSize: 11.5),
+              ),
+            ],
+          ),
+          actions: <Widget>[
+            TextButton(
+              onPressed: () => Navigator.pop(ctx, false),
+              child: const Text('取消'),
+            ),
+            FilledButton(
+              onPressed: () {
+                final amount = int.tryParse(amountCtrl.text.trim()) ?? 0;
+                if (amount <= 0) {
+                  setDialogState(() => error = '请输入大于 0 的数量');
+                  return;
+                }
+                final avail = jsNum(cur[from]).toInt();
+                if (avail < amount) {
+                  setDialogState(() => error = '余额不足：当前只有 $avail');
+                  return;
+                }
+                final copper = amount * _coinCopper[from]!;
+                final gained = copper ~/ _coinCopper[to]!;
+                cur[from] = avail - amount;
+                cur[to] = jsNum(cur[to]).toInt() + gained;
+                Navigator.pop(ctx, true);
+              },
+              child: const Text('换算'),
+            ),
+          ],
+        ),
+      ),
+    );
+    if (ok == true) {
+      setState(() {});
+      widget.onChanged();
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final cur = _currency;
@@ -96,35 +217,55 @@ class _StepDnd5eGearState extends State<StepDnd5eGear> {
       SectionCard(
         title: '钱币与财富（D&D 五币制）',
         subtitle: '1 白金币(PP) = 10 金币(GP) = 20 银金币(EP) = 100 银币(SP) = 1000 铜币(CP)',
-        child: Row(
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
           children: <Widget>[
             for (final coin in const <List<String>>[
-              <String>['pp', '白金 PP'],
-              <String>['gp', '金币 GP'],
-              <String>['ep', '银金 EP'],
-              <String>['sp', '银币 SP'],
-              <String>['cp', '铜币 CP'],
-            ]) ...<Widget>[
-              if (coin[0] != 'pp') const SizedBox(width: 6),
-              Expanded(
-                child: TextFormField(
-                  key: Key('dnd_coin_${coin[0]}'),
-                  initialValue: '${jsNum(cur[coin[0]])}',
-                  keyboardType: TextInputType.number,
-                  inputFormatters: <TextInputFormatter>[
-                    FilteringTextInputFormatter.digitsOnly,
+              <String>['pp', '白金币（PP）'],
+              <String>['gp', '金币（GP）'],
+              <String>['ep', '银金币（EP）'],
+              <String>['sp', '银币（SP）'],
+              <String>['cp', '铜币（CP）'],
+            ])
+              Padding(
+                padding: const EdgeInsets.only(bottom: 6),
+                child: Row(
+                  children: <Widget>[
+                    SizedBox(
+                      width: 108,
+                      child: Text(
+                        coin[1],
+                        style: const TextStyle(fontSize: 13.5),
+                      ),
+                    ),
+                    Expanded(
+                      child: TextFormField(
+                        key: Key('dnd_coin_${coin[0]}'),
+                        initialValue: '${jsNum(cur[coin[0]])}',
+                        keyboardType: TextInputType.number,
+                        inputFormatters: <TextInputFormatter>[
+                          FilteringTextInputFormatter.digitsOnly,
+                        ],
+                        decoration: const InputDecoration(isDense: true),
+                        onChanged: (v) {
+                          cur[coin[0]] = int.tryParse(v.trim()) ?? 0;
+                          widget.onChanged();
+                        },
+                      ),
+                    ),
                   ],
-                  decoration: InputDecoration(
-                    labelText: coin[1],
-                    isDense: true,
-                  ),
-                  onChanged: (v) {
-                    cur[coin[0]] = int.tryParse(v.trim()) ?? 0;
-                    widget.onChanged();
-                  },
                 ),
               ),
-            ],
+            const SizedBox(height: 4),
+            Align(
+              alignment: Alignment.centerLeft,
+              child: OutlinedButton.icon(
+                key: const Key('dnd_currency_convert'),
+                onPressed: _openConvertDialog,
+                icon: const Icon(Icons.swap_horiz, size: 16),
+                label: const Text('货币换算'),
+              ),
+            ),
           ],
         ),
       ),

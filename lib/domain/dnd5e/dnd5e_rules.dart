@@ -86,6 +86,10 @@ int dnd5eAttrCapOf(Character c) {
   return v != null && v >= 8 ? v : 20;
 }
 
+/// 「自定义所有属性」模式：六维数值不受 8..attrCap 与购点预算限制。
+bool dnd5eIsCustomAttrs(Character c) =>
+    jsStr(dnd5eData(c)['attrMethod']) == 'custom';
+
 /// 全新空白 D&D 5e 角色卡
 Map<String, Object?> newDnd5eCharacter() {
   final now = nowMillis();
@@ -147,9 +151,11 @@ Map<String, Object?> newDnd5eCharacter() {
       'classSkillPicks': <String>[], // 职业自选技能
       'bgReplacementSkills': <String>[], // 背景技能与职业/种族撞车时的替代技能
       'expertiseSkills': <String>[], // 专精技能（如游荡者）
-      'attrMethod': 'standard_array', // standard_array | point_buy | roll_4d6
+      'attrMethod': 'standard_array', // standard_array | point_buy | roll_4d6 | custom
       'attrCap': 20, // 玩家可选的属性上限（15/16/18/20）
       'pointBuyBudget': 27,
+      'armorProfOverrides': <String, Object?>{},
+      'weaponProfOverrides': <String, Object?>{},
       'baseAttributes': <String, Object?>{
         'str': 15,
         'dex': 14,
@@ -308,6 +314,55 @@ int dnd5eSpellLimit(Character c) {
   return 0;
 }
 
+/// 各法术环位可学习/准备的数量上限 = 该等级该环位的法术位数量（如 10 级法师 5 环最多 2 个）。
+Map<int, int> dnd5eSpellLevelLimits(Character c) {
+  final raw = asMap(c.derivedStats['spellSlots']);
+  if (raw.isNotEmpty) {
+    return <int, int>{
+      for (final e in raw.entries)
+        if ((int.tryParse(e.key) ?? 0) > 0) int.parse(e.key): jsParseInt(e.value) ?? 0,
+    };
+  }
+  final cls = dnd5eClassById(jsStr(dnd5eData(c)['classId']));
+  final lv = dnd5eLevelOf(c);
+  if (cls == null || cls.spellcastingAbility.isEmpty) return <int, int>{};
+  if (cls.casterType == 'half' && lv < 2) return <int, int>{};
+  Map<int, int> row;
+  if (cls.casterType == 'pact') {
+    row = <int, int>{((lv + 1) ~/ 2).clamp(1, 5): lv == 1 ? 1 : (lv <= 10 ? 2 : (lv <= 16 ? 3 : 4))};
+  } else {
+    final eff = cls.casterType == 'full' ? lv : (lv / 2).ceil().clamp(1, 20);
+    row = dnd5eFullCasterSlots[eff] ?? const <int, int>{};
+  }
+  return row;
+}
+
+int dnd5eSpellLevelLimit(Character c, int level) =>
+    dnd5eSpellLevelLimits(c)[level] ?? 0;
+
+/// 当前已选法术在各环上的数量
+Map<int, int> dnd5eSpellCountsByLevel(Character c) {
+  final out = <int, int>{};
+  for (final id in asList(dnd5eData(c)['spells']).map(jsStr)) {
+    final sp = dnd5eSpellById(id);
+    if (sp == null) continue;
+    out[sp.level] = (out[sp.level] ?? 0) + 1;
+  }
+  return out;
+}
+
+/// 法术选择是否既有总数不超限，也逐环不超该环法术位数量。
+bool dnd5eSpellSelectionValid(Character c) {
+  final d = dnd5eData(c);
+  if (asList(d['spells']).length > dnd5eSpellLimit(c)) return false;
+  final counts = dnd5eSpellCountsByLevel(c);
+  final limits = dnd5eSpellLevelLimits(c);
+  for (final e in counts.entries) {
+    if (e.value > (limits[e.key] ?? 0)) return false;
+  }
+  return true;
+}
+
 /// 种族 + 亚种 + 灵活选择的属性加值汇总
 Map<String, int> dnd5eRacialBonuses(Character c) {
   final d = dnd5eData(c);
@@ -458,7 +513,8 @@ Character recalcDnd5e(Character c) {
   for (final k in dnd5eAbilityKeys) {
     final bVal = jsParseInt(base[k]) ?? jsParseInt(c.attributes[k]) ?? 10;
     final aVal = jsParseInt(asi[k]) ?? 0;
-    final total = (bVal + (racial[k] ?? 0) + aVal).clamp(1, 30);
+    final rawTotal = bVal + (racial[k] ?? 0) + aVal;
+    final total = dnd5eIsCustomAttrs(c) ? math.max(1, rawTotal) : rawTotal.clamp(1, 30);
     eff[k] = total;
     mods[k] = dnd5eModifier(total);
     c.attributes[k] = total;
@@ -595,7 +651,7 @@ Character recalcDnd5e(Character c) {
     final atkMod = ranged
         ? mods['dex']!
         : (finesse ? math.max(mods['str']!, mods['dex']!) : mods['str']!);
-    final prof = _isWeaponProficient(w, def, race, sub, cls);
+    final prof = _isWeaponProficient(w, def, race, sub, cls, asMap(d['weaponProfOverrides']));
     var atkBonus = atkMod + (prof ? pb : 0);
     var dmgBonus = atkMod;
     final fs = dnd5eHasFightingStyleAt(cls, lv) ? jsStr(d['fightingStyle']) : '';
@@ -661,17 +717,65 @@ bool _isWeaponProficient(
   Dnd5eRaceDef? race,
   Dnd5eSubraceDef? sub,
   Dnd5eClassDef? cls,
+  Map<String, Object?> weaponOverrides,
 ) {
   if (cls == null) return true;
   final name = jsStr(w['name']);
   final cat = jsStr(w['category']);
   final isMartial = def?.martial ?? cat.contains('军用');
-  if (!isMartial && cls.weaponProficiencies.contains('简易武器')) return true;
-  if (isMartial && cls.weaponProficiencies.contains('军用武器')) return true;
+  final catKey = isMartial ? '军用武器' : '简易武器';
+  final catOverride = weaponOverrides[catKey];
+  if (catOverride != null) {
+    if (jsTruthy(catOverride)) return true;
+  } else if (cls.weaponProficiencies.contains(catKey)) {
+    return true;
+  }
   if (cls.weaponProficiencies.contains(name)) return true;
   if (race != null && race.weaponProficiencies.contains(name)) return true;
   if (sub != null && sub.weaponProficiencies.contains(name)) return true;
   return false;
+}
+
+bool dnd5eIsWeaponCategoryProficient(Character c, String category) {
+  final ov = asMap(dnd5eData(c)['weaponProfOverrides']);
+  if (ov.containsKey(category)) return jsTruthy(ov[category]);
+  final cls = dnd5eClassById(jsStr(dnd5eData(c)['classId']));
+  if (cls == null) return true;
+  return cls.weaponProficiencies.contains(category);
+}
+
+/// 显示并校验「当前等级已解锁」的职业/子职特性（含升阶获得的特性）。
+List<Dnd5eTraitDef> dnd5eUnlockedFeatures(Character c) {
+  final d = dnd5eData(c);
+  final cls = dnd5eClassById(jsStr(d['classId']));
+  if (cls == null) return const <Dnd5eTraitDef>[];
+  final lv = dnd5eLevelOf(c);
+  final out = <Dnd5eTraitDef>[];
+  final seen = <String>{};
+  void add(Dnd5eTraitDef f) {
+    if (f.level <= lv && seen.add('${f.level}|${f.name}')) out.add(f);
+  }
+
+  for (final f in cls.features) {
+    add(f);
+  }
+  for (final f in dnd5eClassFeatureTable[cls.id] ?? const <Dnd5eTraitDef>[]) {
+    add(f);
+  }
+  final subId = jsStr(d['subclassId']);
+  Dnd5eSubclassDef? sub;
+  for (final sc in cls.subclasses) {
+    if (sc.id == subId) sub = sc;
+  }
+  if (sub != null && lv >= cls.subclassLevel) {
+    add(Dnd5eTraitDef('${sub.name}（子职）', sub.summary, level: cls.subclassLevel));
+    for (final f
+        in dnd5eSubclassFeatureTable['${cls.id}:${sub.id}'] ?? const <Dnd5eTraitDef>[]) {
+      add(f);
+    }
+  }
+  out.sort((a, b) => a.level.compareTo(b.level));
+  return out;
 }
 
 bool dnd5eHasFightingStyleAt(Dnd5eClassDef? cls, int level) {
@@ -688,7 +792,7 @@ bool dnd5eIsWeaponProficient(Character c, Dnd5eWeaponDef? def) {
     'name': def?.name ?? '',
     'category': def?.category ?? '',
   };
-  return _isWeaponProficient(probe, def, race, sub, cls);
+  return _isWeaponProficient(probe, def, race, sub, cls, asMap(d['weaponProfOverrides']));
 }
 
 bool dnd5eIsArmorProficient(Character c, Dnd5eArmorDef? def) {
@@ -697,16 +801,15 @@ bool dnd5eIsArmorProficient(Character c, Dnd5eArmorDef? def) {
 }
 
 bool dnd5eIsArmorCategoryProficient(Character c, String category) {
+  final ov = asMap(dnd5eData(c)['armorProfOverrides']);
+  if (ov.containsKey(category)) return jsTruthy(ov[category]);
   final cls = dnd5eClassById(jsStr(dnd5eData(c)['classId']));
   if (cls == null) return true;
   return cls.armorProficiencies.contains(category);
 }
 
-bool dnd5eIsShieldProficient(Character c) {
-  final cls = dnd5eClassById(jsStr(dnd5eData(c)['classId']));
-  if (cls == null) return true;
-  return cls.armorProficiencies.contains('盾牌');
-}
+bool dnd5eIsShieldProficient(Character c) =>
+    dnd5eIsArmorCategoryProficient(c, '盾牌');
 
 /// 幂等归一化 D&D 5e 角色卡（不跑 CoC7 的疯狂/教育迁移）
 Character normalizeDnd5e(Character c) {
@@ -799,11 +902,20 @@ void applyDnd5eStarterKit(Character c) {
           .map((s) => s.id)
           .toList();
       final maxLv = dnd5eMaxSpellLevel(c);
-      final allowed = dnd5eSpells
-          .where((s) => s.level >= 1 && s.level <= maxLv && s.classes.contains(cls.id))
-          .take(dnd5eSpellLimit(c))
-          .map((s) => s.id)
-          .toList();
+      final levelLimits = dnd5eSpellLevelLimits(c);
+      var remaining = dnd5eSpellLimit(c);
+      final allowed = <String>[];
+      for (var sl = 1; sl <= maxLv && remaining > 0; sl++) {
+        final cap = math.min(levelLimits[sl] ?? 0, remaining);
+        if (cap <= 0) continue;
+        final picks = dnd5eSpells
+            .where((s) => s.level == sl && s.classes.contains(cls.id))
+            .take(cap)
+            .map((s) => s.id)
+            .toList();
+        allowed.addAll(picks);
+        remaining -= picks.length;
+      }
       d['cantrips'] = cantrips;
       d['spells'] = allowed;
     }
@@ -871,16 +983,18 @@ List<Dnd5eCheckItem> dnd5eCheckList(Character c) {
   final baseAttrs = asMap(d['baseAttributes']);
   var attrsOk = true;
   final attrCap = dnd5eAttrCapOf(c);
-  for (final k in dnd5eAbilityKeys) {
-    final v = jsParseInt(baseAttrs[k]) ?? 0;
-    if (v < 8 || v > attrCap) {
-      attrsOk = false;
-      break;
+  if (!dnd5eIsCustomAttrs(c)) {
+    for (final k in dnd5eAbilityKeys) {
+      final v = jsParseInt(baseAttrs[k]) ?? 0;
+      if (v < 8 || v > attrCap) {
+        attrsOk = false;
+        break;
+      }
     }
-  }
-  if (jsStr(d['attrMethod']) == 'point_buy') {
-    final spent = dnd5ePointBuySpent(baseAttrs);
-    if (spent == null || spent > dnd5ePointBuyBudgetOf(c)) attrsOk = false;
+    if (jsStr(d['attrMethod']) == 'point_buy') {
+      final spent = dnd5ePointBuySpent(baseAttrs);
+      if (spent == null || spent > dnd5ePointBuyBudgetOf(c)) attrsOk = false;
+    }
   }
 
   return <Dnd5eCheckItem>[
@@ -924,6 +1038,12 @@ List<Dnd5eCheckItem> dnd5eCheckList(Character c) {
       ok: asList(c.raw['weapons']).isNotEmpty,
       stepId: 'combat',
       detail: '未添加武器（可点击「一键领取初始装备」）',
+    ),
+    Dnd5eCheckItem(
+      label: '法术选择符合各环法术位上限',
+      ok: dnd5eSpellSelectionValid(c),
+      stepId: 'combat',
+      detail: '所选法术数量或各环数量超出当前等级允许的上限',
     ),
     Dnd5eCheckItem(
       label: '武器与护甲符合职业熟练',

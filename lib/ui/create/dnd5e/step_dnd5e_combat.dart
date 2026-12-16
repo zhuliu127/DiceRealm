@@ -318,6 +318,28 @@ class _StepDnd5eCombatState extends State<StepDnd5eCombat> {
     _refresh();
   }
 
+  void _showSpellDetail(Dnd5eSpellDef sp) {
+    final levelText = sp.level == 0 ? '戏法' : '${sp.level}环法术';
+    showDialog<void>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text('${sp.name}（$levelText·${sp.school}）'),
+        content: SingleChildScrollView(
+          child: Text(
+            sp.desc,
+            style: const TextStyle(fontSize: 14, height: 1.6),
+          ),
+        ),
+        actions: <Widget>[
+          TextButton(
+            onPressed: () => Navigator.of(ctx).pop(),
+            child: const Text('关闭'),
+          ),
+        ],
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final cls = dnd5eClassById(jsStr(_d['classId']));
@@ -334,6 +356,8 @@ class _StepDnd5eCombatState extends State<StepDnd5eCombat> {
     final maxSpellLevel = dnd5eMaxSpellLevel(_c);
     final cantripLimit = dnd5eCantripLimit(_c);
     final spellLimit = dnd5eSpellLimit(_c);
+    final spellLevelLimits = dnd5eSpellLevelLimits(_c);
+    final spellCounts = dnd5eSpellCountsByLevel(_c);
 
     final children = <Widget>[
       if (!widget.embedded) ...<Widget>[
@@ -434,6 +458,49 @@ class _StepDnd5eCombatState extends State<StepDnd5eCombat> {
               onPressed: _addCustomArmor,
               icon: const Icon(Icons.edit_outlined, size: 16),
               label: const Text('自由设计护甲'),
+            ),
+          ],
+        ),
+      ),
+      const SizedBox(height: 12),
+      SectionCard(
+        title: '护甲 / 武器熟练项自定义',
+        subtitle: '升级或冒险后新学会的熟练项可在此自由开关；关闭后对应类别的护甲/武器不会出现在选择列表',
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: <Widget>[
+            FieldLabel('护甲与盾牌熟练项'),
+            Wrap(
+              spacing: 6,
+              runSpacing: 6,
+              children: <Widget>[
+                for (final cat in <String>['轻甲', '中甲', '重甲', '盾牌'])
+                  FilterChip(
+                    label: Text(cat),
+                    selected: dnd5eIsArmorCategoryProficient(_c, cat),
+                    onSelected: (v) {
+                      asMap(_d['armorProfOverrides'])[cat] = v;
+                      _refresh();
+                    },
+                  ),
+              ],
+            ),
+            const SizedBox(height: 8),
+            FieldLabel('武器熟练项'),
+            Wrap(
+              spacing: 6,
+              runSpacing: 6,
+              children: <Widget>[
+                for (final cat in <String>['简易武器', '军用武器'])
+                  FilterChip(
+                    label: Text(cat),
+                    selected: dnd5eIsWeaponCategoryProficient(_c, cat),
+                    onSelected: (v) {
+                      asMap(_d['weaponProfOverrides'])[cat] = v;
+                      _refresh();
+                    },
+                  ),
+              ],
             ),
           ],
         ),
@@ -548,6 +615,7 @@ class _StepDnd5eCombatState extends State<StepDnd5eCombat> {
                         label: Text(sp.name),
                         selected: cantrips.contains(sp.id),
                         onSelected: (sel) {
+                          _showSpellDetail(sp);
                           final next = List<String>.from(cantrips);
                           if (sel) {
                             if (next.contains(sp.id) || next.length >= cantripLimit) return;
@@ -565,30 +633,51 @@ class _StepDnd5eCombatState extends State<StepDnd5eCombat> {
               ],
               if (maxSpellLevel > 0) ...<Widget>[
                 FieldLabel('法术列表（1-$maxSpellLevel 环）· 已选 ${spells.length} / $spellLimit'),
-                Wrap(
-                  spacing: 6,
-                  runSpacing: 6,
-                  children: <Widget>[
-                    for (final sp in dnd5eSpells.where(
-                      (s) => s.level >= 1 && s.level <= maxSpellLevel && s.classes.contains(cls.id),
-                    ))
-                      FilterChip(
-                        label: Text('${sp.level}环·${sp.name}'),
-                        selected: spells.contains(sp.id),
-                        onSelected: (sel) {
-                          final next = List<String>.from(spells);
-                          if (sel) {
-                            if (next.contains(sp.id) || next.length >= spellLimit) return;
-                            next.add(sp.id);
-                          } else {
-                            next.remove(sp.id);
-                          }
-                          _d['spells'] = next;
-                          _refresh();
-                        },
+                for (var sl = 1; sl <= maxSpellLevel; sl++)
+                  if (dnd5eSpells.any((s) => s.level == sl && s.classes.contains(cls.id))) ...<Widget>[
+                    Padding(
+                      padding: const EdgeInsets.only(top: 6, bottom: 4),
+                      child: Text(
+                        '$sl环法术（已选 ${spellCounts[sl] ?? 0} / ${spellLevelLimits[sl] ?? 0}）',
+                        key: Key('dnd_spell_level_$sl'),
+                        style: TextStyle(
+                          fontSize: 12.5,
+                          fontWeight: FontWeight.w600,
+                          color: Palette.text,
+                        ),
                       ),
+                    ),
+                    Wrap(
+                      spacing: 6,
+                      runSpacing: 6,
+                      children: <Widget>[
+                        for (final sp in dnd5eSpells.where(
+                          (s) => s.level == sl && s.classes.contains(cls.id),
+                        ))
+                          FilterChip(
+                            label: Text('${sp.level}环·${sp.name}'),
+                            selected: spells.contains(sp.id),
+                            onSelected: (sel) {
+                              _showSpellDetail(sp);
+                              final next = List<String>.from(spells);
+                              if (sel) {
+                                if (next.contains(sp.id)) return;
+                                final curCount = next
+                                    .where((id) => dnd5eSpellById(id)?.level == sl)
+                                    .length;
+                                if (curCount >= (spellLevelLimits[sl] ?? 0)) return;
+                                if (next.length >= spellLimit) return;
+                                next.add(sp.id);
+                              } else {
+                                next.remove(sp.id);
+                              }
+                              _d['spells'] = next;
+                              _refresh();
+                            },
+                          ),
+                      ],
+                    ),
                   ],
-                ),
               ],
             ],
           ),

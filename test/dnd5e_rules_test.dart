@@ -385,4 +385,76 @@ void main() {
       expect(monk.derivedStats['ac'], 18);
     });
   });
+
+  group('D&D 5e 3.0.3 修正', () {
+    test('3.0.3 法术环位上限逐环约束', () {
+      final c = Character(newDnd5eCharacter());
+      final d = dnd5eData(c);
+      d['classId'] = 'wizard';
+      d['level'] = 10;
+      recalcDnd5e(c);
+      final limits = dnd5eSpellLevelLimits(c);
+      expect(limits[1], 4);
+      expect(limits[5], 2);
+      expect(dnd5eSpellLevelLimit(c, 5), 2);
+
+      final lvl5 = dnd5eSpells
+          .where((s) => s.level == 5 && s.classes.contains('wizard'))
+          .map((s) => s.id)
+          .take(3)
+          .toList();
+      expect(lvl5.length, 3);
+      d['spells'] = lvl5.take(2).toList();
+      expect(dnd5eSpellSelectionValid(c), isTrue);
+      d['spells'] = lvl5;
+      expect(dnd5eSpellSelectionValid(c), isFalse);
+    });
+
+    test('3.0.3 护甲/武器熟练项可自定义覆盖', () {
+      final c = Character(newDnd5eCharacter());
+      final d = dnd5eData(c);
+      d['classId'] = 'wizard';
+      expect(dnd5eIsArmorCategoryProficient(c, '重甲'), isFalse);
+      expect(dnd5eIsWeaponCategoryProficient(c, '军用武器'), isFalse);
+      asMap(d['armorProfOverrides'])['重甲'] = true;
+      asMap(d['weaponProfOverrides'])['军用武器'] = true;
+      expect(dnd5eIsArmorCategoryProficient(c, '重甲'), isTrue);
+      expect(dnd5eIsWeaponCategoryProficient(c, '军用武器'), isTrue);
+      asMap(d['armorProfOverrides'])['重甲'] = false;
+      expect(dnd5eIsArmorCategoryProficient(c, '重甲'), isFalse);
+    });
+
+    test('3.0.3 自定义属性不受属性上限与购点限制', () {
+      final c = Character(newDnd5eCharacter());
+      final d = dnd5eData(c);
+      d['attrMethod'] = 'custom';
+      d['baseAttributes'] = <String, Object?>{
+        'str': 30,
+        'dex': 30,
+        'con': 30,
+        'int': 30,
+        'wis': 30,
+        'cha': 30,
+      };
+      expect(dnd5eIsCustomAttrs(c), isTrue);
+      recalcDnd5e(c);
+      expect(c.attributes['str'], 30);
+      final item = dnd5eCheckList(c).firstWhere((it) => it.label == '六维属性配置有效');
+      expect(item.ok, isTrue);
+    });
+
+    test('3.0.3 已解锁职业特性随等级显示（法师防护学派 6 级投射守御）', () {
+      final c = Character(newDnd5eCharacter());
+      final d = dnd5eData(c);
+      d['classId'] = 'wizard';
+      d['subclassId'] = 'abjuration';
+      d['level'] = 5;
+      recalcDnd5e(c);
+      expect(dnd5eUnlockedFeatures(c).any((f) => f.name == '投射守御'), isFalse);
+      d['level'] = 6;
+      recalcDnd5e(c);
+      final f = dnd5eUnlockedFeatures(c).firstWhere((f) => f.name == '投射守御');
+      expect(f.level, 6);
+    });
+  });
 }
