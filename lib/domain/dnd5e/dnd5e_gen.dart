@@ -36,6 +36,7 @@ Character generateOneDnd5e({
   int level = 1,
   String? flavorId,
   String? attrMethod,
+  int? attrCap,
   Map<String, Object?>? profile,
   JsRng? rng,
   String? forcedRaceId,
@@ -77,7 +78,7 @@ Character generateOneDnd5e({
   } else if (cls.subclasses.isNotEmpty && cls.subclassLevel == 1) {
     d['subclassId'] = _pick(cls.subclasses, r).id;
   }
-  if (cls.hasFightingStyle && cls.fightingStyleChoices.isNotEmpty) {
+  if (dnd5eHasFightingStyleAt(cls, lv) && cls.fightingStyleChoices.isNotEmpty) {
     final fs = _dnd5eText(profile?['fightingStyle']);
     d['fightingStyle'] =
         fs.isNotEmpty ? fs : _pick(cls.fightingStyleChoices, r);
@@ -97,6 +98,7 @@ Character generateOneDnd5e({
   final method = attrMethod ?? _dnd5eText(profile?['attrMethod']);
   final useMethod = method.isNotEmpty ? method : 'standard_array';
   d['attrMethod'] = useMethod;
+  if (attrCap != null) d['attrCap'] = attrCap.clamp(8, 20);
 
   final List<int> pool;
   if (useMethod == 'roll_4d6') {
@@ -320,6 +322,7 @@ List<Character> generateDnd5e(
   int count, {
   int level = 1,
   String? flavorId,
+  int? attrCap,
   JsRng? rng,
 }) {
   final r = rng ?? nowRng;
@@ -345,6 +348,7 @@ List<Character> generateDnd5e(
       level: level,
       flavorId: flavorId,
       attrMethod: i.isEven ? 'standard_array' : 'roll_4d6',
+      attrCap: attrCap,
       forcedRaceId: race.id,
       forcedClassId: cls.id,
       rng: r,

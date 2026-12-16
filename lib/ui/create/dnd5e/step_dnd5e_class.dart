@@ -29,7 +29,8 @@ class StepDnd5eClass extends StatelessWidget {
         (cls.subclassLevel == 1 && cls.subclasses.isNotEmpty)
             ? cls.subclasses.first.id
             : '';
-    _d['fightingStyle'] = cls.hasFightingStyle && cls.fightingStyleChoices.isNotEmpty
+    _d['fightingStyle'] =
+        dnd5eHasFightingStyleAt(cls, dnd5eLevelOf(draft)) && cls.fightingStyleChoices.isNotEmpty
         ? cls.fightingStyleChoices.first
         : '';
     _d['classSkillPicks'] = <String>[];
@@ -121,7 +122,7 @@ class StepDnd5eClass extends StatelessWidget {
                   ),
                   const SizedBox(height: 10),
                 ],
-                if (cls.hasFightingStyle) ...<Widget>[
+                if (dnd5eHasFightingStyleAt(cls, lv)) ...<Widget>[
                   FieldLabel('选择战斗风格', required: true),
                   DropdownButtonFormField<String>(
                     initialValue: cls.fightingStyleChoices.contains(
@@ -139,6 +140,12 @@ class StepDnd5eClass extends StatelessWidget {
                       recalcDnd5e(draft);
                       onChanged();
                     },
+                  ),
+                  const SizedBox(height: 12),
+                ] else if (cls.hasFightingStyle) ...<Widget>[
+                  Text(
+                    '战斗风格将在 ${cls.id == 'fighter' ? 1 : 2} 级解锁。',
+                    style: TextStyle(fontSize: 12.5, color: Palette.textMute),
                   ),
                   const SizedBox(height: 12),
                 ],

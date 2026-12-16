@@ -50,6 +50,9 @@ class _StepDnd5eCombatState extends State<StepDnd5eCombat> {
   }
 
   Future<void> _pickWeapon() async {
+    final allowed = dnd5eWeapons
+        .where((w) => dnd5eIsWeaponProficient(_c, w))
+        .toList();
     final picked = await showModalBottomSheet<Dnd5eWeaponDef>(
       context: context,
       isScrollControlled: true,
@@ -62,7 +65,7 @@ class _StepDnd5eCombatState extends State<StepDnd5eCombat> {
             Padding(
               padding: const EdgeInsets.fromLTRB(16, 14, 16, 8),
               child: Text(
-                'PHB 武器库（${dnd5eWeapons.length} 件）',
+                'PHB 武器库（${allowed.length} 件，仅显示有职业熟练项的）',
                 style: TextStyle(
                   fontSize: 16,
                   fontWeight: FontWeight.w700,
@@ -73,9 +76,9 @@ class _StepDnd5eCombatState extends State<StepDnd5eCombat> {
             Expanded(
               child: ListView.builder(
                 controller: sc,
-                itemCount: dnd5eWeapons.length,
+                itemCount: allowed.length,
                 itemBuilder: (_, i) {
-                  final w = dnd5eWeapons[i];
+                  final w = allowed[i];
                   return ListTile(
                     title: Text('${w.name}（${w.category}）'),
                     subtitle: Text('${w.damage} · ${w.properties}'),
@@ -102,6 +105,9 @@ class _StepDnd5eCombatState extends State<StepDnd5eCombat> {
   }
 
   Future<void> _pickArmor() async {
+    final allowed = dnd5eArmors
+        .where((a) => dnd5eIsArmorCategoryProficient(_c, a.category))
+        .toList();
     final picked = await showModalBottomSheet<Dnd5eArmorDef>(
       context: context,
       isScrollControlled: true,
@@ -114,7 +120,7 @@ class _StepDnd5eCombatState extends State<StepDnd5eCombat> {
             Padding(
               padding: const EdgeInsets.fromLTRB(16, 14, 16, 8),
               child: Text(
-                'PHB 护甲表（${dnd5eArmors.length} 种）',
+                'PHB 护甲表（${allowed.length} 种，仅显示有职业熟练项的）',
                 style: TextStyle(
                   fontSize: 16,
                   fontWeight: FontWeight.w700,
@@ -125,9 +131,9 @@ class _StepDnd5eCombatState extends State<StepDnd5eCombat> {
             Expanded(
               child: ListView.builder(
                 controller: sc,
-                itemCount: dnd5eArmors.length,
+                itemCount: allowed.length,
                 itemBuilder: (_, i) {
-                  final a = dnd5eArmors[i];
+                  final a = allowed[i];
                   final dexTxt = a.maxDex < 0
                       ? '+敏捷'
                       : (a.maxDex == 0 ? '不加敏捷' : '+敏捷(上限${a.maxDex})');
@@ -166,6 +172,152 @@ class _StepDnd5eCombatState extends State<StepDnd5eCombat> {
     _refresh();
   }
 
+  Future<void> _addCustomWeapon() async {
+    final nameCtrl = TextEditingController();
+    final damageCtrl = TextEditingController(text: '1d8 挥砍');
+    final propCtrl = TextEditingController();
+    var category = '军用近战';
+    var finesse = false;
+    var ranged = false;
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setDialogState) => AlertDialog(
+          title: const Text('自由设计武器'),
+          content: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: <Widget>[
+                TextField(
+                  controller: nameCtrl,
+                  decoration: const InputDecoration(labelText: '武器名称'),
+                ),
+                TextField(
+                  controller: damageCtrl,
+                  decoration: const InputDecoration(labelText: '伤害（如 1d8 挥砍）'),
+                ),
+                DropdownButton<String>(
+                  value: category,
+                  items: <DropdownMenuItem<String>>[
+                    for (final c in <String>['简易近战', '简易远程', '军用近战', '军用远程'])
+                      DropdownMenuItem<String>(value: c, child: Text(c)),
+                  ],
+                  onChanged: (v) => setDialogState(() => category = v ?? category),
+                ),
+                CheckboxListTile(
+                  value: finesse,
+                  onChanged: (v) => setDialogState(() => finesse = v ?? false),
+                  title: const Text('灵巧'),
+                  dense: true,
+                ),
+                CheckboxListTile(
+                  value: ranged,
+                  onChanged: (v) => setDialogState(() => ranged = v ?? false),
+                  title: const Text('远程'),
+                  dense: true,
+                ),
+                TextField(
+                  controller: propCtrl,
+                  decoration: const InputDecoration(labelText: '属性（可选）'),
+                ),
+              ],
+            ),
+          ),
+          actions: <Widget>[
+            TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('取消')),
+            FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('添加')),
+          ],
+        ),
+      ),
+    );
+    if (ok != true || nameCtrl.text.trim().isEmpty) return;
+    asList(_c.raw['weapons']).add(<String, Object?>{
+      'name': nameCtrl.text.trim(),
+      'category': category,
+      'damage': damageCtrl.text.trim(),
+      'properties': propCtrl.text.trim(),
+      'finesse': finesse,
+      'ranged': ranged,
+    });
+    _refresh();
+  }
+
+  Future<void> _addCustomArmor() async {
+    final nameCtrl = TextEditingController();
+    final baseAcCtrl = TextEditingController(text: '14');
+    final maxDexCtrl = TextEditingController(text: '0');
+    final strReqCtrl = TextEditingController(text: '0');
+    var category = '中甲';
+    var stealth = false;
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setDialogState) => AlertDialog(
+          title: const Text('自由设计护甲'),
+          content: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: <Widget>[
+                TextField(
+                  controller: nameCtrl,
+                  decoration: const InputDecoration(labelText: '护甲名称'),
+                ),
+                DropdownButton<String>(
+                  value: category,
+                  items: <DropdownMenuItem<String>>[
+                    for (final c in <String>['轻甲', '中甲', '重甲'])
+                      DropdownMenuItem<String>(value: c, child: Text(c)),
+                  ],
+                  onChanged: (v) => setDialogState(() => category = v ?? category),
+                ),
+                TextField(
+                  controller: baseAcCtrl,
+                  decoration: const InputDecoration(labelText: '基础 AC'),
+                  keyboardType: TextInputType.number,
+                ),
+                TextField(
+                  controller: maxDexCtrl,
+                  decoration: const InputDecoration(labelText: '敏捷上限（-1 无上限，0 不加）'),
+                  keyboardType: TextInputType.number,
+                ),
+                TextField(
+                  controller: strReqCtrl,
+                  decoration: const InputDecoration(labelText: '力量需求'),
+                  keyboardType: TextInputType.number,
+                ),
+                CheckboxListTile(
+                  value: stealth,
+                  onChanged: (v) => setDialogState(() => stealth = v ?? false),
+                  title: const Text('隐匿劣势'),
+                  dense: true,
+                ),
+              ],
+            ),
+          ),
+          actions: <Widget>[
+            TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('取消')),
+            FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('添加')),
+          ],
+        ),
+      ),
+    );
+    if (ok != true || nameCtrl.text.trim().isEmpty) return;
+    final armors = asList(_c.raw['armors']);
+    for (final raw in armors) {
+      asMap(raw)['equipped'] = false;
+    }
+    armors.add(<String, Object?>{
+      'name': nameCtrl.text.trim(),
+      'category': category,
+      'baseAc': int.tryParse(baseAcCtrl.text.trim()) ?? 14,
+      'maxDex': int.tryParse(maxDexCtrl.text.trim()) ?? 0,
+      'strReq': int.tryParse(strReqCtrl.text.trim()) ?? 0,
+      'stealthDisadv': stealth,
+      'equipped': true,
+    });
+    _refresh();
+  }
+
   @override
   Widget build(BuildContext context) {
     final cls = dnd5eClassById(jsStr(_d['classId']));
@@ -173,11 +325,15 @@ class _StepDnd5eCombatState extends State<StepDnd5eCombat> {
     final weapons = asList(_c.raw['weapons']);
     final armors = asList(_c.raw['armors']);
     final shield = jsTruthy(_d['shieldEquipped']);
+    final shieldProf = dnd5eIsShieldProficient(_c);
     final isCaster = cls != null && cls.spellcastingAbility.isNotEmpty;
     final cantrips = asList(_d['cantrips']).map(jsStr).toList();
     final spells = asList(_d['spells']).map(jsStr).toList();
     final lv = dnd5eLevelOf(_c);
     final slots = asMap(der['spellSlots']);
+    final maxSpellLevel = dnd5eMaxSpellLevel(_c);
+    final cantripLimit = dnd5eCantripLimit(_c);
+    final spellLimit = dnd5eSpellLimit(_c);
 
     final children = <Widget>[
       if (!widget.embedded) ...<Widget>[
@@ -197,15 +353,20 @@ class _StepDnd5eCombatState extends State<StepDnd5eCombat> {
           children: <Widget>[
             Row(
               children: <Widget>[
-                const Expanded(
-                  child: Text('持盾（盾牌 AC +2）', style: TextStyle(fontSize: 13.5)),
+                Expanded(
+                  child: Text(
+                    shieldProf ? '持盾（盾牌 AC +2）' : '持盾（盾牌 AC +2）· 当前职业无盾牌熟练项',
+                    style: const TextStyle(fontSize: 13.5),
+                  ),
                 ),
                 Switch(
                   value: shield,
-                  onChanged: (v) {
-                    _d['shieldEquipped'] = v;
-                    _refresh();
-                  },
+                  onChanged: shieldProf
+                      ? (v) {
+                          _d['shieldEquipped'] = v;
+                          _refresh();
+                        }
+                      : null,
                 ),
               ],
             ),
@@ -266,6 +427,13 @@ class _StepDnd5eCombatState extends State<StepDnd5eCombat> {
               onPressed: _pickArmor,
               icon: const Icon(Icons.shield_outlined, size: 16),
               label: const Text('从 PHB 护甲表添加'),
+            ),
+            const SizedBox(height: 6),
+            OutlinedButton.icon(
+              key: const Key('dnd_custom_armor'),
+              onPressed: _addCustomArmor,
+              icon: const Icon(Icons.edit_outlined, size: 16),
+              label: const Text('自由设计护甲'),
             ),
           ],
         ),
@@ -340,6 +508,13 @@ class _StepDnd5eCombatState extends State<StepDnd5eCombat> {
               icon: const Icon(Icons.add, size: 16),
               label: const Text('从 PHB 武器库添加'),
             ),
+            const SizedBox(height: 6),
+            OutlinedButton.icon(
+              key: const Key('dnd_custom_weapon'),
+              onPressed: _addCustomWeapon,
+              icon: const Icon(Icons.edit_outlined, size: 16),
+              label: const Text('自由设计武器'),
+            ),
           ],
         ),
       ),
@@ -354,8 +529,14 @@ class _StepDnd5eCombatState extends State<StepDnd5eCombat> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: <Widget>[
+              if (maxSpellLevel == 0)
+                Text(
+                  '当前等级尚未解锁法术位，升级后才能选择法术。',
+                  style: TextStyle(fontSize: 12.5, color: Palette.textMute),
+                ),
+              if (maxSpellLevel == 0) const SizedBox(height: 8),
               if (dnd5eSpells.any((s) => s.level == 0 && s.classes.contains(cls.id))) ...<Widget>[
-                FieldLabel('戏法（0 环）'),
+                FieldLabel('戏法（0 环）· 已选 ${cantrips.length} / $cantripLimit'),
                 Wrap(
                   spacing: 6,
                   runSpacing: 6,
@@ -369,7 +550,8 @@ class _StepDnd5eCombatState extends State<StepDnd5eCombat> {
                         onSelected: (sel) {
                           final next = List<String>.from(cantrips);
                           if (sel) {
-                            if (!next.contains(sp.id)) next.add(sp.id);
+                            if (next.contains(sp.id) || next.length >= cantripLimit) return;
+                            next.add(sp.id);
                           } else {
                             next.remove(sp.id);
                           }
@@ -381,30 +563,33 @@ class _StepDnd5eCombatState extends State<StepDnd5eCombat> {
                 ),
                 const SizedBox(height: 12),
               ],
-              FieldLabel('法术列表（1-3 环）'),
-              Wrap(
-                spacing: 6,
-                runSpacing: 6,
-                children: <Widget>[
-                  for (final sp in dnd5eSpells.where(
-                    (s) => s.level >= 1 && s.classes.contains(cls.id),
-                  ))
-                    FilterChip(
-                      label: Text('${sp.level}环·${sp.name}'),
-                      selected: spells.contains(sp.id),
-                      onSelected: (sel) {
-                        final next = List<String>.from(spells);
-                        if (sel) {
-                          if (!next.contains(sp.id)) next.add(sp.id);
-                        } else {
-                          next.remove(sp.id);
-                        }
-                        _d['spells'] = next;
-                        _refresh();
-                      },
-                    ),
-                ],
-              ),
+              if (maxSpellLevel > 0) ...<Widget>[
+                FieldLabel('法术列表（1-$maxSpellLevel 环）· 已选 ${spells.length} / $spellLimit'),
+                Wrap(
+                  spacing: 6,
+                  runSpacing: 6,
+                  children: <Widget>[
+                    for (final sp in dnd5eSpells.where(
+                      (s) => s.level >= 1 && s.level <= maxSpellLevel && s.classes.contains(cls.id),
+                    ))
+                      FilterChip(
+                        label: Text('${sp.level}环·${sp.name}'),
+                        selected: spells.contains(sp.id),
+                        onSelected: (sel) {
+                          final next = List<String>.from(spells);
+                          if (sel) {
+                            if (next.contains(sp.id) || next.length >= spellLimit) return;
+                            next.add(sp.id);
+                          } else {
+                            next.remove(sp.id);
+                          }
+                          _d['spells'] = next;
+                          _refresh();
+                        },
+                      ),
+                  ],
+                ),
+              ],
             ],
           ),
         ),

@@ -43,6 +43,9 @@ class _StepDnd5eAttrsState extends State<StepDnd5eAttrs> {
     return (m == 'point_buy' || m == 'roll_4d6') ? m : 'standard_array';
   }
 
+  int get _budget => dnd5ePointBuyBudgetOf(_c);
+  int get _cap => dnd5eAttrCapOf(_c);
+
   Map<String, Object?> get _base {
     final raw = _d['baseAttributes'];
     if (raw is Map<String, Object?>) return raw;
@@ -64,12 +67,12 @@ class _StepDnd5eAttrsState extends State<StepDnd5eAttrs> {
       _applyPoolRecommended(dnd5eStandardArray);
     } else if (m == 'point_buy') {
       for (final k in dnd5eAbilityKeys) {
-        final v = (jsParseInt(_base[k]) ?? 10).clamp(8, 15);
+        final v = (jsParseInt(_base[k]) ?? 10).clamp(8, _cap);
         _base[k] = v;
       }
       // 若超出 27 点，回退到标准数列（总价刚好 27 点）
       final spent = dnd5ePointBuySpent(_base);
-      if (spent == null || spent > dnd5ePointBuyBudget) {
+      if (spent == null || spent > _budget) {
         _applyPoolRecommended(dnd5eStandardArray);
       }
     } else if (m == 'roll_4d6' && asList(_d['rolledGroups']).isEmpty) {
@@ -114,13 +117,27 @@ class _StepDnd5eAttrsState extends State<StepDnd5eAttrs> {
   }
 
   void _bumpPointBuy(String key, int delta) {
-    final cur = (jsParseInt(_base[key]) ?? 8).clamp(8, 15);
-    final next = (cur + delta).clamp(8, 15);
+    final cur = (jsParseInt(_base[key]) ?? 8).clamp(8, _cap);
+    final next = (cur + delta).clamp(8, _cap);
     if (next == cur) return;
     final testMap = Map<String, Object?>.from(_base)..[key] = next;
     final spent = dnd5ePointBuySpent(testMap);
-    if (spent == null || spent > dnd5ePointBuyBudget) return;
+    if (spent == null || spent > _budget) return;
     _base[key] = next;
+    recalcDnd5e(_c);
+    widget.onChanged();
+  }
+
+  void _setAttrCap(int cap) {
+    _d['attrCap'] = cap;
+    if (_method == 'point_buy') {
+      for (final k in dnd5eAbilityKeys) {
+        final v = jsParseInt(_base[k]) ?? 8;
+        if (v > cap) _base[k] = cap;
+      }
+      final spent = dnd5ePointBuySpent(_base);
+      if (spent == null || spent > _budget) _applyPoolRecommended(dnd5eStandardArray);
+    }
     recalcDnd5e(_c);
     widget.onChanged();
   }
@@ -162,6 +179,32 @@ class _StepDnd5eAttrsState extends State<StepDnd5eAttrs> {
                 showSelectedIcon: false,
                 onSelectionChanged: (v) => _setMethod(v.first),
               ),
+              const SizedBox(height: 8),
+              Row(
+                children: <Widget>[
+                  const Expanded(
+                    child: Text(
+                      '属性上限（可分配的最高单项数值）',
+                      style: TextStyle(fontSize: 12.5),
+                    ),
+                  ),
+                  DropdownButton<int>(
+                    key: const Key('dnd_attr_cap'),
+                    value: _cap,
+                    isDense: true,
+                    items: <DropdownMenuItem<int>>[
+                      for (final cap in dnd5eAttrCapOptions)
+                        DropdownMenuItem<int>(
+                          value: cap,
+                          child: Text('$cap'),
+                        ),
+                    ],
+                    onChanged: (v) {
+                      if (v != null) _setAttrCap(v);
+                    },
+                  ),
+                ],
+              ),
               const SizedBox(height: 10),
               if (_method == 'standard_array') ...<Widget>[
                 Row(
@@ -188,13 +231,13 @@ class _StepDnd5eAttrsState extends State<StepDnd5eAttrs> {
                   children: <Widget>[
                     Expanded(
                       child: Text(
-                        '预算：已用 ${spent ?? 0} / $dnd5ePointBuyBudget 点'
-                        '（剩余 ${dnd5ePointBuyBudget - (spent ?? 0)} 点）',
+                        '预算：已用 ${spent ?? 0} / $_budget 点'
+                        '（剩余 ${_budget - (spent ?? 0)} 点）',
                         key: const Key('dnd_point_buy_status'),
                         style: TextStyle(
                           fontSize: 12.5,
                           fontWeight: FontWeight.w600,
-                          color: (spent != null && spent <= dnd5ePointBuyBudget)
+                          color: (spent != null && spent <= _budget)
                               ? Palette.goldStr
                               : Palette.danger,
                         ),
@@ -259,6 +302,8 @@ class _StepDnd5eAttrsState extends State<StepDnd5eAttrs> {
                   method: _method,
                   pool: pool,
                   pointBuySpent: spent ?? 0,
+                  attrCap: _cap,
+                  pointBuyBudget: _budget,
                   isPrimary: cls?.primaryAbilities.contains(k) ?? false,
                   onSwapPool: (v) => _swapScore(k, v),
                   onBumpPointBuy: (delta) => _bumpPointBuy(k, delta),
@@ -334,6 +379,8 @@ class _AbilityRow extends StatelessWidget {
     required this.method,
     required this.pool,
     required this.pointBuySpent,
+    required this.attrCap,
+    required this.pointBuyBudget,
     required this.isPrimary,
     required this.onSwapPool,
     required this.onBumpPointBuy,
@@ -346,6 +393,8 @@ class _AbilityRow extends StatelessWidget {
   final String method;
   final List<int> pool;
   final int pointBuySpent;
+  final int attrCap;
+  final int pointBuyBudget;
   final bool isPrimary;
   final void Function(int val) onSwapPool;
   final void Function(int delta) onBumpPointBuy;
@@ -358,9 +407,9 @@ class _AbilityRow extends StatelessWidget {
 
     final nextCost = dnd5ePointBuyCost[baseVal + 1];
     final curCost = dnd5ePointBuyCost[baseVal] ?? 0;
-    final canInc = baseVal < 15 &&
+    final canInc = baseVal < attrCap &&
         nextCost != null &&
-        (pointBuySpent - curCost + nextCost) <= dnd5ePointBuyBudget;
+        (pointBuySpent - curCost + nextCost) <= pointBuyBudget;
 
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),

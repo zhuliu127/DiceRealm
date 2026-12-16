@@ -179,7 +179,10 @@ class _CreateFlowPageState extends State<CreateFlowPage> {
   Future<void> _goBack() async {
     if (_index <= 0) {
       final bool leave = await _confirmDiscard();
-      if (leave && mounted) Navigator.of(context).maybePop();
+      // PopScope(canPop: !_dirty) would block maybePop() and re-enter this
+      // callback, reopening the dialog forever.  After the user confirmed,
+      // pop directly so «放弃修改» actually leaves the wizard.
+      if (leave && mounted) Navigator.of(context).pop();
       return;
     }
     setState(() {

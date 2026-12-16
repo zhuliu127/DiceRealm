@@ -41,7 +41,7 @@ const List<String> dnd5eAbilityKeys = <String>[
 /// 标准数列（PHB p.13）
 const List<int> dnd5eStandardArray = <int>[15, 14, 13, 12, 10, 8];
 
-/// 27 点购点费用表（PHB p.13，基础值 8–15）
+/// 购点费用表（PHB p.13，基础值 8–15；扩展属性上限时每点费用 1）
 const Map<int, int> dnd5ePointBuyCost = <int, int>{
   8: 0,
   9: 1,
@@ -51,9 +51,17 @@ const Map<int, int> dnd5ePointBuyCost = <int, int>{
   13: 5,
   14: 7,
   15: 9,
+  16: 10,
+  17: 11,
+  18: 12,
+  19: 13,
+  20: 14,
 };
 
 const int dnd5ePointBuyBudget = 27;
+
+/// 玩家可选的属性上限（标准 15；更高上限用统一的点数预算继续购买）
+const List<int> dnd5eAttrCapOptions = <int>[15, 16, 18, 20];
 
 class Dnd5eSkillDef {
   const Dnd5eSkillDef({
@@ -1432,7 +1440,7 @@ class Dnd5eSpellDef {
 
   final String id;
   final String name;
-  /// 0 = 戏法，1..3 = 1..3环法术
+  /// 0 = 戏法，1..9 = 1..9环法术
   final int level;
   final String school;
   final List<String> classes;
@@ -1484,6 +1492,44 @@ const List<Dnd5eSpellDef> dnd5eSpells = <Dnd5eSpellDef>[
   Dnd5eSpellDef(id: 'fireball', name: '火球术', level: 3, school: '塑能', classes: <String>['sorcerer', 'wizard'], desc: '150尺内20尺半径爆燃，敏捷豁免失败受 8d6 火焰伤害（成功减半）。'),
   Dnd5eSpellDef(id: 'counterspell', name: '反制法术', level: 3, school: '防护', classes: <String>['sorcerer', 'warlock', 'wizard'], desc: '反应：打断60尺内正在施放的法术（3环及以下自动成功）。'),
   Dnd5eSpellDef(id: 'revivify', name: '回生术', level: 3, school: '死灵', classes: <String>['cleric', 'paladin'], desc: '触碰死亡未满1分钟的生物令其以 1 HP 复活。'),
+  // 4环法术
+  Dnd5eSpellDef(id: 'polymorph', name: '变形术', level: 4, school: '变化', classes: <String>['bard', 'druid', 'sorcerer', 'wizard'], desc: '专注：将60尺内一个生物变形为最强 CR 等同等级的野兽。'),
+  Dnd5eSpellDef(id: 'dimension_door', name: '任意门', level: 4, school: '咒法', classes: <String>['bard', 'sorcerer', 'warlock', 'wizard'], desc: '500尺内瞬间传送，可携带至多8名自愿生物。'),
+  Dnd5eSpellDef(id: 'wall_of_fire', name: '火墙术', level: 4, school: '塑能', classes: <String>['druid', 'sorcerer', 'wizard'], desc: '专注：60尺长20尺高的火墙，穿越或停留在墙内受 5d8 火焰伤害。'),
+  Dnd5eSpellDef(id: 'ice_storm', name: '冰风暴', level: 4, school: '塑能', classes: <String>['druid', 'sorcerer', 'wizard'], desc: '300尺内20尺圆柱冰雹，敏捷豁免失败受 2d8 钝击+4d6 寒冷伤害。'),
+  Dnd5eSpellDef(id: 'greater_invisibility', name: '高等隐形术', level: 4, school: '幻术', classes: <String>['bard', 'sorcerer', 'wizard'], desc: '专注：触碰一名生物隐形至法术结束，攻击与施法不终止。'),
+  Dnd5eSpellDef(id: 'guardian_of_faith', name: '信仰守卫', level: 4, school: '咒法', classes: <String>['cleric'], desc: '专注：60尺内召唤守卫，靠近的敌方须敏捷豁免否则受 4d8 光耀伤害。'),
+  Dnd5eSpellDef(id: 'freedom_of_movement', name: '行动自如', level: 4, school: '防护', classes: <String>['bard', 'cleric', 'druid', 'ranger'], desc: '触碰生物1小时内无视困难地形、麻痹与束缚。'),
+  // 5环法术
+  Dnd5eSpellDef(id: 'cone_of_cold', name: '寒冰锥', level: 5, school: '塑能', classes: <String>['sorcerer', 'wizard'], desc: '60尺锥状寒气，体质豁免失败受 8d8 寒冷伤害（成功减半）。'),
+  Dnd5eSpellDef(id: 'flame_strike', name: '焰击术', level: 5, school: '塑能', classes: <String>['cleric'], desc: '60尺内10尺半径降下火焰，敏捷豁免失败受 5d6 火焰+4d6 光耀伤害。'),
+  Dnd5eSpellDef(id: 'mass_cure_wounds', name: '群体疗伤术', level: 5, school: '塑能', classes: <String>['bard', 'cleric', 'druid'], desc: '60尺内至多6名生物各回复 2d8+施法调整值 生命值。'),
+  Dnd5eSpellDef(id: 'hold_monster', name: '怪物定身术', level: 5, school: '惑控', classes: <String>['bard', 'sorcerer', 'warlock', 'wizard'], desc: '专注：60尺内生物感知豁免失败即麻痹。'),
+  Dnd5eSpellDef(id: 'wall_of_force', name: '力场墙', level: 5, school: '塑能', classes: <String>['wizard'], desc: '专注：创造可塑形的透明力场墙，持续10分钟。'),
+  Dnd5eSpellDef(id: 'greater_restoration', name: '高等复原术', level: 5, school: '防护', classes: <String>['bard', 'cleric', 'druid', 'paladin', 'ranger'], desc: '消除目盲、耳聋、麻痹或一种诅咒等效果。'),
+  // 6环法术
+  Dnd5eSpellDef(id: 'chain_lightning', name: '连锁闪电', level: 6, school: '塑能', classes: <String>['sorcerer', 'wizard'], desc: '150尺主目标后弹射最多3个目标，各灵敏豁免受 10d8 闪电伤害。'),
+  Dnd5eSpellDef(id: 'disintegrate', name: '解离术', level: 6, school: '变化', classes: <String>['sorcerer', 'wizard'], desc: '120尺远程法术攻击，命中造成 10d6+40 力场伤害，可能化为灰烬。'),
+  Dnd5eSpellDef(id: 'heal', name: '治愈术', level: 6, school: '塑能', classes: <String>['cleric', 'druid'], desc: '60尺内生物回复 70 HP 并治愈目盲、耳聋与疾病。'),
+  Dnd5eSpellDef(id: 'mass_suggestion', name: '群体暗示', level: 6, school: '惑控', classes: <String>['bard', 'sorcerer', 'wizard'], desc: '专注：60尺内至多12名生物感知豁免失败后受同一句暗示影响。'),
+  Dnd5eSpellDef(id: 'circle_of_death', name: '死亡法阵', level: 6, school: '死灵', classes: <String>['sorcerer', 'wizard'], desc: '150尺内60尺半径，体质豁免失败受 8d6 黯蚀伤害（成功减半）。'),
+  Dnd5eSpellDef(id: 'true_seeing', name: '真实视觉', level: 6, school: '预言', classes: <String>['bard', 'cleric', 'sorcerer', 'warlock', 'wizard'], desc: '1小时内看见隐形的真实形态、以太与魔法暗门。'),
+  // 7环法术
+  Dnd5eSpellDef(id: 'fire_storm', name: '火焰风暴', level: 7, school: '塑能', classes: <String>['druid', 'sorcerer', 'wizard'], desc: '150尺内十个10尺立方区域爆燃，敏捷豁免失败受 7d10 火焰伤害。'),
+  Dnd5eSpellDef(id: 'teleport', name: '传送术', level: 7, school: '咒法', classes: <String>['bard', 'sorcerer', 'wizard'], desc: '将你与至多8名自愿生物传送至位面内任意知名地点。'),
+  Dnd5eSpellDef(id: 'plane_shift', name: '位面旅行', level: 7, school: '咒法', classes: <String>['cleric', 'druid', 'sorcerer', 'warlock', 'wizard'], desc: '将至多8名牵手生物送往另一个存在位面。'),
+  Dnd5eSpellDef(id: 'divine_word', name: '神圣誓词', level: 7, school: '塑能', classes: <String>['cleric'], desc: '30尺内按当前HP区间使敌人目盲、震慑或即死。'),
+  // 8环法术
+  Dnd5eSpellDef(id: 'sunburst', name: '阳炎爆', level: 8, school: '塑能', classes: <String>['cleric', 'druid', 'sorcerer', 'wizard'], desc: '150尺内60尺半径强光，体质豁免失败受 12d6 光耀伤害且目盲。'),
+  Dnd5eSpellDef(id: 'earthquake', name: '地震术', level: 8, school: '变化', classes: <String>['cleric', 'druid', 'sorcerer'], desc: '专注：500尺内100尺半径震动，造成坍塌、裂缝与倒地。'),
+  Dnd5eSpellDef(id: 'mind_blank', name: '心灵屏障', level: 8, school: '防护', classes: <String>['bard', 'wizard'], desc: '24小时内免疫心灵伤害、读心与探知，智力魅力豁免优势。'),
+  Dnd5eSpellDef(id: 'holy_aura', name: '圣洁灵光', level: 8, school: '防护', classes: <String>['cleric'], desc: '30尺内敌人对恶魔与亡灵攻击劣势，友军为豁免优势。'),
+  // 9环法术
+  Dnd5eSpellDef(id: 'wish', name: '许愿术', level: 9, school: '咒法', classes: <String>['sorcerer', 'wizard'], desc: '改变现实的最强法术，可复制任意8环以下法术或实现一个愿望。'),
+  Dnd5eSpellDef(id: 'time_stop', name: '时间停止', level: 9, school: '变化', classes: <String>['sorcerer', 'wizard'], desc: '令时间停止，连续进行 1d4+1 回合行动后时间恢复。'),
+  Dnd5eSpellDef(id: 'meteor_swarm', name: '陨石爆', level: 9, school: '塑能', classes: <String>['sorcerer', 'wizard'], desc: '四颗陨石落下，150尺内40尺半径，敏捷豁免失败受 20d6 火焰+20d6 钝击伤害。'),
+  Dnd5eSpellDef(id: 'mass_heal', name: '群体治愈术', level: 9, school: '塑能', classes: <String>['cleric'], desc: '60尺内至多6名生物各回复 700 HP，并治愈大部分异常状态。'),
+  Dnd5eSpellDef(id: 'power_word_kill', name: '律令死亡', level: 9, school: '惑控', classes: <String>['bard', 'sorcerer', 'warlock', 'wizard'], desc: '一个当前生命值≤100的生物立即死亡，无需豁免。'),
 ];
 
 /// 全施法者每级法术位表（Lv 1..20 → 1..9环槽数）

@@ -1,5 +1,6 @@
 import 'package:dice_realm/domain/character.dart';
 import 'package:dice_realm/domain/dnd5e/dnd5e_ai.dart';
+import 'package:dice_realm/domain/dnd5e/dnd5e_data.dart';
 import 'package:dice_realm/domain/dnd5e/dnd5e_gen.dart';
 import 'package:dice_realm/domain/dnd5e/dnd5e_rules.dart';
 import 'package:dice_realm/domain/engine.dart';
@@ -52,7 +53,7 @@ void main() {
           'wis': 8,
           'cha': 8,
         }),
-        isNull,
+        10,
       );
     });
 
@@ -310,6 +311,78 @@ void main() {
       expect(bad.ruleSystemId, 'dnd5e');
       expect(bad.characterName, isNotEmpty);
       expect(jsNum(bad.derivedStats['maxHP']), greaterThan(0));
+    });
+  });
+
+  group('D&D 5e 3.0.2 修正', () {
+    test('3.0.2 属性上限可自选：购点费用覆盖到 20，默认上限为 20', () {
+      expect(dnd5ePointBuyCost[16], 10);
+      expect(dnd5ePointBuyCost[18], 12);
+      expect(dnd5ePointBuyCost[20], 14);
+      final c = Character(newDnd5eCharacter());
+      expect(dnd5eAttrCapOf(c), 20);
+      dnd5eData(c)['attrCap'] = 18;
+      expect(dnd5eAttrCapOf(c), 18);
+      expect(
+        dnd5ePointBuySpent(<String, Object?>{
+          'str': 20,
+          'dex': 8,
+          'con': 8,
+          'int': 8,
+          'wis': 8,
+          'cha': 8,
+        }),
+        14,
+      );
+    });
+
+    test('3.0.2 法术环位/戏法/可学法术数按职业等级表设限', () {
+      final wiz1 = Character(newDnd5eCharacter());
+      dnd5eData(wiz1)['classId'] = 'wizard';
+      dnd5eData(wiz1)['level'] = 1;
+      expect(dnd5eMaxSpellLevel(wiz1), 1);
+      expect(dnd5eCantripLimit(wiz1), 3);
+      expect(dnd5eSpellLimit(wiz1), 1);
+
+      final wiz10 = Character(newDnd5eCharacter());
+      dnd5eData(wiz10)['classId'] = 'wizard';
+      dnd5eData(wiz10)['level'] = 10;
+      expect(dnd5eMaxSpellLevel(wiz10), 5);
+      expect(dnd5eCantripLimit(wiz10), 5);
+      expect(dnd5eSpellLimit(wiz10), greaterThan(1));
+
+      final pal1 = Character(newDnd5eCharacter());
+      dnd5eData(pal1)['classId'] = 'paladin';
+      dnd5eData(pal1)['level'] = 1;
+      expect(dnd5eMaxSpellLevel(pal1), 0);
+      expect(dnd5eHasFightingStyleAt(dnd5eClassById('paladin'), 1), isFalse);
+      expect(dnd5eHasFightingStyleAt(dnd5eClassById('paladin'), 2), isTrue);
+      expect(dnd5eHasFightingStyleAt(dnd5eClassById('fighter'), 1), isTrue);
+    });
+
+    test('3.0.2 武器/护甲/盾牌熟练项校验与武僧盾牌 AC', () {
+      final wiz = Character(newDnd5eCharacter());
+      dnd5eData(wiz)['classId'] = 'wizard';
+      expect(dnd5eIsWeaponProficient(wiz, dnd5eWeaponByName('长剑')), isFalse);
+      expect(dnd5eIsArmorCategoryProficient(wiz, '重甲'), isFalse);
+      expect(dnd5eIsShieldProficient(wiz), isFalse);
+
+      final monk = Character(newDnd5eCharacter());
+      final md = dnd5eData(monk);
+      md['classId'] = 'monk';
+      md['baseAttributes'] = <String, Object?>{
+        'str': 10,
+        'dex': 16,
+        'con': 12,
+        'int': 10,
+        'wis': 16,
+        'cha': 10,
+      };
+      recalc(monk);
+      expect(monk.derivedStats['ac'], 16);
+      md['shieldEquipped'] = true;
+      recalc(monk);
+      expect(monk.derivedStats['ac'], 18);
     });
   });
 }

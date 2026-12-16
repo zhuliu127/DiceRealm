@@ -309,7 +309,7 @@ class _Dnd5eBasicsStatusEditorState extends State<Dnd5eBasicsStatusEditor> {
                 children: <Widget>[
                   const Expanded(
                     child: Text(
-                      '拥有灵感（Inspiration）',
+                      '拥有激励点（Inspiration）',
                       style: TextStyle(fontSize: 13.5),
                     ),
                   ),
