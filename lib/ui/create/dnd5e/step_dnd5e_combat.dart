@@ -340,6 +340,21 @@ class _StepDnd5eCombatState extends State<StepDnd5eCombat> {
     );
   }
 
+  Widget _spellInfoButton(Dnd5eSpellDef sp) {
+    return IconButton(
+      key: Key('dnd_spell_info_${sp.id}'),
+      tooltip: '查看法术说明',
+      icon: const Text(
+        '？',
+        style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700),
+      ),
+      visualDensity: VisualDensity.compact,
+      padding: EdgeInsets.zero,
+      constraints: const BoxConstraints(minWidth: 28, minHeight: 28),
+      onPressed: () => _showSpellDetail(sp),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final cls = dnd5eClassById(jsStr(_d['classId']));
@@ -611,21 +626,26 @@ class _StepDnd5eCombatState extends State<StepDnd5eCombat> {
                     for (final sp in dnd5eSpells.where(
                       (s) => s.level == 0 && s.classes.contains(cls.id),
                     ))
-                      FilterChip(
-                        label: Text(sp.name),
-                        selected: cantrips.contains(sp.id),
-                        onSelected: (sel) {
-                          _showSpellDetail(sp);
-                          final next = List<String>.from(cantrips);
-                          if (sel) {
-                            if (next.contains(sp.id) || next.length >= cantripLimit) return;
-                            next.add(sp.id);
-                          } else {
-                            next.remove(sp.id);
-                          }
-                          _d['cantrips'] = next;
-                          _refresh();
-                        },
+                      Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: <Widget>[
+                          FilterChip(
+                            label: Text(sp.name),
+                            selected: cantrips.contains(sp.id),
+                            onSelected: (sel) {
+                              final next = List<String>.from(cantrips);
+                              if (sel) {
+                                if (next.contains(sp.id) || next.length >= cantripLimit) return;
+                                next.add(sp.id);
+                              } else {
+                                next.remove(sp.id);
+                              }
+                              _d['cantrips'] = next;
+                              _refresh();
+                            },
+                          ),
+                          _spellInfoButton(sp),
+                        ],
                       ),
                   ],
                 ),
@@ -654,26 +674,31 @@ class _StepDnd5eCombatState extends State<StepDnd5eCombat> {
                         for (final sp in dnd5eSpells.where(
                           (s) => s.level == sl && s.classes.contains(cls.id),
                         ))
-                          FilterChip(
-                            label: Text('${sp.level}环·${sp.name}'),
-                            selected: spells.contains(sp.id),
-                            onSelected: (sel) {
-                              _showSpellDetail(sp);
-                              final next = List<String>.from(spells);
-                              if (sel) {
-                                if (next.contains(sp.id)) return;
-                                final curCount = next
-                                    .where((id) => dnd5eSpellById(id)?.level == sl)
-                                    .length;
-                                if (curCount >= (spellLevelLimits[sl] ?? 0)) return;
-                                if (next.length >= spellLimit) return;
-                                next.add(sp.id);
-                              } else {
-                                next.remove(sp.id);
-                              }
-                              _d['spells'] = next;
-                              _refresh();
-                            },
+                          Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: <Widget>[
+                              FilterChip(
+                                label: Text('${sp.level}环·${sp.name}'),
+                                selected: spells.contains(sp.id),
+                                onSelected: (sel) {
+                                  final next = List<String>.from(spells);
+                                  if (sel) {
+                                    if (next.contains(sp.id)) return;
+                                    final curCount = next
+                                        .where((id) => dnd5eSpellById(id)?.level == sl)
+                                        .length;
+                                    if (curCount >= (spellLevelLimits[sl] ?? 0)) return;
+                                    if (next.length >= spellLimit) return;
+                                    next.add(sp.id);
+                                  } else {
+                                    next.remove(sp.id);
+                                  }
+                                  _d['spells'] = next;
+                                  _refresh();
+                                },
+                              ),
+                              _spellInfoButton(sp),
+                            ],
                           ),
                       ],
                     ),
