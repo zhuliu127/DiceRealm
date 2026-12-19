@@ -8,13 +8,15 @@
 //     与外层 ListView 不嵌套滚动），可直接增删武器、防具、载具、物品。
 // ============================================================
 
-import 'package:dice_realm/domain/character.dart' show Character, uidDeterministic;
+import 'package:dice_realm/domain/character.dart'
+    show Character, uidDeterministic;
 import 'package:dice_realm/domain/js_compat.dart'
     show JsClock, JsRng, nowClock, nowRng, setClock, setRng;
 import 'package:dice_realm/domain/preset_gen.dart' as preset;
 import 'package:dice_realm/ui/card_detail_page.dart' show CardDetailPage;
 import 'package:dice_realm/ui/create/steps/step_combat.dart' show StepCombat;
 import 'package:dice_realm/ui/create/steps/step_gear.dart' show StepGear;
+import 'package:dice_realm/ui/widgets.dart' show SectionCard;
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -53,7 +55,12 @@ void _seed(Character c) {
     },
   ];
   c.raw['armors'] = <Object?>[
-    <String, Object?>{'name': '皮夹克', 'armor': 1, 'cover': '身体', 'movPenalty': '—'},
+    <String, Object?>{
+      'name': '皮夹克',
+      'armor': 1,
+      'cover': '身体',
+      'movPenalty': '—',
+    },
   ];
   c.raw['vehicles'] = <Object?>[];
   c.raw['items'] = <Object?>[
@@ -62,8 +69,7 @@ void _seed(Character c) {
 }
 
 void main() {
-  testWidgets('只读详情页显示「战斗装备」与「随身物品」分区及已装备内容',
-      (WidgetTester tester) async {
+  testWidgets('只读详情页显示「战斗装备」与「随身物品」分区及已装备内容', (WidgetTester tester) async {
     await tester.binding.setSurfaceSize(const Size(900, 6000));
     addTearDown(() => tester.binding.setSurfaceSize(null));
 
@@ -71,18 +77,21 @@ void main() {
     _seed(c);
     final repo = await newMemoryRepo();
     await repo.save(c);
-    await pumpApp(tester, repo: repo, home: CardDetailPage(cardId: c.id));
+    await pumpApp(
+      tester,
+      repo: repo,
+      home: CardDetailPage(cardId: c.id),
+    );
 
-    expect(find.text('战斗装备'), findsOneWidget);
-    expect(find.text('随身物品'), findsOneWidget);
+    expect(find.widgetWithText(SectionCard, '战斗装备'), findsOneWidget);
+    expect(find.widgetWithText(SectionCard, '随身物品'), findsOneWidget);
     expect(find.text('测试长刀'), findsOneWidget);
     expect(find.text('皮夹克'), findsOneWidget);
     expect(find.text('手电筒'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('编辑态内嵌武器 / 防具 / 载具 / 物品编辑器',
-      (WidgetTester tester) async {
+  testWidgets('编辑态内嵌武器 / 防具 / 载具 / 物品编辑器', (WidgetTester tester) async {
     await tester.binding.setSurfaceSize(const Size(900, 6000));
     addTearDown(() => tester.binding.setSurfaceSize(null));
 
@@ -90,36 +99,47 @@ void main() {
     _seed(c);
     final repo = await newMemoryRepo();
     await repo.save(c);
-    await pumpApp(tester, repo: repo, home: CardDetailPage(cardId: c.id));
+    await pumpApp(
+      tester,
+      repo: repo,
+      home: CardDetailPage(cardId: c.id),
+    );
 
     await tapKey(tester, 'btn_edit');
     await tester.pumpAndSettle();
 
     final scrollable = find.byType(Scrollable).first;
-    await tester.scrollUntilVisible(find.text('防具 / 护甲'), 600,
-        scrollable: scrollable);
+    await tester.scrollUntilVisible(
+      find.text('防具 / 护甲'),
+      600,
+      scrollable: scrollable,
+    );
     expect(find.byType(StepCombat), findsOneWidget);
 
-    await tester.scrollUntilVisible(find.text('物品清单'), 600,
-        scrollable: scrollable);
+    await tester.scrollUntilVisible(
+      find.text('物品清单'),
+      600,
+      scrollable: scrollable,
+    );
     expect(find.byType(StepGear), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('内嵌 StepGear：点「添加物品」真的往卡里加一条',
-      (WidgetTester tester) async {
+  testWidgets('内嵌 StepGear：点「添加物品」真的往卡里加一条', (WidgetTester tester) async {
     final c = _makeCard();
     _seed(c);
     final before = (c.raw['items'] as List).length;
-    await tester.pumpWidget(MaterialApp(
-      home: Scaffold(
-        body: ListView(
-          children: <Widget>[
-            StepGear(draft: c, onChanged: () {}, embedded: true),
-          ],
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: ListView(
+            children: <Widget>[
+              StepGear(draft: c, onChanged: () {}, embedded: true),
+            ],
+          ),
         ),
       ),
-    ));
+    );
     await tester.pumpAndSettle();
 
     expect(find.text('物品清单'), findsOneWidget);
@@ -129,20 +149,21 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('内嵌 StepCombat：点防具删除按钮真的从卡里移除',
-      (WidgetTester tester) async {
+  testWidgets('内嵌 StepCombat：点防具删除按钮真的从卡里移除', (WidgetTester tester) async {
     final c = _makeCard();
     _seed(c);
     expect((c.raw['armors'] as List).length, 1);
-    await tester.pumpWidget(MaterialApp(
-      home: Scaffold(
-        body: ListView(
-          children: <Widget>[
-            StepCombat(draft: c, onChanged: () {}, embedded: true),
-          ],
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: ListView(
+            children: <Widget>[
+              StepCombat(draft: c, onChanged: () {}, embedded: true),
+            ],
+          ),
         ),
       ),
-    ));
+    );
     await tester.pumpAndSettle();
 
     expect(find.text('防具 / 护甲'), findsOneWidget);

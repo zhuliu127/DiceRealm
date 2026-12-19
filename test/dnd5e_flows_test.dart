@@ -12,6 +12,7 @@ import 'package:dice_realm/ui/create/rule_pick_page.dart';
 import 'package:dice_realm/ui/home_page.dart';
 import 'package:dice_realm/ui/random_create_page.dart';
 import 'package:dice_realm/ui/roster_page.dart';
+import 'package:dice_realm/ui/widgets.dart' show SectionCard;
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -29,9 +30,7 @@ Future<SettingsRepo> _configuredSettings() async {
 
 void main() {
   group('D&D 5e 入口解锁校验', () {
-    testWidgets('AI车卡 / 一键出卡 / 按流程车卡 已解锁 DND5E；跑团房间保持锁定', (
-      tester,
-    ) async {
+    testWidgets('AI车卡 / 一键出卡 / 按流程车卡 已解锁 DND5E；跑团房间保持锁定', (tester) async {
       await pumpApp(tester, settings: await _configuredSettings());
 
       // 1) 跑团房间：dnd5e 保持不可选
@@ -117,7 +116,7 @@ void main() {
       expect(find.byKey(Key('card_rule_badge_${saved.id}')), findsOneWidget);
       await tapKey(tester, 'roster_card_${saved.id}');
       expect(find.byType(CardDetailPage), findsOneWidget);
-      expect(find.text('六维属性与豁免'), findsOneWidget);
+      expect(find.widgetWithText(SectionCard, '六维属性与豁免'), findsOneWidget);
 
       // 进入编辑态并保存：不应触发 CoC 的 SAN=0 撕卡弹窗或年龄 15-90 拦阻
       await tapKey(tester, 'btn_edit');
@@ -151,10 +150,7 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      await tester.enterText(
-        find.byKey(const Key('ai_desc')),
-        '一个热爱冒险的高等精灵法师',
-      );
+      await tester.enterText(find.byKey(const Key('ai_desc')), '一个热爱冒险的高等精灵法师');
       await tapKey(tester, 'ai_generate');
       expect(capturedRule, 'dnd5e');
       expect(find.byKey(const Key('ai_result_card')), findsOneWidget);

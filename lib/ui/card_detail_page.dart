@@ -64,6 +64,11 @@ class CardDetailPage extends StatefulWidget {
 class _CardDetailPageState extends State<CardDetailPage> {
   /// 编辑中的工作副本（null = 只读态）
   Character? _draft;
+
+  /// 详情页分类标签当前选择（'all' = 全部内容）。
+  String _readCategory = 'all';
+  String _editCategory = 'all';
+
   final GlobalKey<StatusEditorState> _statusKey =
       GlobalKey<StatusEditorState>();
   bool _busy = false;
@@ -111,7 +116,10 @@ class _CardDetailPageState extends State<CardDetailPage> {
   bool get _editing => _draft != null;
 
   void _startEdit(Character card) {
-    setState(() => _draft = card.clone());
+    setState(() {
+      _draft = card.clone();
+      _editCategory = 'all';
+    });
   }
 
   /// 编辑副本与原卡的差异（点「取消」/系统返回时决定要不要确认）。
@@ -172,18 +180,22 @@ class _CardDetailPageState extends State<CardDetailPage> {
       final errs = validateBasicInfo(draft);
       if (errs.isNotEmpty) {
         setState(() => _busy = false);
-        messenger.showSlot(SnackBar(
-          content: Text(jsStr(errs.first['text'])),
-          backgroundColor: Palette.danger,
-        ));
+        messenger.showSlot(
+          SnackBar(
+            content: Text(jsStr(errs.first['text'])),
+            backgroundColor: Palette.danger,
+          ),
+        );
         return;
       }
     } else if (draft.characterName.trim().isEmpty) {
       setState(() => _busy = false);
-      messenger.showSlot(SnackBar(
-        content: const Text('请填写角色姓名'),
-        backgroundColor: Palette.danger,
-      ));
+      messenger.showSlot(
+        SnackBar(
+          content: const Text('请填写角色姓名'),
+          backgroundColor: Palette.danger,
+        ),
+      );
       return;
     }
 
@@ -240,10 +252,12 @@ class _CardDetailPageState extends State<CardDetailPage> {
       final bool ok = await repo.save(draft);
       if (!mounted) return;
       if (!ok) {
-        messenger.showSlot(SnackBar(
-          content: Text('保存失败：${repo.lastError ?? '写盘错误'}'),
-          backgroundColor: Palette.danger,
-        ));
+        messenger.showSlot(
+          SnackBar(
+            content: Text('保存失败：${repo.lastError ?? '写盘错误'}'),
+            backgroundColor: Palette.danger,
+          ),
+        );
         return;
       }
       // ★ 头像清理放在**保存成功之后**：编辑期间换头像只会落一张带变体后缀的
@@ -330,10 +344,12 @@ class _CardDetailPageState extends State<CardDetailPage> {
     final bool deleted = await repo.delete(card.id);
     if (!mounted) return;
     if (!deleted) {
-      messenger.showSlot(SnackBar(
-        content: Text('删除失败：${repo.lastError ?? '写盘错误'}'),
-        backgroundColor: Palette.danger,
-      ));
+      messenger.showSlot(
+        SnackBar(
+          content: Text('删除失败：${repo.lastError ?? '写盘错误'}'),
+          backgroundColor: Palette.danger,
+        ),
+      );
       return;
     }
     messenger.showSlot(const SnackBar(content: Text('已删除')));
@@ -375,7 +391,20 @@ class _CardDetailPageState extends State<CardDetailPage> {
           title: Text(title),
           actions: _editing ? _editActions() : _readActions(card, ripped),
         ),
-        body: _editing ? _editBody(card) : _readBody(card, ripped),
+        body: Column(
+          children: <Widget>[
+            _DetailCategoryBar(
+              categories: _editing
+                  ? (isDnd ? _dndEditCategories : _cocEditCategories)
+                  : (isDnd ? _dndReadCategories : _cocReadCategories),
+              selected: _editing ? _editCategory : _readCategory,
+              onSelected: _selectDetailCategory,
+            ),
+            Expanded(
+              child: _editing ? _editBody(card) : _readBody(card, ripped),
+            ),
+          ],
+        ),
       ),
     );
   }
@@ -449,11 +478,7 @@ class _CardDetailPageState extends State<CardDetailPage> {
             child: Row(
               mainAxisSize: MainAxisSize.min,
               children: <Widget>[
-                Icon(
-                  Icons.delete_outline,
-                  size: 16,
-                  color: Palette.textDim,
-                ),
+                Icon(Icons.delete_outline, size: 16, color: Palette.textDim),
                 const SizedBox(width: 8),
                 const Text('删除角色'),
               ],
@@ -466,7 +491,10 @@ class _CardDetailPageState extends State<CardDetailPage> {
 
   Widget _editBody(Character card) {
     final bool isDnd = card.ruleSystemId == Dnd5e.id;
+    final String cat = _editCategory;
+    bool show(String id) => cat == 'all' || cat == id;
     return ListView(
+      controller: _readScroll,
       padding: const EdgeInsets.fromLTRB(16, 6, 16, 32),
       children: <Widget>[
         Container(
@@ -482,11 +510,7 @@ class _CardDetailPageState extends State<CardDetailPage> {
             children: <Widget>[
               Padding(
                 padding: const EdgeInsets.only(top: 2),
-                child: Icon(
-                  Icons.edit_note,
-                  size: 14,
-                  color: Palette.goldStr,
-                ),
+                child: Icon(Icons.edit_note, size: 14, color: Palette.goldStr),
               ),
               const SizedBox(width: 6),
               Expanded(
@@ -504,34 +528,60 @@ class _CardDetailPageState extends State<CardDetailPage> {
         ),
         const SizedBox(height: 12),
         if (isDnd) ...<Widget>[
-          Dnd5eBasicsStatusEditor(card: card, onChanged: _rebuild),
-          const SizedBox(height: 12),
-          StepDnd5eAttrs(draft: card, onChanged: _rebuild, embedded: true),
-          const SizedBox(height: 12),
-          StepDnd5eBackground(draft: card, onChanged: _rebuild, embedded: true),
-          const SizedBox(height: 12),
-          StepDnd5eCombat(draft: card, onChanged: _rebuild, embedded: true),
-          const SizedBox(height: 12),
-          StepDnd5eGear(draft: card, onChanged: _rebuild, embedded: true),
+          if (show('basic')) ...<Widget>[
+            Dnd5eBasicsStatusEditor(card: card, onChanged: _rebuild),
+            const SizedBox(height: 12),
+          ],
+          if (show('attrs')) ...<Widget>[
+            StepDnd5eAttrs(draft: card, onChanged: _rebuild, embedded: true),
+            const SizedBox(height: 12),
+          ],
+          if (show('background')) ...<Widget>[
+            StepDnd5eBackground(
+              draft: card,
+              onChanged: _rebuild,
+              embedded: true,
+            ),
+            const SizedBox(height: 12),
+          ],
+          if (show('combat')) ...<Widget>[
+            StepDnd5eCombat(draft: card, onChanged: _rebuild, embedded: true),
+            const SizedBox(height: 12),
+          ],
+          if (show('gear')) ...<Widget>[
+            StepDnd5eGear(draft: card, onChanged: _rebuild, embedded: true),
+          ],
         ] else ...<Widget>[
-          BasicsEditor(card: card, onChanged: _rebuild),
-          const SizedBox(height: 12),
-          StatusEditor(key: _statusKey, card: card, onChanged: _rebuild),
-          const SizedBox(height: 12),
-          SkillsEditor(card: card, onChanged: _rebuild),
-          const SizedBox(height: 12),
-          BackgroundEditor(
-            card: card,
-            onChanged: _rebuild,
-            showPresets: false,
-            showMadnessTable: true,
-          ),
-          const SizedBox(height: 12),
-          // ---------- 战斗装备（武器 / 防具 / 载具）----------
-          StepCombat(draft: card, onChanged: _rebuild, embedded: true),
-          const SizedBox(height: 12),
-          // ---------- 随身物品 ----------
-          StepGear(draft: card, onChanged: _rebuild, embedded: true),
+          if (show('basic')) ...<Widget>[
+            BasicsEditor(card: card, onChanged: _rebuild),
+            const SizedBox(height: 12),
+          ],
+          if (show('status')) ...<Widget>[
+            StatusEditor(key: _statusKey, card: card, onChanged: _rebuild),
+            const SizedBox(height: 12),
+          ],
+          if (show('skills')) ...<Widget>[
+            SkillsEditor(card: card, onChanged: _rebuild),
+            const SizedBox(height: 12),
+          ],
+          if (show('background')) ...<Widget>[
+            BackgroundEditor(
+              card: card,
+              onChanged: _rebuild,
+              showPresets: false,
+              showMadnessTable: true,
+            ),
+            const SizedBox(height: 12),
+          ],
+          if (show('combat')) ...<Widget>[
+            // ---------- 战斗装备（武器 / 防具 / 载具）----------
+            StepCombat(draft: card, onChanged: _rebuild, embedded: true),
+            const SizedBox(height: 12),
+          ],
+          if (show('gear')) ...<Widget>[
+            // ---------- 随身物品 ----------
+            StepGear(draft: card, onChanged: _rebuild, embedded: true),
+          ],
         ],
       ],
     );
@@ -544,6 +594,17 @@ class _CardDetailPageState extends State<CardDetailPage> {
     setState(() {});
   }
 
+  void _selectDetailCategory(String id) {
+    if (_editing) {
+      if (_editCategory == id) return;
+      setState(() => _editCategory = id);
+    } else {
+      if (_readCategory == id) return;
+      setState(() => _readCategory = id);
+    }
+    if (_readScroll.hasClients) _readScroll.jumpTo(0);
+  }
+
   Widget _readBody(Character card, bool ripped) {
     if (card.ruleSystemId == Dnd5e.id) {
       return _readDnd5eBody(card, ripped);
@@ -552,6 +613,8 @@ class _CardDetailPageState extends State<CardDetailPage> {
     final rows = skillRows(card, occKeys: occSet.keys.toSet());
     final adj = card.raw['ageAdj'];
     final loss = adj is Map ? asMap(adj['loss']) : <String, Object?>{};
+    final String cat = _readCategory;
+    bool show(String id) => cat == 'all' || cat == id;
 
     return ListView(
       controller: _readScroll,
@@ -603,309 +666,326 @@ class _CardDetailPageState extends State<CardDetailPage> {
           const SizedBox(height: 12),
         ],
 
-        // ---------- 概要 ----------
-        SectionCard(
-          title: '概要',
-          child: Column(
-            children: <Widget>[
-              // ★ P7-D：详情里能看到规则徽标（单一真源 RuleRegistry）。
-              KeyValueRow(
-                '规则',
-                '${RuleRegistry.shortNameOf(card.ruleSystemId)} · '
-                    '${RuleRegistry.resolve(card.ruleSystemId).name}',
-              ),
-              KeyValueRow('职业', occupationLabel(card)),
-              KeyValueRow('年龄', ageLabel(card)),
-              KeyValueRow('性别', genderLabel(card)),
-              KeyValueRow(
-                '玩家',
-                card.playerName.isEmpty ? '—' : card.playerName,
-              ),
-              KeyValueRow('时代', jsStr(card.basicInfo['era'])),
-              KeyValueRow('居住地', jsStr(card.basicInfo['residence'])),
-              KeyValueRow('出生地', jsStr(card.basicInfo['birthplace'])),
-              KeyValueRow(
-                '身体状态',
-                bodyView(card),
-                valueColor: bodyView(card) == '正常'
-                    ? Palette.success
-                    : Palette.danger,
-              ),
-              KeyValueRow('精神状态', mentalText(card)),
-            ],
-          ),
-        ),
-        const SizedBox(height: 12),
-
-        // ---------- 状态 ----------
-        SectionCard(
-          title: '状态',
-          child: Column(
-            children: <Widget>[
-              Row(
-                children: <Widget>[
-                  Expanded(
-                    child: StatTile(
-                      label: '生命 HP',
-                      value: hpLabel(card),
-                      color: Palette.danger,
-                    ),
-                  ),
-                  const SizedBox(width: 8),
-                  Expanded(
-                    child: StatTile(
-                      label: '魔法 MP',
-                      value: mpLabel(card),
-                      color: Palette.teal,
-                    ),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 8),
-              Row(
-                children: <Widget>[
-                  Expanded(
-                    child: StatTile(
-                      label: '理智 SAN',
-                      value: sanLabel(card),
-                      color: Palette.arcane,
-                    ),
-                  ),
-                  const SizedBox(width: 8),
-                  Expanded(
-                    child: StatTile(
-                      label: '幸运 LUCK',
-                      value: luckLabel(card),
-                      color: Palette.gold,
-                    ),
-                  ),
-                ],
-              ),
-              if (jsNum(card.raw['sanLoss']) > 0) ...<Widget>[
-                const SizedBox(height: 8),
-                Text(
-                  '理智上限永久减损 −${jsNum(card.raw['sanLoss'])}（未减损时上限 ${jsNum(card.status['baseMaxSAN'])}）',
-                  style: TextStyle(fontSize: 11.5, color: Palette.textMute),
+        if (show('overview')) ...<Widget>[
+          // ---------- 概要 ----------
+          SectionCard(
+            title: '概要',
+            child: Column(
+              children: <Widget>[
+                // ★ P7-D：详情里能看到规则徽标（单一真源 RuleRegistry）。
+                KeyValueRow(
+                  '规则',
+                  '${RuleRegistry.shortNameOf(card.ruleSystemId)} · '
+                      '${RuleRegistry.resolve(card.ruleSystemId).name}',
                 ),
+                KeyValueRow('职业', occupationLabel(card)),
+                KeyValueRow('年龄', ageLabel(card)),
+                KeyValueRow('性别', genderLabel(card)),
+                KeyValueRow(
+                  '玩家',
+                  card.playerName.isEmpty ? '—' : card.playerName,
+                ),
+                KeyValueRow('时代', jsStr(card.basicInfo['era'])),
+                KeyValueRow('居住地', jsStr(card.basicInfo['residence'])),
+                KeyValueRow('出生地', jsStr(card.basicInfo['birthplace'])),
+                KeyValueRow(
+                  '身体状态',
+                  bodyView(card),
+                  valueColor: bodyView(card) == '正常'
+                      ? Palette.success
+                      : Palette.danger,
+                ),
+                KeyValueRow('精神状态', mentalText(card)),
               ],
-              if (madnessCount(card) > 0) ...<Widget>[
+            ),
+          ),
+          const SizedBox(height: 12),
+        ],
+        if (show('stats')) ...<Widget>[
+          // ---------- 状态 ----------
+          SectionCard(
+            title: '状态',
+            child: Column(
+              children: <Widget>[
+                Row(
+                  children: <Widget>[
+                    Expanded(
+                      child: StatTile(
+                        label: '生命 HP',
+                        value: hpLabel(card),
+                        color: Palette.danger,
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: StatTile(
+                        label: '魔法 MP',
+                        value: mpLabel(card),
+                        color: Palette.teal,
+                      ),
+                    ),
+                  ],
+                ),
                 const SizedBox(height: 8),
-                Align(
-                  alignment: Alignment.centerLeft,
-                  child: Text(
-                    '疯狂 ${madnessCount(card)} 条',
+                Row(
+                  children: <Widget>[
+                    Expanded(
+                      child: StatTile(
+                        label: '理智 SAN',
+                        value: sanLabel(card),
+                        color: Palette.arcane,
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: StatTile(
+                        label: '幸运 LUCK',
+                        value: luckLabel(card),
+                        color: Palette.gold,
+                      ),
+                    ),
+                  ],
+                ),
+                if (jsNum(card.raw['sanLoss']) > 0) ...<Widget>[
+                  const SizedBox(height: 8),
+                  Text(
+                    '理智上限永久减损 −${jsNum(card.raw['sanLoss'])}（未减损时上限 ${jsNum(card.status['baseMaxSAN'])}）',
                     style: TextStyle(fontSize: 11.5, color: Palette.textMute),
                   ),
-                ),
+                ],
+                if (madnessCount(card) > 0) ...<Widget>[
+                  const SizedBox(height: 8),
+                  Align(
+                    alignment: Alignment.centerLeft,
+                    child: Text(
+                      '疯狂 ${madnessCount(card)} 条',
+                      style: TextStyle(fontSize: 11.5, color: Palette.textMute),
+                    ),
+                  ),
+                ],
               ],
-            ],
+            ),
           ),
-        ),
-        const SizedBox(height: 12),
+          const SizedBox(height: 12),
 
-        // ---------- 属性 ----------
-        SectionCard(
-          title: '属性',
-          subtitle: jsNum(loss.values.fold<int>(0, (a, b) => a + jsNum(b))) > 0
-              ? '年龄调整：${_lossText(loss)}'
-              : null,
-          child: Column(
-            children: <Widget>[
-              for (var i = 0; i < allAttrKeys.length; i += 3)
-                Padding(
-                  padding: const EdgeInsets.only(bottom: 8),
-                  child: Row(
-                    children: <Widget>[
-                      for (
-                        var j = i;
-                        j < i + 3 && j < allAttrKeys.length;
-                        j++
-                      ) ...<Widget>[
-                        if (j > i) const SizedBox(width: 8),
-                        Expanded(
-                          child: _AttrTile(card: card, attrKey: allAttrKeys[j]),
-                        ),
-                      ],
-                    ],
-                  ),
-                ),
-            ],
-          ),
-        ),
-        const SizedBox(height: 12),
-
-        // ---------- 派生 ----------
-        SectionCard(
-          title: '派生',
-          child: Row(
-            children: <Widget>[
-              Expanded(
-                child: StatTile(
-                  label: '移动力 MOV',
-                  value: '${jsNum(card.derivedStats['mov'])}',
-                  compact: true,
-                ),
-              ),
-              const SizedBox(width: 8),
-              Expanded(
-                child: StatTile(
-                  label: '伤害加值 DB',
-                  value: jsStr(card.derivedStats['db']),
-                  compact: true,
-                  color: Palette.gold,
-                ),
-              ),
-              const SizedBox(width: 8),
-              Expanded(
-                child: StatTile(
-                  label: '体格',
-                  value: '${jsNum(card.derivedStats['build'])}',
-                  compact: true,
-                ),
-              ),
-            ],
-          ),
-        ),
-        const SizedBox(height: 12),
-
-        // ---------- 战斗装备 ----------
-        SectionCard(
-          title: '战斗装备',
-          subtitle:
-              '武器 ${asList(card.raw['weapons']).length} 件 · '
-              '防具 ${asList(card.raw['armors']).length} 项 · '
-              '载具 ${asList(card.raw['vehicles']).length} 项',
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: <Widget>[
-              if (asList(card.raw['weapons']).isEmpty &&
-                  asList(card.raw['armors']).isEmpty &&
-                  asList(card.raw['vehicles']).isEmpty)
-                Padding(
-                  padding: const EdgeInsets.symmetric(vertical: 4),
-                  child: Text(
-                    '暂无战斗装备（可在「编辑」中添加武器、防具、载具）',
-                    style: TextStyle(fontSize: 12.5, color: Palette.textMute),
-                  ),
-                ),
-              ..._equipGroup(
-                '武器',
-                asList(card.raw['weapons']),
-                (w) =>
-                    '技能 ${jsStr(w['skill'])} · 伤害 ${jsStr(w['damage'])}'
-                    '${jsStr(w['pierce']) == '√' ? '（贯穿）' : ''}'
-                    ' · 射程 ${jsStr(w['range'])} · 连发 ${jsStr(w['perRound'])}',
-              ),
-              ..._equipGroup(
-                '防具',
-                asList(card.raw['armors']),
-                (a) => '护甲 ${jsStr(a['armor'])} · 覆盖 ${jsStr(a['cover'])}',
-              ),
-              ..._equipGroup(
-                '载具',
-                asList(card.raw['vehicles']),
-                (v) => 'MOV ${jsStr(v['mov'])} · 技能 ${jsStr(v['skill'])}',
-              ),
-            ],
-          ),
-        ),
-        const SizedBox(height: 12),
-
-        // ---------- 技能 ----------
-        SectionCard(
-          title: '技能',
-          subtitle: '共 ${rows.length} 项 · 本职技能优先',
-          child: Column(
-            children: <Widget>[
-              for (final s in rows.where((r) => jsNum(r['total']) > 0).take(40))
-                _SkillRow(
-                  skill: s,
-                  isOcc:
-                      occSet.containsKey(jsStr(s['key'])) ||
-                      occSet.containsKey(jsStr(s['id'])),
-                ),
-              if (rows.where((r) => jsNum(r['total']) > 0).isEmpty)
-                Padding(
-                  padding: EdgeInsets.symmetric(vertical: 6),
-                  child: Text(
-                    '还没有技能加点',
-                    style: TextStyle(fontSize: 12.5, color: Palette.textMute),
-                  ),
-                ),
-            ],
-          ),
-        ),
-        const SizedBox(height: 12),
-
-        // ---------- 背景 ----------
-        SectionCard(
-          title: '背景',
-          child: Column(
-            children: <Widget>[
-              KeyValueRow('形象描述', jsStr(card.background['description'])),
-              KeyValueRow('思想与信念', jsStr(card.background['ideology'])),
-              KeyValueRow('重要之人', jsStr(card.background['significantPeople'])),
-              KeyValueRow('意义之地', jsStr(card.background['meaningfulPlaces'])),
-              KeyValueRow(
-                '宝贵之物',
-                jsStr(card.background['treasuredPossessions']),
-              ),
-              KeyValueRow('特质', jsStr(card.background['traits'])),
-              KeyValueRow('伤口与疤痕', jsStr(card.background['wounds'])),
-              KeyValueRow('恐惧症 / 狂躁症', jsStr(card.background['phobias'])),
-            ],
-          ),
-        ),
-        const SizedBox(height: 12),
-
-        // ---------- 随身物品 ----------
-        SectionCard(
-          title: '随身物品',
-          subtitle: '共 ${asList(card.raw['items']).fold<int>(0, (sum, e) {
-            final q = jsNum(asMap(e)['quantity']);
-            return sum + (q == 0 ? 1 : q.toInt());
-          })} 件',
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: <Widget>[
-              if (asList(card.raw['items']).isEmpty)
-                Padding(
-                  padding: const EdgeInsets.symmetric(vertical: 4),
-                  child: Text(
-                    '背包是空的',
-                    style: TextStyle(fontSize: 12.5, color: Palette.textMute),
-                  ),
-                )
-              else
-                for (final raw in asList(card.raw['items']))
+          // ---------- 属性 ----------
+          SectionCard(
+            title: '属性',
+            subtitle:
+                jsNum(loss.values.fold<int>(0, (a, b) => a + jsNum(b))) > 0
+                ? '年龄调整：${_lossText(loss)}'
+                : null,
+            child: Column(
+              children: <Widget>[
+                for (var i = 0; i < allAttrKeys.length; i += 3)
                   Padding(
-                    padding: const EdgeInsets.symmetric(vertical: 3),
+                    padding: const EdgeInsets.only(bottom: 8),
                     child: Row(
-                      crossAxisAlignment: CrossAxisAlignment.start,
                       children: <Widget>[
-                        Expanded(
-                          child: Text(
-                            jsStr(asMap(raw)['name']),
-                            style: TextStyle(
-                              fontSize: 13.5,
-                              color: Palette.text,
+                        for (
+                          var j = i;
+                          j < i + 3 && j < allAttrKeys.length;
+                          j++
+                        ) ...<Widget>[
+                          if (j > i) const SizedBox(width: 8),
+                          Expanded(
+                            child: _AttrTile(
+                              card: card,
+                              attrKey: allAttrKeys[j],
                             ),
                           ),
-                        ),
-                        Text(
-                          '×${jsNum(asMap(raw)['quantity']) == 0 ? 1 : jsNum(asMap(raw)['quantity'])}',
-                          style: TextStyle(fontSize: 12, color: Palette.gold),
-                        ),
+                        ],
                       ],
                     ),
                   ),
-            ],
+              ],
+            ),
           ),
-        ),
-        const SizedBox(height: 12),
+          const SizedBox(height: 12),
 
-        // ---------- 云分享 ----------
-        SharePanel(key: _shareKey, card: card),
+          // ---------- 派生 ----------
+          SectionCard(
+            title: '派生',
+            child: Row(
+              children: <Widget>[
+                Expanded(
+                  child: StatTile(
+                    label: '移动力 MOV',
+                    value: '${jsNum(card.derivedStats['mov'])}',
+                    compact: true,
+                  ),
+                ),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: StatTile(
+                    label: '伤害加值 DB',
+                    value: jsStr(card.derivedStats['db']),
+                    compact: true,
+                    color: Palette.gold,
+                  ),
+                ),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: StatTile(
+                    label: '体格',
+                    value: '${jsNum(card.derivedStats['build'])}',
+                    compact: true,
+                  ),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 12),
+        ],
+        if (show('combat')) ...<Widget>[
+          // ---------- 战斗装备 ----------
+          SectionCard(
+            title: '战斗装备',
+            subtitle:
+                '武器 ${asList(card.raw['weapons']).length} 件 · '
+                '防具 ${asList(card.raw['armors']).length} 项 · '
+                '载具 ${asList(card.raw['vehicles']).length} 项',
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: <Widget>[
+                if (asList(card.raw['weapons']).isEmpty &&
+                    asList(card.raw['armors']).isEmpty &&
+                    asList(card.raw['vehicles']).isEmpty)
+                  Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 4),
+                    child: Text(
+                      '暂无战斗装备（可在「编辑」中添加武器、防具、载具）',
+                      style: TextStyle(fontSize: 12.5, color: Palette.textMute),
+                    ),
+                  ),
+                ..._equipGroup(
+                  '武器',
+                  asList(card.raw['weapons']),
+                  (w) =>
+                      '技能 ${jsStr(w['skill'])} · 伤害 ${jsStr(w['damage'])}'
+                      '${jsStr(w['pierce']) == '√' ? '（贯穿）' : ''}'
+                      ' · 射程 ${jsStr(w['range'])} · 连发 ${jsStr(w['perRound'])}',
+                ),
+                ..._equipGroup(
+                  '防具',
+                  asList(card.raw['armors']),
+                  (a) => '护甲 ${jsStr(a['armor'])} · 覆盖 ${jsStr(a['cover'])}',
+                ),
+                ..._equipGroup(
+                  '载具',
+                  asList(card.raw['vehicles']),
+                  (v) => 'MOV ${jsStr(v['mov'])} · 技能 ${jsStr(v['skill'])}',
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 12),
+        ],
+        if (show('skills')) ...<Widget>[
+          // ---------- 技能 ----------
+          SectionCard(
+            title: '技能',
+            subtitle: '共 ${rows.length} 项 · 本职技能优先',
+            child: Column(
+              children: <Widget>[
+                for (final s
+                    in rows.where((r) => jsNum(r['total']) > 0).take(40))
+                  _SkillRow(
+                    skill: s,
+                    isOcc:
+                        occSet.containsKey(jsStr(s['key'])) ||
+                        occSet.containsKey(jsStr(s['id'])),
+                  ),
+                if (rows.where((r) => jsNum(r['total']) > 0).isEmpty)
+                  Padding(
+                    padding: EdgeInsets.symmetric(vertical: 6),
+                    child: Text(
+                      '还没有技能加点',
+                      style: TextStyle(fontSize: 12.5, color: Palette.textMute),
+                    ),
+                  ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 12),
+        ],
+        if (show('background')) ...<Widget>[
+          // ---------- 背景 ----------
+          SectionCard(
+            title: '背景',
+            child: Column(
+              children: <Widget>[
+                KeyValueRow('形象描述', jsStr(card.background['description'])),
+                KeyValueRow('思想与信念', jsStr(card.background['ideology'])),
+                KeyValueRow(
+                  '重要之人',
+                  jsStr(card.background['significantPeople']),
+                ),
+                KeyValueRow('意义之地', jsStr(card.background['meaningfulPlaces'])),
+                KeyValueRow(
+                  '宝贵之物',
+                  jsStr(card.background['treasuredPossessions']),
+                ),
+                KeyValueRow('特质', jsStr(card.background['traits'])),
+                KeyValueRow('伤口与疤痕', jsStr(card.background['wounds'])),
+                KeyValueRow('恐惧症 / 狂躁症', jsStr(card.background['phobias'])),
+              ],
+            ),
+          ),
+          const SizedBox(height: 12),
+        ],
+        if (show('items')) ...<Widget>[
+          // ---------- 随身物品 ----------
+          SectionCard(
+            title: '随身物品',
+            subtitle:
+                '共 ${asList(card.raw['items']).fold<int>(0, (sum, e) {
+                  final q = jsNum(asMap(e)['quantity']);
+                  return sum + (q == 0 ? 1 : q.toInt());
+                })} 件',
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: <Widget>[
+                if (asList(card.raw['items']).isEmpty)
+                  Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 4),
+                    child: Text(
+                      '背包是空的',
+                      style: TextStyle(fontSize: 12.5, color: Palette.textMute),
+                    ),
+                  )
+                else
+                  for (final raw in asList(card.raw['items']))
+                    Padding(
+                      padding: const EdgeInsets.symmetric(vertical: 3),
+                      child: Row(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: <Widget>[
+                          Expanded(
+                            child: Text(
+                              jsStr(asMap(raw)['name']),
+                              style: TextStyle(
+                                fontSize: 13.5,
+                                color: Palette.text,
+                              ),
+                            ),
+                          ),
+                          Text(
+                            '×${jsNum(asMap(raw)['quantity']) == 0 ? 1 : jsNum(asMap(raw)['quantity'])}',
+                            style: TextStyle(fontSize: 12, color: Palette.gold),
+                          ),
+                        ],
+                      ),
+                    ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 12),
+        ],
+        if (show('share')) ...<Widget>[
+          // ---------- 云分享 ----------
+          SharePanel(key: _shareKey, card: card),
+        ],
       ],
     );
   }
@@ -986,6 +1066,8 @@ class _CardDetailPageState extends State<CardDetailPage> {
     final cantrips = asList(d['cantrips']).map(jsStr).toList();
     final spells = asList(d['spells']).map(jsStr).toList();
     final cur = asMap(d['currency']);
+    final String cat = _readCategory;
+    bool show(String id) => cat == 'all' || cat == id;
 
     var subclassName = '';
     if (cls != null && jsStr(d['subclassId']).isNotEmpty) {
@@ -1037,213 +1119,233 @@ class _CardDetailPageState extends State<CardDetailPage> {
           ),
           const SizedBox(height: 12),
         ],
-        SectionCard(
-          title: '概要',
-          child: Column(
-            children: <Widget>[
-              KeyValueRow(
-                '规则',
-                '${RuleRegistry.shortNameOf(card.ruleSystemId)} · '
-                    '${RuleRegistry.resolve(card.ruleSystemId).name}',
-              ),
-              KeyValueRow('种族', jsStr(card.basicInfo['raceName'])),
-              KeyValueRow(
-                '职业与等级',
-                'Lv.$lv ${jsStr(card.basicInfo['className'])}${subclassName.isNotEmpty ? '（$subclassName）' : ''}',
-              ),
-              KeyValueRow('背景', jsStr(card.basicInfo['backgroundName'])),
-              KeyValueRow('阵营', jsStr(d['alignment'])),
-              KeyValueRow('玩家', card.playerName.isEmpty ? '—' : card.playerName),
-              KeyValueRow('年龄', ageLabel(card)),
-              KeyValueRow('性别', genderLabel(card)),
-              KeyValueRow(
-                '身体状态',
-                bodyView(card),
-                valueColor: bodyView(card) == '正常'
-                    ? Palette.success
-                    : Palette.danger,
-              ),
-            ],
+        if (show('overview')) ...<Widget>[
+          SectionCard(
+            title: '概要',
+            child: Column(
+              children: <Widget>[
+                KeyValueRow(
+                  '规则',
+                  '${RuleRegistry.shortNameOf(card.ruleSystemId)} · '
+                      '${RuleRegistry.resolve(card.ruleSystemId).name}',
+                ),
+                KeyValueRow('种族', jsStr(card.basicInfo['raceName'])),
+                KeyValueRow(
+                  '职业与等级',
+                  'Lv.$lv ${jsStr(card.basicInfo['className'])}${subclassName.isNotEmpty ? '（$subclassName）' : ''}',
+                ),
+                KeyValueRow('背景', jsStr(card.basicInfo['backgroundName'])),
+                KeyValueRow('阵营', jsStr(d['alignment'])),
+                KeyValueRow(
+                  '玩家',
+                  card.playerName.isEmpty ? '—' : card.playerName,
+                ),
+                KeyValueRow('年龄', ageLabel(card)),
+                KeyValueRow('性别', genderLabel(card)),
+                KeyValueRow(
+                  '身体状态',
+                  bodyView(card),
+                  valueColor: bodyView(card) == '正常'
+                      ? Palette.success
+                      : Palette.danger,
+                ),
+              ],
+            ),
           ),
-        ),
+        ],
         const SizedBox(height: 12),
-        SectionCard(
-          title: '战斗与状态',
-          child: Column(
-            children: <Widget>[
-              Row(
-                children: <Widget>[
-                  Expanded(
-                    child: StatTile(
-                      label: '生命 HP',
-                      value: hpLabel(card),
-                      color: Palette.danger,
+        if (show('stats')) ...<Widget>[
+          SectionCard(
+            title: '战斗与状态',
+            child: Column(
+              children: <Widget>[
+                Row(
+                  children: <Widget>[
+                    Expanded(
+                      child: StatTile(
+                        label: '生命 HP',
+                        value: hpLabel(card),
+                        color: Palette.danger,
+                      ),
                     ),
-                  ),
-                  const SizedBox(width: 8),
-                  Expanded(
-                    child: StatTile(
-                      label: '护甲等级 AC',
-                      value: acLabel(card),
-                      color: Palette.gold,
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: StatTile(
+                        label: '护甲等级 AC',
+                        value: acLabel(card),
+                        color: Palette.gold,
+                      ),
                     ),
-                  ),
-                  const SizedBox(width: 8),
-                  Expanded(
-                    child: StatTile(
-                      label: '先攻',
-                      value: initiativeLabel(card),
-                      color: Palette.teal,
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: StatTile(
+                        label: '先攻',
+                        value: initiativeLabel(card),
+                        color: Palette.teal,
+                      ),
                     ),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 8),
-              Row(
-                children: <Widget>[
-                  Expanded(
-                    child: StatTile(
-                      label: '熟练加值',
-                      value: dnd5eSigned(jsNum(der['proficiencyBonus'])),
-                      compact: true,
+                  ],
+                ),
+                const SizedBox(height: 8),
+                Row(
+                  children: <Widget>[
+                    Expanded(
+                      child: StatTile(
+                        label: '熟练加值',
+                        value: dnd5eSigned(jsNum(der['proficiencyBonus'])),
+                        compact: true,
+                      ),
                     ),
-                  ),
-                  const SizedBox(width: 8),
-                  Expanded(
-                    child: StatTile(
-                      label: '速度',
-                      value: speedLabel(card),
-                      compact: true,
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: StatTile(
+                        label: '速度',
+                        value: speedLabel(card),
+                        compact: true,
+                      ),
                     ),
-                  ),
-                  const SizedBox(width: 8),
-                  Expanded(
-                    child: StatTile(
-                      label: '生命骰',
-                      value: jsStr(der['hitDice']),
-                      compact: true,
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: StatTile(
+                        label: '生命骰',
+                        value: jsStr(der['hitDice']),
+                        compact: true,
+                      ),
                     ),
-                  ),
-                  const SizedBox(width: 8),
-                  Expanded(
-                    child: StatTile(
-                      label: '被动察觉',
-                      value: '${jsNum(der['passivePerception'])}',
-                      compact: true,
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: StatTile(
+                        label: '被动察觉',
+                        value: '${jsNum(der['passivePerception'])}',
+                        compact: true,
+                      ),
                     ),
-                  ),
-                ],
-              ),
-            ],
+                  ],
+                ),
+              ],
+            ),
           ),
-        ),
+        ],
         const SizedBox(height: 12),
-        SectionCard(
-          title: '六维属性与豁免',
-          child: Column(
-            children: <Widget>[
-              for (var i = 0; i < dnd5eAbilityKeys.length; i += 3)
-                Padding(
-                  padding: const EdgeInsets.only(bottom: 8),
-                  child: Row(
-                    children: <Widget>[
-                      for (var j = i;
+        if (show('attrs')) ...<Widget>[
+          SectionCard(
+            title: '六维属性与豁免',
+            child: Column(
+              children: <Widget>[
+                for (var i = 0; i < dnd5eAbilityKeys.length; i += 3)
+                  Padding(
+                    padding: const EdgeInsets.only(bottom: 8),
+                    child: Row(
+                      children: <Widget>[
+                        for (
+                          var j = i;
                           j < i + 3 && j < dnd5eAbilityKeys.length;
-                          j++) ...<Widget>[
-                        if (j > i) const SizedBox(width: 8),
-                        Expanded(
-                          child: Container(
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 10,
-                              vertical: 8,
-                            ),
-                            decoration: BoxDecoration(
-                              color: Palette.surface2,
-                              borderRadius: BorderRadius.circular(Radii.sm),
-                              border: Border.all(color: Palette.border),
-                            ),
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: <Widget>[
-                                Text(
-                                  '${dnd5eAbilityName(dnd5eAbilityKeys[j])} ${dnd5eAbilityAbbr(dnd5eAbilityKeys[j])}',
-                                  style: TextStyle(
-                                    fontSize: 10.5,
-                                    color: Palette.textMute,
+                          j++
+                        ) ...<Widget>[
+                          if (j > i) const SizedBox(width: 8),
+                          Expanded(
+                            child: Container(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 10,
+                                vertical: 8,
+                              ),
+                              decoration: BoxDecoration(
+                                color: Palette.surface2,
+                                borderRadius: BorderRadius.circular(Radii.sm),
+                                border: Border.all(color: Palette.border),
+                              ),
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: <Widget>[
+                                  Text(
+                                    '${dnd5eAbilityName(dnd5eAbilityKeys[j])} ${dnd5eAbilityAbbr(dnd5eAbilityKeys[j])}',
+                                    style: TextStyle(
+                                      fontSize: 10.5,
+                                      color: Palette.textMute,
+                                    ),
                                   ),
-                                ),
-                                const SizedBox(height: 2),
-                                Text(
-                                  '${jsNum(card.attributes[dnd5eAbilityKeys[j]])} (${dnd5eSigned(jsNum(mods[dnd5eAbilityKeys[j]]))})',
-                                  style: TextStyle(
-                                    fontSize: 14,
-                                    fontWeight: FontWeight.w700,
-                                    color: Palette.text,
+                                  const SizedBox(height: 2),
+                                  Text(
+                                    '${jsNum(card.attributes[dnd5eAbilityKeys[j]])} (${dnd5eSigned(jsNum(mods[dnd5eAbilityKeys[j]]))})',
+                                    style: TextStyle(
+                                      fontSize: 14,
+                                      fontWeight: FontWeight.w700,
+                                      color: Palette.text,
+                                    ),
                                   ),
-                                ),
-                                Text(
-                                  '${saveProfs.contains(dnd5eAbilityKeys[j]) ? '● ' : ''}豁免 ${dnd5eSigned(jsNum(saves[dnd5eAbilityKeys[j]]))}',
-                                  style: TextStyle(
-                                    fontSize: 10.5,
-                                    color: saveProfs
-                                            .contains(dnd5eAbilityKeys[j])
-                                        ? Palette.goldStr
-                                        : Palette.textMute,
+                                  Text(
+                                    '${saveProfs.contains(dnd5eAbilityKeys[j]) ? '● ' : ''}豁免 ${dnd5eSigned(jsNum(saves[dnd5eAbilityKeys[j]]))}',
+                                    style: TextStyle(
+                                      fontSize: 10.5,
+                                      color:
+                                          saveProfs.contains(
+                                            dnd5eAbilityKeys[j],
+                                          )
+                                          ? Palette.goldStr
+                                          : Palette.textMute,
+                                    ),
                                   ),
-                                ),
-                              ],
+                                ],
+                              ),
                             ),
                           ),
-                        ),
+                        ],
                       ],
-                    ],
+                    ),
                   ),
-                ),
-            ],
-          ),
-        ),
-        const SizedBox(height: 12),
-        SectionCard(
-          title: '18 项技能',
-          subtitle: '● 熟练 · ◆ 专精',
-          child: Wrap(
-            spacing: 6,
-            runSpacing: 6,
-            children: <Widget>[
-              for (final raw in card.skills) ...<Widget>[
-                Builder(builder: (_) {
-                  final s = asMap(raw);
-                  final prof = s['proficient'] == true;
-                  final exp = s['expertise'] == true;
-                  return Container(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 8,
-                      vertical: 4,
-                    ),
-                    decoration: BoxDecoration(
-                      color: prof ? Palette.goldSoft : Palette.surface2,
-                      borderRadius: BorderRadius.circular(6),
-                      border: Border.all(
-                        color: prof ? Palette.gold : Palette.border,
-                      ),
-                    ),
-                    child: Text(
-                      '${exp ? '◆ ' : (prof ? '● ' : '')}${jsStr(s['name'])} ${dnd5eSigned(jsNum(s['total']))}',
-                      style: TextStyle(
-                        fontSize: 11.5,
-                        fontWeight: prof ? FontWeight.w700 : FontWeight.w400,
-                        color: prof ? Palette.goldStr : Palette.textMute,
-                      ),
-                    ),
-                  );
-                }),
               ],
-            ],
+            ),
           ),
-        ),
-        if (jsNum(der['spellSaveDC']) > 0 ||
-            cantrips.isNotEmpty ||
-            spells.isNotEmpty) ...<Widget>[
+        ],
+        const SizedBox(height: 12),
+        if (show('skills')) ...<Widget>[
+          SectionCard(
+            title: '18 项技能',
+            subtitle: '● 熟练 · ◆ 专精',
+            child: Wrap(
+              spacing: 6,
+              runSpacing: 6,
+              children: <Widget>[
+                for (final raw in card.skills) ...<Widget>[
+                  Builder(
+                    builder: (_) {
+                      final s = asMap(raw);
+                      final prof = s['proficient'] == true;
+                      final exp = s['expertise'] == true;
+                      return Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 8,
+                          vertical: 4,
+                        ),
+                        decoration: BoxDecoration(
+                          color: prof ? Palette.goldSoft : Palette.surface2,
+                          borderRadius: BorderRadius.circular(6),
+                          border: Border.all(
+                            color: prof ? Palette.gold : Palette.border,
+                          ),
+                        ),
+                        child: Text(
+                          '${exp ? '◆ ' : (prof ? '● ' : '')}${jsStr(s['name'])} ${dnd5eSigned(jsNum(s['total']))}',
+                          style: TextStyle(
+                            fontSize: 11.5,
+                            fontWeight: prof
+                                ? FontWeight.w700
+                                : FontWeight.w400,
+                            color: prof ? Palette.goldStr : Palette.textMute,
+                          ),
+                        ),
+                      );
+                    },
+                  ),
+                ],
+              ],
+            ),
+          ),
+        ],
+        if (show('spells') &&
+            (jsNum(der['spellSaveDC']) > 0 ||
+                cantrips.isNotEmpty ||
+                spells.isNotEmpty)) ...<Widget>[
           const SizedBox(height: 12),
           SectionCard(
             title: '施法与法术',
@@ -1272,125 +1374,236 @@ class _CardDetailPageState extends State<CardDetailPage> {
           ),
         ],
         const SizedBox(height: 12),
-        SectionCard(
-          title: '种族、职业与背景特性',
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: <Widget>[
-              if (race != null)
-                for (final t in <Dnd5eTraitDef>[
-                  ...race.traits,
-                  if (sub != null) ...sub.traits,
-                ])
-                  Padding(
-                    padding: const EdgeInsets.only(bottom: 5),
-                    child: Text(
-                      '【种族】${t.name}：${t.desc}',
-                      style: TextStyle(fontSize: 12, color: Palette.textDim, height: 1.5),
+        if (show('features')) ...<Widget>[
+          SectionCard(
+            title: '种族、职业与背景特性',
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: <Widget>[
+                if (race != null)
+                  for (final t in <Dnd5eTraitDef>[
+                    ...race.traits,
+                    if (sub != null) ...sub.traits,
+                  ])
+                    Padding(
+                      padding: const EdgeInsets.only(bottom: 5),
+                      child: Text(
+                        '【种族】${t.name}：${t.desc}',
+                        style: TextStyle(
+                          fontSize: 12,
+                          color: Palette.textDim,
+                          height: 1.5,
+                        ),
+                      ),
+                    ),
+                if (cls != null)
+                  for (final f in dnd5eUnlockedFeatures(card))
+                    Padding(
+                      padding: const EdgeInsets.only(bottom: 5),
+                      child: Text(
+                        '【职业】${f.name}${f.level > 1 ? '（${f.level}级）' : ''}：${f.desc}',
+                        style: TextStyle(
+                          fontSize: 12,
+                          color: Palette.textDim,
+                          height: 1.5,
+                        ),
+                      ),
+                    ),
+                if (bg != null)
+                  Text(
+                    '【背景】${bg.featureName}：${bg.featureDesc}',
+                    style: TextStyle(
+                      fontSize: 12,
+                      color: Palette.textDim,
+                      height: 1.5,
                     ),
                   ),
-              if (cls != null)
-                for (final f in dnd5eUnlockedFeatures(card))
-                  Padding(
-                    padding: const EdgeInsets.only(bottom: 5),
-                    child: Text(
-                      '【职业】${f.name}${f.level > 1 ? '（${f.level}级）' : ''}：${f.desc}',
-                      style: TextStyle(fontSize: 12, color: Palette.textDim, height: 1.5),
-                    ),
+              ],
+            ),
+          ),
+        ],
+        const SizedBox(height: 12),
+        if (show('combat')) ...<Widget>[
+          SectionCard(
+            title: '战斗装备',
+            subtitle:
+                '武器 ${asList(card.raw['weapons']).length} 件 · 护甲 ${asList(card.raw['armors']).length} 件'
+                '${jsTruthy(d['shieldEquipped']) ? ' · 已持盾' : ''}',
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: <Widget>[
+                if (asList(card.raw['weapons']).isEmpty &&
+                    asList(card.raw['armors']).isEmpty)
+                  Text(
+                    '暂无战斗装备（可在「编辑」中添加）',
+                    style: TextStyle(fontSize: 12.5, color: Palette.textMute),
                   ),
-              if (bg != null)
-                Text(
-                  '【背景】${bg.featureName}：${bg.featureDesc}',
-                  style: TextStyle(fontSize: 12, color: Palette.textDim, height: 1.5),
+                ..._equipGroup(
+                  '武器',
+                  asList(card.raw['weapons']),
+                  (w) =>
+                      '命中 ${jsStr(w['attackBonus'])} · 伤害 ${jsStr(w['damage'])} ${jsStr(w['damageBonus'])} · ${jsStr(w['properties'])}',
                 ),
-            ],
-          ),
-        ),
-        const SizedBox(height: 12),
-        SectionCard(
-          title: '战斗装备',
-          subtitle:
-              '武器 ${asList(card.raw['weapons']).length} 件 · 护甲 ${asList(card.raw['armors']).length} 件'
-              '${jsTruthy(d['shieldEquipped']) ? ' · 已持盾' : ''}',
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: <Widget>[
-              if (asList(card.raw['weapons']).isEmpty &&
-                  asList(card.raw['armors']).isEmpty)
-                Text(
-                  '暂无战斗装备（可在「编辑」中添加）',
-                  style: TextStyle(fontSize: 12.5, color: Palette.textMute),
+                ..._equipGroup(
+                  '护甲',
+                  asList(card.raw['armors']),
+                  (a) =>
+                      '基础 AC ${jsNum(a['baseAc'])} · ${jsStr(a['category'])}${a['equipped'] != false ? '（穿戴中）' : '（未穿戴）'}',
                 ),
-              ..._equipGroup(
-                '武器',
-                asList(card.raw['weapons']),
-                (w) =>
-                    '命中 ${jsStr(w['attackBonus'])} · 伤害 ${jsStr(w['damage'])} ${jsStr(w['damageBonus'])} · ${jsStr(w['properties'])}',
-              ),
-              ..._equipGroup(
-                '护甲',
-                asList(card.raw['armors']),
-                (a) =>
-                    '基础 AC ${jsNum(a['baseAc'])} · ${jsStr(a['category'])}${a['equipped'] != false ? '（穿戴中）' : '（未穿戴）'}',
-              ),
-            ],
+              ],
+            ),
           ),
-        ),
+        ],
         const SizedBox(height: 12),
-        SectionCard(
-          title: '性格与背景',
-          child: Column(
-            children: <Widget>[
-              KeyValueRow('外貌特征', jsStr(card.background['description'])),
-              KeyValueRow('性格特征', jsStr(card.background['traits'])),
-              KeyValueRow('理想', jsStr(card.background['ideology'])),
-              KeyValueRow('牵绊', jsStr(card.background['significantPeople'])),
-              KeyValueRow('缺陷', jsStr(card.background['flaws'])),
-              KeyValueRow('背景故事', jsStr(card.background['backstory'])),
-            ],
+        if (show('background')) ...<Widget>[
+          SectionCard(
+            title: '性格与背景',
+            child: Column(
+              children: <Widget>[
+                KeyValueRow('外貌特征', jsStr(card.background['description'])),
+                KeyValueRow('性格特征', jsStr(card.background['traits'])),
+                KeyValueRow('理想', jsStr(card.background['ideology'])),
+                KeyValueRow('牵绊', jsStr(card.background['significantPeople'])),
+                KeyValueRow('缺陷', jsStr(card.background['flaws'])),
+                KeyValueRow('背景故事', jsStr(card.background['backstory'])),
+              ],
+            ),
           ),
-        ),
+        ],
         const SizedBox(height: 12),
-        SectionCard(
-          title: '随身行囊与金币',
-          subtitle:
-              'PP ${jsNum(cur['pp'])} · GP ${jsNum(cur['gp'])} · EP ${jsNum(cur['ep'])} · SP ${jsNum(cur['sp'])} · CP ${jsNum(cur['cp'])}',
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: <Widget>[
-              if (asList(card.raw['items']).isEmpty)
-                Text('背包是空的', style: TextStyle(fontSize: 12.5, color: Palette.textMute))
-              else
-                for (final raw in asList(card.raw['items']))
-                  Padding(
-                    padding: const EdgeInsets.symmetric(vertical: 3),
-                    child: Row(
-                      children: <Widget>[
-                        Expanded(
-                          child: Text(
-                            jsStr(asMap(raw)['name']),
-                            style: TextStyle(fontSize: 13.5, color: Palette.text),
+        if (show('items')) ...<Widget>[
+          SectionCard(
+            title: '随身行囊与金币',
+            subtitle:
+                'PP ${jsNum(cur['pp'])} · GP ${jsNum(cur['gp'])} · EP ${jsNum(cur['ep'])} · SP ${jsNum(cur['sp'])} · CP ${jsNum(cur['cp'])}',
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: <Widget>[
+                if (asList(card.raw['items']).isEmpty)
+                  Text(
+                    '背包是空的',
+                    style: TextStyle(fontSize: 12.5, color: Palette.textMute),
+                  )
+                else
+                  for (final raw in asList(card.raw['items']))
+                    Padding(
+                      padding: const EdgeInsets.symmetric(vertical: 3),
+                      child: Row(
+                        children: <Widget>[
+                          Expanded(
+                            child: Text(
+                              jsStr(asMap(raw)['name']),
+                              style: TextStyle(
+                                fontSize: 13.5,
+                                color: Palette.text,
+                              ),
+                            ),
                           ),
-                        ),
-                        Text(
-                          '×${jsNum(asMap(raw)['quantity']) == 0 ? 1 : jsNum(asMap(raw)['quantity'])}',
-                          style: TextStyle(fontSize: 12, color: Palette.gold),
-                        ),
-                      ],
+                          Text(
+                            '×${jsNum(asMap(raw)['quantity']) == 0 ? 1 : jsNum(asMap(raw)['quantity'])}',
+                            style: TextStyle(fontSize: 12, color: Palette.gold),
+                          ),
+                        ],
+                      ),
                     ),
-                  ),
-            ],
+              ],
+            ),
           ),
-        ),
+        ],
         const SizedBox(height: 12),
-        SharePanel(key: _shareKey, card: card),
+        if (show('share')) SharePanel(key: _shareKey, card: card),
       ],
     );
   }
 }
 
+class _DetailCategory {
+  const _DetailCategory(this.id, this.label);
+
+  final String id;
+  final String label;
+}
+
+const List<_DetailCategory> _cocReadCategories = <_DetailCategory>[
+  _DetailCategory('all', '全部'),
+  _DetailCategory('overview', '概览'),
+  _DetailCategory('stats', '状态与属性'),
+  _DetailCategory('combat', '战斗装备'),
+  _DetailCategory('skills', '技能'),
+  _DetailCategory('background', '背景'),
+  _DetailCategory('items', '随身物品'),
+  _DetailCategory('share', '云分享'),
+];
+
+const List<_DetailCategory> _dndReadCategories = <_DetailCategory>[
+  _DetailCategory('all', '全部'),
+  _DetailCategory('overview', '概览'),
+  _DetailCategory('stats', '战斗与状态'),
+  _DetailCategory('attrs', '六维属性与豁免'),
+  _DetailCategory('skills', '18 项技能'),
+  _DetailCategory('spells', '施法与法术'),
+  _DetailCategory('features', '种族、职业与背景特性'),
+  _DetailCategory('combat', '战斗装备'),
+  _DetailCategory('background', '性格与背景'),
+  _DetailCategory('items', '随身行囊与金币'),
+  _DetailCategory('share', '云分享'),
+];
+
+const List<_DetailCategory> _cocEditCategories = <_DetailCategory>[
+  _DetailCategory('all', '全部'),
+  _DetailCategory('basic', '基本资料'),
+  _DetailCategory('status', '状态'),
+  _DetailCategory('skills', '技能'),
+  _DetailCategory('background', '背景'),
+  _DetailCategory('combat', '战斗装备'),
+  _DetailCategory('gear', '随身物品'),
+];
+
+const List<_DetailCategory> _dndEditCategories = <_DetailCategory>[
+  _DetailCategory('all', '全部'),
+  _DetailCategory('basic', '基本资料'),
+  _DetailCategory('attrs', '属性'),
+  _DetailCategory('background', '背景'),
+  _DetailCategory('combat', '战斗与法术'),
+  _DetailCategory('gear', '装备'),
+];
+
+class _DetailCategoryBar extends StatelessWidget {
+  const _DetailCategoryBar({
+    required this.categories,
+    required this.selected,
+    required this.onSelected,
+  });
+
+  final List<_DetailCategory> categories;
+  final String selected;
+  final ValueChanged<String> onSelected;
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 4, 16, 4),
+      child: Wrap(
+        spacing: 6,
+        runSpacing: 4,
+        children: <Widget>[
+          for (final c in categories)
+            ChoiceChip(
+              key: Key('detail_cat_${c.id}'),
+              label: Text(c.label, style: const TextStyle(fontSize: 12)),
+              selected: c.id == selected,
+              onSelected: (_) => onSelected(c.id),
+              visualDensity: VisualDensity.compact,
+              materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
+            ),
+        ],
+      ),
+    );
+  }
+}
+
 class _AttrTile extends StatelessWidget {
-   const _AttrTile({required this.card, required this.attrKey});
+  const _AttrTile({required this.card, required this.attrKey});
 
   final Character card;
   final String attrKey;
@@ -1441,7 +1654,7 @@ class _AttrTile extends StatelessWidget {
 }
 
 class _SkillRow extends StatelessWidget {
-   const _SkillRow({required this.skill, required this.isOcc});
+  const _SkillRow({required this.skill, required this.isOcc});
 
   final Map<String, Object?> skill;
   final bool isOcc;

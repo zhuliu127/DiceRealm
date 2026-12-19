@@ -51,7 +51,7 @@ enum RosterScope {
   fallen,
 }
 
-class RosterPage extends StatelessWidget {
+class RosterPage extends StatefulWidget {
   const RosterPage({super.key, this.scope});
 
   /// 路由名。
@@ -63,12 +63,20 @@ class RosterPage extends StatelessWidget {
   /// 显式作用域；null = 交给路由参数（[route] 的 `arguments`），都没有则 [RosterScope.all]。
   final RosterScope? scope;
 
+  @override
+  State<RosterPage> createState() => _RosterPageState();
+}
+
+class _RosterPageState extends State<RosterPage> {
+  /// 规则筛选：'all' = 全部；其余为 RuleRegistry.availableRules 的 id。
+  String _ruleFilter = 'all';
+
   /// 生效作用域：构造参数 > 路由 arguments > [RosterScope.all]。
   ///
   /// 为什么允许路由参数：首页两个入口共用 `/roster` 这一条命名路由
   /// （`app.dart` 不在本批可改范围），只能把作用域顺着 `arguments` 带过去。
   RosterScope _effectiveScope(BuildContext context) {
-    final RosterScope? explicit = scope;
+    final RosterScope? explicit = widget.scope;
     if (explicit != null) return explicit;
     final Object? args = ModalRoute.of(context)?.settings.arguments;
     return args is RosterScope ? args : RosterScope.all;
@@ -78,8 +86,22 @@ class RosterPage extends StatelessWidget {
   Widget build(BuildContext context) {
     dependOnTheme(context);
     final repo = RepoScope.of(context);
-    final alive = repo.alive;
-    final fallen = repo.fallen;
+    final List<Character> allAlive = repo.alive;
+    final List<Character> allFallen = repo.fallen;
+    final alive = _ruleFilter == 'all'
+        ? allAlive
+        : allAlive
+              .where(
+                (c) => RuleRegistry.resolve(c.ruleSystemId).id == _ruleFilter,
+              )
+              .toList();
+    final fallen = _ruleFilter == 'all'
+        ? allFallen
+        : allFallen
+              .where(
+                (c) => RuleRegistry.resolve(c.ruleSystemId).id == _ruleFilter,
+              )
+              .toList();
     final RosterScope view = _effectiveScope(context);
     // 只建对应的那一块 —— 另一块连标题都不出现（用例用 findsNothing 守）。
     final bool showSaved = view != RosterScope.fallen;
@@ -114,6 +136,11 @@ class RosterPage extends StatelessWidget {
                   art: Art.sectionArchiveFor(Palette.brightness),
                 ),
                 const SizedBox(height: 4),
+                _RosterRuleFilterBar(
+                  selected: _ruleFilter,
+                  onSelected: (id) => setState(() => _ruleFilter = id),
+                ),
+                const SizedBox(height: 6),
 
                 // ---------- 已保存的角色卡 ----------
                 if (showSaved) ...<Widget>[
@@ -163,6 +190,42 @@ class RosterPage extends StatelessWidget {
           ),
         ),
       ),
+    );
+  }
+}
+
+class _RosterRuleFilterBar extends StatelessWidget {
+  const _RosterRuleFilterBar({
+    required this.selected,
+    required this.onSelected,
+  });
+
+  final String selected;
+  final ValueChanged<String> onSelected;
+
+  @override
+  Widget build(BuildContext context) {
+    return Wrap(
+      crossAxisAlignment: WrapCrossAlignment.center,
+      spacing: 6,
+      runSpacing: 4,
+      children: <Widget>[
+        Text('筛选规则', style: TextStyle(fontSize: 12, color: Palette.textMute)),
+        _chip('all', '全部'),
+        for (final rule in RuleRegistry.availableRules)
+          _chip(rule.id, rule.shortName),
+      ],
+    );
+  }
+
+  Widget _chip(String id, String label) {
+    return ChoiceChip(
+      key: Key('roster_rule_filter_$id'),
+      label: Text(label, style: const TextStyle(fontSize: 12)),
+      selected: selected == id,
+      onSelected: (_) => onSelected(id),
+      visualDensity: VisualDensity.compact,
+      materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
     );
   }
 }
