@@ -541,6 +541,7 @@ class _SettingsPageState extends State<SettingsPage> {
             children: <Widget>[
               for (final withLuck in <bool>[true, false]) ...<Widget>[
                 ChoiceChip(
+                  showCheckmark: false,
                   key: Key(
                     'settings_cap_luck_${withLuck ? 'with' : 'without'}',
                   ),

@@ -659,6 +659,7 @@ class _AiCreatePageState extends State<AiCreatePage> {
             children: <Widget>[
               for (final r in RuleRegistry.all)
                 ChoiceChip(
+                  showCheckmark: false,
                   key: Key('ai_rule_${r.id}'),
                   label: Text(
                     r.available ? r.shortName : '${r.shortName}（未开放）',
@@ -1001,6 +1002,7 @@ class _AiCreatePageState extends State<AiCreatePage> {
           children: <Widget>[
             for (final e in tiers.entries)
               ChoiceChip(
+                showCheckmark: false,
                 key: Key('ai_cap_${e.key}'),
                 label: Text(e.key),
                 selected: current == e.key,
@@ -1050,6 +1052,7 @@ class _AiCreatePageState extends State<AiCreatePage> {
           children: <Widget>[
             for (final withLuck in <bool>[true, false])
               ChoiceChip(
+                showCheckmark: false,
                 key: Key('ai_cap_luck_${withLuck ? 'with' : 'without'}'),
                 label: Text(withLuck ? '含幸运（9 项）' : '不含幸运（8 项）'),
                 selected: _withLuck == withLuck,

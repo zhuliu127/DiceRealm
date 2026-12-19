@@ -296,6 +296,7 @@ class _Dnd5eBasicsStatusEditorState extends State<Dnd5eBasicsStatusEditor> {
                 children: <Widget>[
                   for (final s in bodyStates)
                     ChoiceChip(
+                      showCheckmark: false,
                       label: Text(s),
                       selected: body == s,
                       onSelected: (_) {

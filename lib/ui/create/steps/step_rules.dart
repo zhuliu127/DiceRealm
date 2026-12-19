@@ -130,18 +130,6 @@ class _RuleCard extends StatelessWidget {
                         ),
                       ),
                     ),
-                    if (selected)
-                      Icon(
-                        Icons.check_circle,
-                        size: 18,
-                        color: Palette.gold,
-                      )
-                    else if (!disabled)
-                      Icon(
-                        Icons.radio_button_unchecked,
-                        size: 18,
-                        color: Palette.textMute,
-                      ),
                   ],
                 ),
                 const SizedBox(height: 4),

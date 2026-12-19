@@ -86,6 +86,7 @@ class StepDnd5eRace extends StatelessWidget {
                     children: <Widget>[
                       for (final sr in race.subraces)
                         ChoiceChip(
+                          showCheckmark: false,
                           key: Key('dnd_subrace_${sr.id}'),
                           label: Text(sr.name),
                           selected: sub?.id == sr.id,
@@ -128,6 +129,7 @@ class StepDnd5eRace extends StatelessWidget {
                       for (final k in dnd5eAbilityKeys)
                         if (!(race.id == 'half_elf' && k == 'cha'))
                           FilterChip(
+                            showCheckmark: false,
                             key: Key('dnd_flex_attr_$k'),
                             label: Text('${dnd5eAbilityName(k)} +1'),
                             selected: bonusPicks.contains(k),
@@ -161,6 +163,7 @@ class StepDnd5eRace extends StatelessWidget {
                     children: <Widget>[
                       for (final sk in dnd5eSkills)
                         FilterChip(
+                          showCheckmark: false,
                           key: Key('dnd_race_skill_${sk.id}'),
                           label: Text(sk.name),
                           selected: skillPicks.contains(sk.id),
@@ -191,6 +194,7 @@ class StepDnd5eRace extends StatelessWidget {
                         (s) => s.level == 0 && s.classes.contains('wizard'),
                       ))
                         ChoiceChip(
+                          showCheckmark: false,
                           label: Text(sp.name),
                           selected: jsStr(_d['raceCantrip']) == sp.id,
                           onSelected: (_) {
@@ -320,11 +324,6 @@ class _RaceCard extends StatelessWidget {
                     ),
                   ],
                 ),
-              ),
-              Icon(
-                selected ? Icons.check_circle : Icons.radio_button_unchecked,
-                size: 18,
-                color: selected ? Palette.gold : Palette.textMute,
               ),
             ],
           ),

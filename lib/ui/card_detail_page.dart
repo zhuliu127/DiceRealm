@@ -1589,6 +1589,7 @@ class _DetailCategoryBar extends StatelessWidget {
         children: <Widget>[
           for (final c in categories)
             ChoiceChip(
+              showCheckmark: false,
               key: Key('detail_cat_${c.id}'),
               label: Text(c.label, style: const TextStyle(fontSize: 12)),
               selected: c.id == selected,

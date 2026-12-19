@@ -173,12 +173,14 @@ class _AddActorSheetState extends State<AddActorSheet> {
               crossAxisAlignment: WrapCrossAlignment.center,
               children: <Widget>[
                 ChoiceChip(
+                  showCheckmark: false,
                   key: AddActorSheetKeys.kindMonster,
                   label: const Text('怪物', style: TextStyle(fontSize: 11)),
                   selected: _kind == 'monster',
                   onSelected: (_) => setState(() => _kind = 'monster'),
                 ),
                 ChoiceChip(
+                  showCheckmark: false,
                   key: AddActorSheetKeys.kindNpc,
                   label: const Text('NPC', style: TextStyle(fontSize: 11)),
                   selected: _kind == 'npc',

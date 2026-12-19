@@ -265,12 +265,14 @@ class _ActorFieldsState extends State<ActorFields> {
           crossAxisAlignment: WrapCrossAlignment.center,
           children: <Widget>[
             ChoiceChip(
+              showCheckmark: false,
               key: k.kindMonster,
               label: const Text('怪物', style: TextStyle(fontSize: 11)),
               selected: c.kind == 'monster',
               onSelected: (_) => _selectKind('monster'),
             ),
             ChoiceChip(
+              showCheckmark: false,
               key: k.kindNpc,
               label: const Text('NPC', style: TextStyle(fontSize: 11)),
               selected: c.kind == 'npc',

@@ -491,6 +491,7 @@ class _StepDnd5eCombatState extends State<StepDnd5eCombat> {
               children: <Widget>[
                 for (final cat in <String>['轻甲', '中甲', '重甲', '盾牌'])
                   FilterChip(
+                    showCheckmark: false,
                     label: Text(cat),
                     selected: dnd5eIsArmorCategoryProficient(_c, cat),
                     onSelected: (v) {
@@ -508,6 +509,7 @@ class _StepDnd5eCombatState extends State<StepDnd5eCombat> {
               children: <Widget>[
                 for (final cat in <String>['简易武器', '军用武器'])
                   FilterChip(
+                    showCheckmark: false,
                     label: Text(cat),
                     selected: dnd5eIsWeaponCategoryProficient(_c, cat),
                     onSelected: (v) {
@@ -630,6 +632,7 @@ class _StepDnd5eCombatState extends State<StepDnd5eCombat> {
                         mainAxisSize: MainAxisSize.min,
                         children: <Widget>[
                           FilterChip(
+                            showCheckmark: false,
                             label: Text(sp.name),
                             selected: cantrips.contains(sp.id),
                             onSelected: (sel) {
@@ -678,6 +681,7 @@ class _StepDnd5eCombatState extends State<StepDnd5eCombat> {
                             mainAxisSize: MainAxisSize.min,
                             children: <Widget>[
                               FilterChip(
+                                showCheckmark: false,
                                 label: Text('${sp.level}环·${sp.name}'),
                                 selected: spells.contains(sp.id),
                                 onSelected: (sel) {

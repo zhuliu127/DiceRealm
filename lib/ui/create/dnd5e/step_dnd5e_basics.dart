@@ -230,6 +230,7 @@ class _StepDnd5eBasicsState extends State<StepDnd5eBasics> {
                 children: <Widget>[
                   for (final preset in <int>[1, 3, 5, 10, 15, 20])
                     ChoiceChip(
+                      showCheckmark: false,
                       label: Text('$preset 级'),
                       selected: lv == preset,
                       onSelected: (_) => _setLevel(preset),

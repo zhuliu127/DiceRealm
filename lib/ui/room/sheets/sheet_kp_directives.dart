@@ -580,6 +580,7 @@ class _KpDirectivesSheetState extends State<KpDirectivesSheet> {
           children: <Widget>[
             for (final String skill in <String>['急救', '医学'])
               ChoiceChip(
+                showCheckmark: false,
                 key: KpDirectiveKeys.aidSkill(skill),
                 label: Text(skill, style: const TextStyle(fontSize: 11)),
                 selected: _aidSkill == skill,

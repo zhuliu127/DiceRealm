@@ -109,6 +109,7 @@ class StepDnd5eClass extends StatelessWidget {
                     children: <Widget>[
                       for (final sc in cls.subclasses)
                         ChoiceChip(
+                          showCheckmark: false,
                           key: Key('dnd_subclass_${sc.id}'),
                           label: Text(sc.name),
                           selected: jsStr(_d['subclassId']) == sc.id,
@@ -161,6 +162,7 @@ class StepDnd5eClass extends StatelessWidget {
                     for (final sk in dnd5eSkills)
                       if (cls.anySkill || cls.skillChoices.contains(sk.id))
                         FilterChip(
+                          showCheckmark: false,
                           key: Key('dnd_cls_skill_${sk.id}'),
                           label: Text(
                             raceSkills.contains(sk.id)
@@ -291,11 +293,6 @@ class _ClassCard extends StatelessWidget {
                     ),
                   ],
                 ),
-              ),
-              Icon(
-                selected ? Icons.check_circle : Icons.radio_button_unchecked,
-                size: 18,
-                color: selected ? Palette.gold : Palette.textMute,
               ),
             ],
           ),

@@ -135,6 +135,7 @@ class _StepDnd5eBackgroundState extends State<StepDnd5eBackground> {
               children: <Widget>[
                 for (final b in dnd5eBackgrounds)
                   ChoiceChip(
+                    showCheckmark: false,
                     key: Key('dnd_bg_${b.id}'),
                     label: Text(b.name),
                     selected: bg?.id == b.id,
@@ -175,6 +176,7 @@ class _StepDnd5eBackgroundState extends State<StepDnd5eBackground> {
                   for (final sk in dnd5eSkills)
                     if (!profSet.contains(sk.id) || reps.contains(sk.id))
                       FilterChip(
+                        showCheckmark: false,
                         label: Text(sk.name),
                         selected: reps.contains(sk.id),
                         onSelected: (sel) {
@@ -209,6 +211,7 @@ class _StepDnd5eBackgroundState extends State<StepDnd5eBackground> {
             children: <Widget>[
               for (final id in profSet)
                 FilterChip(
+                  showCheckmark: false,
                   label: Text(dnd5eSkillById(id)?.name ?? id),
                   selected: expList.contains(id),
                   onSelected: (sel) {

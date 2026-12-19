@@ -220,6 +220,7 @@ class _RosterRuleFilterBar extends StatelessWidget {
 
   Widget _chip(String id, String label) {
     return ChoiceChip(
+      showCheckmark: false,
       key: Key('roster_rule_filter_$id'),
       label: Text(label, style: const TextStyle(fontSize: 12)),
       selected: selected == id,

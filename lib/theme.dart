@@ -318,6 +318,8 @@ ThemeData buildTheme([Brightness? brightness]) {
         fontSize: 13,
         fontWeight: FontWeight.w700,
       ),
+      // v3.0.6：所有文字选项（ChoiceChip / FilterChip）选中时只用底色区分，不显示勾。
+      showCheckmark: false,
       checkmarkColor: Palette.goldStr,
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
     ),

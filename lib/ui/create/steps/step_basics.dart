@@ -513,12 +513,6 @@ class _OccupationPickerState extends State<_OccupationPicker> {
                                 ],
                               ),
                             ),
-                            if (selected)
-                              Icon(
-                                Icons.check,
-                                size: 15,
-                                color: Palette.gold,
-                              ),
                           ],
                         ),
                         subtitle: Text(
