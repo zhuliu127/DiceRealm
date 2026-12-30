@@ -34,13 +34,11 @@ String? validateDnd5eRace(Character c) {
     return '请选择${race.name}的亚种';
   }
   final flexNeed = dnd5eFlexAbilitySlots(c);
-  final flexPicks = asList(d['raceBonusPicks']).map(jsStr).toList();
-  if (flexPicks.length < flexNeed) {
+  if (!dndValidFlex(c)) {
     return '请选择 $flexNeed 项种族自由属性 +1';
   }
   final skillNeed = dnd5eRaceSkillSlots(c);
-  final skillPicks = asList(d['raceSkillPicks']).map(jsStr).toList();
-  if (skillPicks.length < skillNeed) {
+  if (!dndValidSkills(c, 'race')) {
     return '请选择 $skillNeed 项种族自选技能';
   }
   return null;
@@ -51,35 +49,20 @@ String? validateDnd5eClass(Character c) {
   final cls = dnd5eClassById(jsStr(d['classId']));
   if (cls == null) return '请选择一个职业';
   final picks = asList(d['classSkillPicks']).map(jsStr).toList();
-  if (picks.length < cls.skillCount) {
+  if (!dndValidSkills(c, 'class')) {
     return '请为${cls.name}选择 ${cls.skillCount} 项本职技能（已选 ${picks.length} 项）';
   }
   return null;
 }
 
-String? validateDnd5eAttrs(Character c) {
-  final d = dnd5eData(c);
-  final base = asMap(d['baseAttributes']);
-  if (jsStr(d['attrMethod']) == 'point_buy') {
-    final spent = dnd5ePointBuySpent(base);
-    if (spent == null) return '27 点购点模式下，每项基础属性必须在 8-15 之间';
-    if (spent > dnd5ePointBuyBudget) {
-      return '购点超出上限：已用 $spent / $dnd5ePointBuyBudget 点';
-    }
-  }
-  for (final k in dnd5eAbilityKeys) {
-    final v = jsParseInt(base[k]) ?? 0;
-    if (v < 3 || v > 20) return '${dnd5eAbilityName(k)}基础数值无效';
-  }
-  return null;
-}
+String? validateDnd5eAttrs(Character c) => dndAttributeError(c);
 
 String? validateDnd5eBackground(Character c) {
   final d = dnd5eData(c);
   if (dnd5eBackgroundById(jsStr(d['backgroundId'])) == null) {
     return '请选择一个角色背景（背景决定额外技能熟练与起始行囊）';
   }
-  return null;
+  return dndValidSkills(c, 'background') ? null : '请补齐背景与种族、职业重复的技能，替代项不可重复';
 }
 
 List<WizardStep> buildDnd5eWizardSteps({
@@ -149,7 +132,7 @@ List<WizardStep> buildDnd5eWizardSteps({
       short: '战斗',
       icon: '7',
       builder: () => StepDnd5eCombat(draft: draft, onChanged: onChanged),
-      validate: () => null,
+      validate: () => dndLoadoutError(draft),
       onEnter: refresh,
     ),
     WizardStep(

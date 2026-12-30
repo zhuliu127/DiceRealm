@@ -131,7 +131,8 @@ CardImportResult parseCardImport(String text) {
     }
     if (cards.isEmpty) {
       throw CardImportError(
-          '全量存档里没有可导入的角色卡${skipped > 0 ? '（跳过 $skipped 条格式不正确的条目）' : ''}');
+        '全量存档里没有可导入的角色卡${skipped > 0 ? '（跳过 $skipped 条格式不正确的条目）' : ''}',
+      );
     }
     return CardImportResult(cards: cards, bundle: true, skipped: skipped);
   }
@@ -187,26 +188,25 @@ Future<List<Character>> importIntoRepo(CharacterRepo repo, String text) async {
     // 失效 —— 老卡本来没有 currentHP 键，补成 0 再标记就会被当成「用户把血打到 0」
     // 而永远补不回来（QA 的 D1 反面用例）。
     final card = Character(withId);
+    final st = card.status;
+    if (card.ruleSystemId == 'dnd5e') {
+      st.remove('_draftFull');
+      if (jsParseInt(st['currentHP']) != null) st['_inited'] = true;
+    } else if (jsParseInt(st['currentSAN']) != null &&
+        jsParseInt(st['currentSAN']) != jsParseInt(card.attributes['pow'])) {
+      st['_sanTouched'] = true;
+    }
     taken.add(card.id);
     cards.add(card);
   }
-  final out = <Character>[];
   try {
-    for (final card in cards) {
-      final ok = await repo.save(card);
-      if (!ok) {
-        throw StateError(
-            '保存「${jsStr(card.raw['characterName'] ?? card.id)}」失败：${repo.lastError ?? '未知错误'}');
-      }
-      out.add(card);
+    if (!await repo.saveBatch(cards)) {
+      throw StateError(repo.lastError ?? '写盘错误');
     }
+    return cards;
   } catch (e) {
-    for (final c in out) {
-      await repo.delete(c.id);
-    }
-    throw CardImportError('导入失败，已回滚已写入的 ${out.length} 张卡：$e');
+    throw CardImportError('导入失败，本批未写入：$e');
   }
-  return out;
 }
 
 Map<String, Object?> _deepCopyMap(Map<String, Object?> src) {

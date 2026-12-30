@@ -15,6 +15,9 @@
 // ============================================================
 
 import 'dart:async' show unawaited;
+import '../../domain/room_rule_module.dart';
+import '../../domain/js_compat.dart' show asMap;
+import 'dnd5e/table.dart';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart' show Clipboard, ClipboardData;
@@ -35,10 +38,12 @@ import 'room_boot.dart'
         newRoomCode,
         normalizeRoomCode,
         resumeLocalRoom,
+        resumeViewFromSave,
         roomSaveSlots;
 import '../../repo/room_notes_store.dart' show MemoryNotesStorage, RoomNotesStore;
 import '../../repo/room_save_store.dart' show RoomSaveStoreMutable;
 import '../../net/lan_discovery.dart' show RoomAnnounce, LanDiscoverer;
+import '../../net/room_endpoint.dart';
 import '../art.dart';
 import '../../repo/room_state_writer.dart' show CharacterRepoRoomCardSink;
 import '../../repo/repo_scope.dart' show AppRoutes, RepoScope, SettingsScope;
@@ -60,12 +65,13 @@ import 'resume_mode_dialog.dart'
 import 'room_card_saver.dart' show RoomCardSaver;
 import 'room_save_syncer.dart' show RoomSaveSyncer;
 import 'room_session_local.dart' show LocalLoopbackSession;
+import 'room_invite.dart';
 import 'room_controller.dart' show RoomController;
 import 'room_exit.dart' show RoomExit, RoomExitKind, roomExitOf;
 // ★ P20：`RoomExit.shouldLeave == false` 即 `kind == none`（未关房），
 //   无需额外导入 RoomExitKind 枚举。
 import 'room_session_hosting.dart' show HostingLocalSession;
-import 'room_net_factory.dart' show CloudJoinOutcome, JoinOutcome, RoomNetFactory;
+import 'room_net_factory.dart' show CloudJoinOutcome, RoomNetFactory;
 import 'room_session.dart' show RoomSession;
 import 'room_session_cloud.dart' show CloudHostingSession, CloudRemoteSession;
 import 'room_session_remote.dart' show RemoteSession;
@@ -92,7 +98,7 @@ import 'widgets/room_panel_kit.dart' show ConfirmTwice, RoomTap, SectionBox;
 ///   这里加一道与地址无关的保险：`fromDiscovery` 时一律走局域网，
 ///   以后就算 `isCloudBase` 的口径再变，也不会把扫到的房间送进云端。
 bool shouldJoinCloud(String base, {required bool fromDiscovery}) =>
-    !fromDiscovery && isCloudBase(base);
+    !fromDiscovery && isCloudBase(RoomEndpoint.normalize(base));
 
 /// 入口页内部稳定 key（用例与门禁共用，避免字面量漂移）。
 class RoomEntryKeys {
@@ -111,6 +117,7 @@ class RoomEntryKeys {
   static const Key cloudSetupHint = ValueKey<String>('roomEntry/create/cloudHint');
   static const Key createdCode = ValueKey<String>('roomEntry/create/code');
   static const Key createdCopy = ValueKey<String>('roomEntry/create/copy');
+  static const Key invite = ValueKey<String>('roomEntry/join/invite');
   static const Key joinCode = ValueKey<String>('roomEntry/join/code');
   static const Key joinNick = ValueKey<String>('roomEntry/join/nick');
 
@@ -142,7 +149,8 @@ class RoomEntryKeys {
 
 /// 房间入口页。
 class RoomEntryPage extends StatefulWidget {
-  const RoomEntryPage({super.key, this.initialCode, this.saveStore});
+  const RoomEntryPage({super.key, this.initialCode, this.saveStore,this.initialRule});
+  final String? initialRule;
 
   /// 从「加入房间」深链进来时预填的房间号（`AppRoutes.roomCode(code)`）。
   final String? initialCode;
@@ -155,8 +163,15 @@ class RoomEntryPage extends StatefulWidget {
 }
 
 class _RoomEntryPageState extends State<RoomEntryPage> {
+  bool get _dnd=>RoomModule.enabled&&widget.initialRule==RoomModule.dnd;
+  String get _rules=>_dnd?RoomModule.dnd:RoomModule.coc;
+  bool _allowSpec=true;
+  bool _watch=false;
+  int _limit=6;
   late final TextEditingController _createName;
   late final TextEditingController _createNick;
+  final _invite = TextEditingController();
+  String? _inviteError;
   late final TextEditingController _joinCode;
   late final TextEditingController _joinNick;
 
@@ -194,10 +209,10 @@ class _RoomEntryPageState extends State<RoomEntryPage> {
   @override
   void initState() {
     super.initState();
-    _createName = TextEditingController(text: '洋馆惊魂');
-    _createNick = TextEditingController(text: 'KP');
+    _createName = TextEditingController(text: _dnd?'废弃钟楼':'洋馆惊魂');
+    _createNick = TextEditingController(text: _dnd?'DM':'KP');
     _joinCode = TextEditingController(text: normalizeRoomCode(widget.initialCode ?? ''));
-    _joinNick = TextEditingController(text: '调查员');
+    _joinNick = TextEditingController(text: _dnd?'冒险者':'调查员');
     _joinBase = TextEditingController(text: '');
     _reloadSaves();
   }
@@ -206,6 +221,7 @@ class _RoomEntryPageState extends State<RoomEntryPage> {
   void dispose() {
     _createName.dispose();
     _createNick.dispose();
+    _invite.dispose();
     _joinCode.dispose();
     _joinNick.dispose();
     _joinBase.dispose();
@@ -234,6 +250,8 @@ class _RoomEntryPageState extends State<RoomEntryPage> {
     final noCode = <String>[];
     for (final key in ordered) {
       final save = _store.get(key);
+      if((save?['rules']==RoomModule.dnd)!=_dnd)continue;
+      if(_dnd&&save?['kind']=='playerView'){noCode.add(key);continue;}
       final meta = (save?['meta'] is Map)
           ? (save!['meta']! as Map)
           : const <String, Object?>{};
@@ -243,10 +261,11 @@ class _RoomEntryPageState extends State<RoomEntryPage> {
         noCode.add(key);
         continue;
       }
-      final prev = byCode[code];
+      final group = _dnd ? '$code/${save?['sessionId']}' : code;
+      final prev = byCode[group];
       final isRoomKey = key.toUpperCase() == code;
       if (prev == null || (isRoomKey && prev.toUpperCase() != code)) {
-        byCode[code] = key;
+        byCode[group] = key;
       }
     }
     // 保留「新的在上」的相对顺序，只把被折叠掉的键从结果里剔除。
@@ -258,10 +277,25 @@ class _RoomEntryPageState extends State<RoomEntryPage> {
   // ① 创建
   // ----------------------------------------------------------
 
+  Future<void> _practice() async {
+    if(_busy)return;
+    setState((){_busy=true;_error=null;});
+    try{
+      final boot=await bootLocalRoom(rules:RoomModule.dnd,practice:true,code:newRoomCode(),
+        name:_createName.text.trim().isEmpty?'本机演练':_createName.text.trim(),
+        nickname:_createNick.text.trim().isEmpty?'DM':_createNick.text.trim(),saveStore:_store);
+      preparePractice(boot.session);
+      await boot.controller.saveNow();
+      if(!mounted){boot.dispose();return;}
+      setState(()=>_busy=false);
+      await _openRoom(boot,banner:'本机演练 · 在顶栏切换 DM 和玩家');
+    }catch(e){if(mounted)setState((){_busy=false;_error='演练开房失败 $e';});}
+  }
+
   Future<void> _create() async {
     if (_busy) return;
     final name = _createName.text.trim().isEmpty ? '无名房间' : _createName.text.trim();
-    final nick = _createNick.text.trim().isEmpty ? 'KP' : _createNick.text.trim();
+    final nick = _createNick.text.trim().isEmpty ? (_dnd?'DM':'KP') : _createNick.text.trim();
     setState(() {
       _busy = true;
       _error = null;
@@ -271,6 +305,7 @@ class _RoomEntryPageState extends State<RoomEntryPage> {
       final code = newRoomCode();
       // P6：建房即开局域网服务 + 广播，别人才能搜到。
       boot = await bootHostedRoom(
+        rules:_rules,maxPlayers:_limit,allowSpectate:_allowSpec,
         code: code,
         name: name,
         nickname: nick,
@@ -326,7 +361,7 @@ class _RoomEntryPageState extends State<RoomEntryPage> {
     }
     final name =
         _createName.text.trim().isEmpty ? '无名房间' : _createName.text.trim();
-    final nick = _createNick.text.trim().isEmpty ? 'KP' : _createNick.text.trim();
+    final nick = _createNick.text.trim().isEmpty ? (_dnd?'DM':'KP') : _createNick.text.trim();
     setState(() {
       _busy = true;
       _error = null;
@@ -334,6 +369,7 @@ class _RoomEntryPageState extends State<RoomEntryPage> {
     });
     try {
       final CloudBootResult out = await bootCloudRoom(
+        rules:_rules,maxPlayers:_limit,allowSpectate:_allowSpec,
         base: base,
         name: name,
         nickname: nick,
@@ -388,205 +424,85 @@ class _RoomEntryPageState extends State<RoomEntryPage> {
     if (_busy) return;
     final RoomAnnounce? picked = await showNearbyRoomsSheet(context);
     if (picked == null || !mounted) return;
+    final bases = picked.joinBases;
+    if (bases.isEmpty) {
+      setState(() => _error = '没有可用的局域网地址，请让房主重新复制加入信息');
+      return;
+    }
+    _invite.clear();
+    _inviteError = null;
     _joinCode.text = picked.code;
-    _joinBase.text =
-        picked.sourceBase.isNotEmpty ? picked.sourceBase : picked.base;
-    // UDP 发现的一定是同网段房间，明确标记来源，不许被判成公网中继。
-    await _join(fromDiscovery: true);
+    _joinBase.text = bases.first;
+    await _join(nearby: picked);
   }
 
-  Future<void> _join({bool fromDiscovery = false}) async {
+  Future<void> _join({RoomAnnounce? nearby, bool forceLan = false,
+      RecentRoomCredential? previous, String? expectedSeat, String? expectedSession}) async {
     if (_busy) return;
     final code = normalizeRoomCode(_joinCode.text);
     if (!isValidRoomCode(code)) {
       setState(() => _error = '房间号应为 $kRoomCodeLength 位大写字母或数字');
       return;
     }
-    final nick = _joinNick.text.trim().isEmpty ? '调查员' : _joinNick.text.trim();
-    // 手输地址优先于发现（UDP 被拦时这是唯一出路）。
-    final manualBase = _joinBase.text.trim();
-    setState(() {
-      _busy = true;
-      _error = null;
-    });
-    String? lanJoinError;
-
-    // ① 先定地址：手输优先，否则靠发现
-    try {
-      final hits = manualBase.isNotEmpty
-          ? <RoomAnnounce>[]
-          : (await RoomNetFactory.nearby(
-              timeout: const Duration(milliseconds: 1200),
-            )).where((a) => a.code == code).toList();      final List<String> probedBases = (!manualBase.isNotEmpty &&
-              RoomNetFactory.networkEnabled &&
-              RoomNetFactory.discoveryEnabled)
-          ? await LanDiscoverer.probe(code: code)
-          : const <String>[];
-      // ★ 热点修复：加入候选地址按 base → 广播里的 alts → 本机网关猜测 逐条尝试。
-      //   热点主机的广播主地址未必是客户端能到的那块（多网卡），甚至可能只报了
-      //   127.0.0.1；但热点里主机地址恒等于客户端默认网关（x.y.z.1），所以即使
-      //   一条广播都没收到，手输房号也值得直接向网关试一次。
-      final String primaryRaw = manualBase.isNotEmpty
-          ? manualBase
-          : (hits.isNotEmpty
-              ? (hits.first.sourceBase.isNotEmpty
-                  ? hits.first.sourceBase
-                  : hits.first.base)
-              : '');
-      // 测试里 networkEnabled/discoveryEnabled=false：跳过真实网卡枚举，
-      // 否则 FakeAsync 下 NetworkInterface.list 永不完成，入口页会卡住。
-      final List<String> gatewayBases =
-          (RoomNetFactory.networkEnabled && RoomNetFactory.discoveryEnabled)
-              ? await LanDiscoverer.gatewayBases(base: primaryRaw)
-              : const <String>[];
-      final List<String> cands = <String>[];
-      void addCand(String v) {
-        final String n = v.trim();
-        if (n.isNotEmpty && !cands.contains(n)) cands.add(n);
-      }
-
-      if (manualBase.isNotEmpty) {
-        addCand(manualBase); // 手输地址优先
-      } else if (hits.isNotEmpty) {
-        for (final String p in probedBases) {
-          addCand(p);
-        }
-        final RoomAnnounce h = hits.first;
-        if (h.sourceBase.isNotEmpty) addCand(h.sourceBase);
-        final String host = Uri.tryParse(h.base)?.host ?? '';
-        final bool loopback =
-            host.isEmpty || host == 'localhost' || host.startsWith('127.');
-        // 回环地址对同伴是死路：网关猜测放前面，回环垫底。
-        if (!loopback) addCand(h.base);
-        for (final String a in h.alts) {
-          addCand(a);
-        }
-        for (final String g in gatewayBases) {
-          addCand(g);
-        }
-        if (loopback) addCand(h.base);
-      } else {
-        // Broadcast missed (common on hotspots): probe-derived bases first,
-        // then guess the gateway.
-        for (final String p in probedBases) {
-          addCand(p);
-        }
-        for (final String g in gatewayBases) {
-          addCand(g);
-        }
-      }
-      // 手输地址时不校验房号是否匹配（对面会自己校验 WRONG_CODE）
-      final String base = cands.isNotEmpty ? cands.first : '';
-      // ★ B5：手填公网中继地址（https 域名）才走云端 join + 中继通道。
-      //   ★ P12：局域网广播地址也带 http:// 前缀，靠 shouldJoinCloud
-      //   的主机判定 + fromDiscovery 双重把关，不再误判成公网。
-      if (shouldJoinCloud(base, fromDiscovery: fromDiscovery)) {
-        final CloudJoinOutcome out = await RoomNetFactory.joinCloud(
-          base: base,
-          code: code,
-          nickname: nick,
-        );
-        if (out.ok && out.session != null) {
-          if (!mounted) {
-            out.session!.closeConnection();
-            return;
-          }
-          setState(() => _busy = false);
-          await _openCloud(out, banner: '已连上公网房间（云端中继：$base）');
-          return;
-        }
-        if (mounted) {
-          setState(() {
-            _busy = false;
-            _error = '公网加入失败：${out.error}';
-          });
-        }
-        return;
-      }
-      if (base.isNotEmpty) {
-        final JoinOutcome out = await RoomNetFactory.join(
-          code: code,
-          seat: '', // 空座位 = 让服务端分配（玩家不认识座位）
-          injectedBase: base,
-          presets: cands.skip(1).take(3).toList(growable: false),
-          nickname: nick,
-        );
-        if (out.ok) {
-          if (!mounted) {
-            out.session?.closeConnection();
-            out.session?.dispose();
-            return;
-          }
-          setState(() => _busy = false);
-          await _openRemote(out.session!, banner: kJoinLanBanner);
-          return;
-        }
-        // ★ 2.51.8 审计 P2-10：明确被拒（满员/已开局/密码错/WRONG_CODE）不能静默
-        //   降级成本机预览 —— 用户会误以为进了朋友的房间。只有「没发现地址」
-        //   才允许继续走离线预览。
-        final String joinErr = out.error ?? '连接被拒绝';
-        const Set<String> explicitReject = <String>{
-          'WRONG_CODE', 'ROOM_FULL', 'SEAT_TAKEN', 'UNKNOWN_SEAT', 'NEED_HELLO',
-        };
-        if (explicitReject.contains(joinErr)) {
-          if (mounted) {
-            setState(() {
-              _busy = false;
-              _error = '加入失败：$joinErr';
-            });
-          }
-          return;
-        }
-        lanJoinError = joinErr;
-      }
-    } catch (e) {
-      // 扫描/连接失败不阻止本机预览（可能只是防火墙拦了 UDP），
-      // 但失败原因要记下来在横幅里说明，不能静默降级。
-      lanJoinError = '$e';
+    final nick = _joinNick.text.trim().isEmpty ? (_dnd ? '冒险者' : '调查员') : _joinNick.text.trim();
+    final manual = _joinBase.text.trim();
+    final useRelay = !forceLan && nearby == null &&
+        (manual.isEmpty || shouldJoinCloud(manual, fromDiscovery: false));
+    final base = manual.isEmpty ? _cloudBase : normalizeCloudBase(RoomEndpoint.normalize(manual));
+    if (base.isEmpty || !RoomInvite.validAddress(base)) {
+      setState(() => _error = manual.isEmpty
+          ? '请先在设置中填写跑团房间服务地址，或使用「找附近的房间」'
+          : '请核对服务地址');
+      return;
     }
-
-    if (!mounted) return;
-
-    // ② 回退：本机预览会话（P5 行为，单机试玩）
+    final role = _watch ? RoomRole.spectator : RoomRole.player;
+    setState(() { _busy = true; _error = null; });
+    void fail(String message) {
+      if (mounted) setState(() { _busy = false; _error = message; });
+    }
     try {
-      final boot = await bootLocalRoom(
-        code: code,
-        name: '$code 的房间',
-        nickname: nick,
-        role: RoomRole.player,
-        seat: 'p1',
-        saveStore: _store,
-        cardSink: CharacterRepoRoomCardSink(RepoScope.read(context)),
-      );
-      // ★ 2.51.8 审计 P2：页面已卸载时必须释放刚建好的 boot（含 LAN server/session），
-      //   否则回退预览会在后台一直占端口。
-      if (!mounted) {
-        boot.dispose();
+      if (useRelay) {
+        final out = await RoomNetFactory.joinCloud(
+          base: base, code: code, role: role, nickname: nick,
+          deviceId: previous?.deviceId ?? '', expectedSeat: expectedSeat,
+        );
+        if (!out.ok || out.session == null) {
+          fail('公网加入失败：${out.error}');
+          return;
+        }
+        if (!mounted) { out.session!.closeConnection(); return; }
+        setState(() => _busy = false);
+        await _openCloud(out, banner: '已连上公网房间（云端中继：$base）', expectedSession: expectedSession);
         return;
       }
-      setState(() => _busy = false);
-      await _openRoom(
-        boot,
-        banner: lanJoinError == null
-            ? kJoinPreviewBanner
-            : '$kJoinPreviewBanner\n原因：$lanJoinError',
+      final candidates = <String>{if (nearby != null) ...nearby.joinBases, base};
+      if ((nearby != null || previous != null) && RoomNetFactory.networkEnabled && RoomNetFactory.discoveryEnabled) {
+        final found = await LanDiscoverer.probe(code: code, timeout: const Duration(milliseconds: 400));
+        candidates.addAll(found.where((s) => RoomEndpoint.isLanOnly(s) && !s.startsWith('http://127.')));
+      }
+      final out = await RoomNetFactory.join(
+        role: role, code: code, seat: expectedSeat ?? '', injectedBase: candidates.first,
+        presets: candidates.skip(1).take(4).toList(), nickname: nick,
+        deviceId: previous?.deviceId ?? '', expectedSeat: expectedSeat,
       );
-    } catch (e) {
-      if (!mounted) return;
-      setState(() {
-        _busy = false;
-        _error = '加入失败：$e';
-      });
+      if (!out.ok) {
+        final err = out.error ?? '';
+        final reason = const {
+          'WRONG_CODE':'房间号错误', 'ROOM_FULL':'房间已满或未开放旁观',
+          'SEAT_TAKEN':'原座位已绑定其他设备', 'SEAT_CHANGED':'未能恢复原座位，请联系房主',
+          'DND_UPGRADE_REQUIRED':'请更新至支持 D&D 的版本', 'ROLE_CHANGED':'原身份不一致',
+        }.entries.where((e) => err.contains(e.key));
+        fail('局域网加入失败：${reason.isEmpty ? '请确认与房主同网、地址正确，热点未开启设备隔离' : reason.first.value}');
+        return;
+      }
+      if (!mounted) { out.session?.closeConnection(); out.session?.dispose(); return; }
+      setState(() => _busy = false);
+      await _openRemote(out.session!, banner: kJoinLanBanner, expectedSession: expectedSession);
+    } catch (_) {
+      fail(useRelay ? '公网加入失败，请检查跑团房间服务地址与网络' : '局域网加入失败，请核对房主地址');
     }
   }
 
-  /// 加入区下方的常驻说明 + 回退本机预览时的横幅（不骗人）。
-  /// ★ P16 P-1(b) ④：明确「没找到该房间，已开离线预览」，别静默降级；
-  ///   保留「本机预览」字样（既有入口页用例钉死 contains('本机预览')）。
-  static const String kJoinPreviewBanner =
-      '没找到该房间，已开离线预览（本机预览：只有你自己看得到）';
-
-  /// 真的连上了局域网房间时的横幅。
   static const String kJoinLanBanner = '已连上局域网房间（实时同步）';
 
   // ----------------------------------------------------------
@@ -595,7 +511,10 @@ class _RoomEntryPageState extends State<RoomEntryPage> {
 
   Future<void> _resume(String key) async {
     if (_busy) return;
-    final save = _store.get(key);
+    final source = _store.get(key);
+    final save = source != null && key.startsWith('share/')
+        ? <String, Object?>{...source, 'personal': true}
+        : source;
     if (save == null) {
       setState(() => _error = '这条存档读不出来了');
       return;
@@ -605,6 +524,23 @@ class _RoomEntryPageState extends State<RoomEntryPage> {
       _error = null;
     });
     try {
+      if(save['kind']=='playerView'){
+        setState(()=>_busy=false);
+        final reconnect=await showPersonalView(context,save);
+        if(mounted&&reconnect){
+          _joinCode.text=save['code'].toString();
+          final saved=loadRecentCredentialFlexible(_joinCode.text);
+          final valid = saved != null && saved.role == RoomRole.player &&
+              saved.seat == save['forSeat'] && saved.hasBase;
+          _joinBase.text = valid ? saved.base : '';
+          _joinNick.text = valid && saved.nickname.isNotEmpty ? saved.nickname : '冒险者';
+          setState(()=>_watch=false);
+          await _join(forceLan: valid && saved.mode == 'lan',
+              previous: valid ? saved : null, expectedSeat: save['forSeat']?.toString(),
+              expectedSession: save['sessionId']?.toString());
+        }
+        return;
+      }
       final Map metaMap = save['meta'] is Map
           ? save['meta']! as Map
           : const <String, Object?>{};
@@ -622,6 +558,7 @@ class _RoomEntryPageState extends State<RoomEntryPage> {
       Future<void> openOffline() async {
         final (boot, migrated) = await resumeLocalRoom(
           save,
+          credential: cred,
           saveStore: _store,
           cardSink: CharacterRepoRoomCardSink(RepoScope.read(context)),
         );
@@ -754,7 +691,7 @@ class _RoomEntryPageState extends State<RoomEntryPage> {
   ///
   /// ⚠️ 这里的 `local` 必须是**新的一份**：本机建房那套 RoomUiLocal 里有
   ///    工具模式、折叠态、手绘分页等大量本地态，两个房间共用一个会串味。
-  Future<void> _openRemote(RemoteSession remote, {required String banner}) async {
+  Future<void> _openRemote(RemoteSession remote, {required String banner, String? expectedSession}) async {
     final RoomUiLocal local = RoomUiLocal();
     final RoomController controller = RoomController(
       session: remote,
@@ -767,6 +704,7 @@ class _RoomEntryPageState extends State<RoomEntryPage> {
     );
     await _openShell(
       session: remote,
+      expectedSession: expectedSession,
       local: local,
       controller: controller,
       onClose: () {
@@ -784,7 +722,7 @@ class _RoomEntryPageState extends State<RoomEntryPage> {
   }
 
   /// 进公网房间（B5）：与 [_openRemote] 同形，只是会话是 CloudRemoteSession。
-  Future<void> _openCloud(CloudJoinOutcome out, {required String banner}) async {
+  Future<void> _openCloud(CloudJoinOutcome out, {required String banner, String? expectedSession}) async {
     final CloudRemoteSession session = out.session!;
     final RoomUiLocal local = RoomUiLocal();
     final RoomController controller = RoomController(
@@ -797,6 +735,7 @@ class _RoomEntryPageState extends State<RoomEntryPage> {
     );
     await _openShell(
       session: session,
+      expectedSession: expectedSession,
       local: local,
       controller: controller,
       onClose: () {
@@ -810,12 +749,40 @@ class _RoomEntryPageState extends State<RoomEntryPage> {
 
   /// 进房间的唯一出口：本机 / 远端都走这里，只是装配来源不同。
   Future<void> _openShell({
+    String? expectedSession,
     required RoomSession session,
     required RoomUiLocal local,
     required RoomController controller,
     required VoidCallback onClose,
     required String banner,
   }) async {
+    if(session is RemoteSession||session is CloudRemoteSession){
+      for(var i=0;mounted&&session.syncEpoch==0&&i<100;i++){
+        await Future<void>.delayed(const Duration(milliseconds:60));
+      }
+      if(!mounted||session.syncEpoch==0){
+        onClose();
+        if(mounted)setState(()=>_error='未收到房规，请确认房主在线、双方版本一致');
+        return;
+      }
+      if (expectedSession != null && asMap(session.state['meta'])['sessionId'] != expectedSession) {
+        onClose();
+        setState(() => _error = '房号相同但团次不同，已保留原个人档');
+        return;
+      }
+      final actual=asMap(session.state['meta'])['rules'];
+      if(widget.initialRule!=null&&actual!=_rules){
+        final label=actual==RoomModule.dnd?'D&D 5E · 2014':'CoC 7 版';
+        final accept=await showDialog<bool>(context:context,builder:(ctx)=>AlertDialog(
+          title:const Text('房间规则不同'),content:Text('房主使用 $label。切换后进入大厅，角色卡需要另行选择。'),
+          actions:[TextButton(onPressed:()=>Navigator.pop(ctx,false),child:const Text('退出')),FilledButton(onPressed:()=>Navigator.pop(ctx,true),child:const Text('切换规则'))]));
+        if(accept!=true||!mounted){onClose();return;}
+      }
+    }
+    if(session is LocalLoopbackSession && asMap(session.state['dnd'])['practice']==true){
+      preparePractice(session);
+    }
+    if(!mounted){onClose();return;}
     final String? why = await Navigator.of(context).push<String>(
       MaterialPageRoute<String>(
         builder: (BuildContext _) => _RoomShell(
@@ -846,7 +813,7 @@ class _RoomEntryPageState extends State<RoomEntryPage> {
     return Scaffold(
       backgroundColor: Colors.transparent,
       appBar: AppBar(
-        title: const Text('骰境TRPG · 房间'),
+        title: Text(_dnd?'D&D 5E · 遭遇战内测':'骰境TRPG · 房间'),
         // ★ 不用透明：这个 AppBar 在 `AppBackground` **外面**，透明时透出的是
         //   Scaffold 之外的东西 —— 亮色皮肤下就是一条黑栏，而且要等背景图
         //   解码完才「变好」，表现为延迟闪黑。直接用皮肤底色，同步、跟肤。
@@ -873,7 +840,7 @@ class _RoomEntryPageState extends State<RoomEntryPage> {
                 child: SizedBox(
                   height: 48,
                   width: double.infinity,
-                  child: ArtImage(
+                  child: _dnd?Image.asset('assets/images/dnd/dnd_room_entry_3x1.webp',fit:BoxFit.cover):ArtImage(
                     Art.roomEntryHeaderFor(Palette.brightness),
                     fit: BoxFit.cover,
                   ),
@@ -904,7 +871,7 @@ class _RoomEntryPageState extends State<RoomEntryPage> {
               const SizedBox(height: RoomTheme.panelGap),
               _joinSection(theme),
               const SizedBox(height: RoomTheme.panelGap),
-              _resumeSection(theme),
+              _dnd ? _adventureSaves() : _resumeSection(theme),
             ],
           ),
         ),
@@ -914,7 +881,7 @@ class _RoomEntryPageState extends State<RoomEntryPage> {
 
   Widget _createSection(ThemeData theme) {
     return SectionBox(
-      title: '① 创建房间（你是 KP）',
+      title: _dnd?'① 创建房间（你是 DM）':'① 创建房间（你是 KP）',
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         mainAxisSize: MainAxisSize.min,
@@ -932,14 +899,18 @@ class _RoomEntryPageState extends State<RoomEntryPage> {
           TextField(
             key: RoomEntryKeys.createNick,
             controller: _createNick,
-            decoration: const InputDecoration(
+            decoration: InputDecoration(
               isDense: true,
-              labelText: '你的昵称（KP 名）',
+              labelText: _dnd?'你的昵称（DM 名）':'你的昵称（KP 名）',
               border: OutlineInputBorder(),
             ),
           ),
           const SizedBox(height: 4),
-          Text('规则：克苏鲁的呼唤 7 版 · 模式：探索',
+          if(_dnd)Wrap(spacing:12,crossAxisAlignment:WrapCrossAlignment.center,children:[
+              DropdownButton<int>(value:_limit,items:[for(final n in [1,2,3,4,5,6]) DropdownMenuItem(value:n,child:Text('最多 $n 名玩家'))],onChanged:(v)=>setState(()=>_limit=v??6)),
+              FilterChip(label:const Text('允许旁观'),selected:_allowSpec,onSelected:(v)=>setState(()=>_allowSpec=v))
+            ]),
+          Text(_dnd?'2014 版 · 探索与战斗 · 房内角色独立存档':'规则：克苏鲁的呼唤 7 版 · 模式：探索',
               style: theme.textTheme.bodySmall),
           const SizedBox(height: 8),
           // ★ B5：两条路分开摆 —— 局域网（同 WiFi）与公网（云端中继）。
@@ -962,6 +933,7 @@ class _RoomEntryPageState extends State<RoomEntryPage> {
                 minSize: const Size(148, 40),
                 onTap: _create,
               ),
+              if(_dnd)RoomTap(key:const Key('dnd.practice'),icon:Icons.devices_outlined,label:'本机演练',hint:'同机切换 DM 与两位玩家',onTap:_practice),
               if (_cloudBase.isNotEmpty)
                 RoomTap(
                   key: RoomEntryKeys.createSubmitCloud,
@@ -996,7 +968,7 @@ class _RoomEntryPageState extends State<RoomEntryPage> {
             Padding(
               padding: const EdgeInsets.only(top: 4),
               child: Text(
-                '公网中继：$_cloudBase（云端只转发，不保存任何游戏数据）',
+                '公网中继：$_cloudBase（联机经中继转发，主持人进度可备份到云端）',
                 style: theme.textTheme.bodySmall,
               ),
             ),
@@ -1027,6 +999,21 @@ class _RoomEntryPageState extends State<RoomEntryPage> {
     );
   }
 
+  void _parseInvite(String text) {
+    final invite = RoomInvite.parse(text);
+    if (invite != null) {
+      _joinCode.text = invite.code;
+      _joinBase.text = invite.base;
+    } else if (text.trim().isNotEmpty) {
+      _joinCode.clear();
+      _joinBase.clear();
+    }
+    setState(() {
+      _error = null;
+      _inviteError = invite == null && text.trim().isNotEmpty ? '未识别，请粘贴一条完整的邀请信息' : null;
+    });
+  }
+
   Widget _joinSection(ThemeData theme) {
     return SectionBox(
       title: '② 加入房间',
@@ -1034,6 +1021,31 @@ class _RoomEntryPageState extends State<RoomEntryPage> {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         mainAxisSize: MainAxisSize.min,
         children: <Widget>[
+          TextField(
+            key: RoomEntryKeys.invite, controller: _invite,
+            keyboardType: TextInputType.multiline, minLines: 1, maxLines: 3,
+            onChanged: _parseInvite, autocorrect: false,
+            decoration: InputDecoration(
+              labelText: '复制邀请信息', hintText: '粘贴房主发来的完整邀请，自动填写下方两栏',
+              isDense: true, border: const OutlineInputBorder(), errorText: _inviteError,
+              suffixIcon: IconButton(icon: const Icon(Icons.content_paste),tooltip: '粘贴邀请信息',
+                onPressed: () async {
+                  try {
+                    final text = (await Clipboard.getData(Clipboard.kTextPlain))?.text;
+                    if (!mounted) return;
+                    if (text == null || text.trim().isEmpty) {
+                      setState(() => _inviteError = '剪贴板中没有邀请文本');
+                      return;
+                    }
+                    _invite.text = text;
+                    _parseInvite(text);
+                  } catch (_) {
+                    if (mounted) setState(() => _inviteError = '无法读取剪贴板，请手动粘贴');
+                  }
+                }),
+            ),
+          ),
+          const SizedBox(height: 8),
           Row(
             children: <Widget>[
               Expanded(
@@ -1075,7 +1087,7 @@ class _RoomEntryPageState extends State<RoomEntryPage> {
           const SizedBox(height: 6),
           // ★ 不许骗人：这句话必须一直在，而不是失败时才出现。
           Text(
-            kJoinPreviewBanner,
+            '地址留空时用设置里的跑团房间服务地址通过公网加入。同一 Wi-Fi 或热点下可找附近的房间，也可填房主地址。',
             key: RoomEntryKeys.joinHint,
             style: theme.textTheme.bodySmall
                 ?.copyWith(color: theme.colorScheme.secondary),
@@ -1087,11 +1099,12 @@ class _RoomEntryPageState extends State<RoomEntryPage> {
               spacing: 8,
               runSpacing: 6,
               children: <Widget>[
+                if(_dnd)FilterChip(label:const Text('旁观'),selected:_watch,onSelected:(v)=>setState(()=>_watch=v)),
                 RoomTap(
                   key: RoomEntryKeys.joinSubmit,
                   icon: Icons.login,
                   label: '加入',
-                  hint: '找不到局域网房时退成本机预览',
+                  hint: '地址留空使用设置中的公网中继',
                   minSize: const Size(112, 40),
                   onTap: _join,
                 ),
@@ -1107,6 +1120,52 @@ class _RoomEntryPageState extends State<RoomEntryPage> {
               ],
             ),
           ),
+        ],
+      ),
+    );
+  }
+
+  Widget _adventureSaves() => SectionBox(
+    title: '③ 继续冒险（${_saves.length}）',
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        if (_saves.isEmpty)
+          const Text('还没有 D&D 5E 房间存档', key: RoomEntryKeys.resumeEmpty),
+        for (final key in _saves) _adventureRow(key),
+      ],
+    ),
+  );
+
+  Widget _adventureRow(String key) {
+    final save = _store.get(key);
+    final meta = asMap(save?['meta']);
+    final dnd = asMap(save?['dnd']);
+    final personal = save?['kind'] == 'playerView';
+    final stage = const {'lobby':'集结','exploration':'探索','paused':'暂停','closed':'结团'}[dnd['phase']] ?? '';
+    final identity = personal ? '个人档 · ${save?['forSeat']}' :
+        dnd['practice'] == true ? '本机演练' : '主持档';
+    return Padding(
+      key: RoomEntryKeys.resumeRow(key),
+      padding: const EdgeInsets.symmetric(vertical: 6),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text('${meta['name'] ?? '未命名'} · ${meta['code'] ?? ''}',maxLines:1,overflow:TextOverflow.ellipsis),
+          Text('$identity · $stage · ${saveTimeText(jsParseInt(save?['savedAt']) ?? 0)}'),
+          Wrap(spacing: 8,children:[
+            RoomTap(
+              key: RoomEntryKeys.resumeLoad(key),
+              icon: personal ? Icons.visibility_outlined : Icons.play_circle_outline,
+              label: personal ? '查看' : '续玩',
+              hint: personal ? '查看离线进度或重新加入' : '载入主持档',
+              minSize: const Size(84,40),
+              onTap: () => _resume(key),
+            ),
+            if (_store is RoomSaveStoreMutable)
+              ConfirmTwice(key:RoomEntryKeys.resumeRemove(key),label:'删除',
+                confirmLabel:'再点一次',onConfirmed:()=>_removeSave(key)),
+          ]),
         ],
       ),
     );
@@ -1145,6 +1204,11 @@ class _RoomEntryPageState extends State<RoomEntryPage> {
     final name = '${meta['name'] ?? ''}'.trim();
     final code = '${meta['code'] ?? ''}'.trim();
     final status = '${meta['status'] ?? ''}'.trim();
+    var identity = '身份待核对';
+    try {
+      final view = resumeViewFromSave(save ?? {}, credential: loadRecentCredentialFlexible(code));
+      identity = view.role == RoomRole.kp ? 'KP' : view.role == RoomRole.player ? '玩家 · ${view.seat}' : '旁观者';
+    } on FormatException { /* retain the entry for recovery */ }
     // ★ P15：所有列表存档都带时间戳（读不出 savedAt 的显示「—」，排最后）。
     final savedAt = jsParseInt(save?['savedAt']) ?? 0;
     final removable = _store is RoomSaveStoreMutable;
@@ -1164,7 +1228,7 @@ class _RoomEntryPageState extends State<RoomEntryPage> {
                   overflow: TextOverflow.ellipsis,
                 ),
                 Text(
-                  '$key${code.isEmpty || code == key ? '' : ' · $code'}'
+                  '$identity · $key${code.isEmpty || code == key ? '' : ' · $code'}'
                   '${status.isEmpty ? '' : ' · $status'}'
                   ' · ${saveTimeText(savedAt)}',
                   style: const TextStyle(fontSize: 11),
@@ -1209,11 +1273,14 @@ class _RoomEntryPageState extends State<RoomEntryPage> {
     final meta = (save?['meta'] is Map) ? (save!['meta']! as Map) : const <String, Object?>{};
     final code = '${meta['code'] ?? ''}'.trim().toUpperCase();
     final victims = <String>[];
-    if (code.isEmpty) {
+    if (code.isEmpty || save?['kind'] == 'playerView') {
       victims.add(key);
     } else {
       for (final other in store.list()) {
         final s = store.get(other);
+        if (s?['kind'] == 'playerView') continue;
+        if ((s?['rules'] == RoomModule.dnd) != (save?['rules'] == RoomModule.dnd)) continue;
+        if (save?['rules'] == RoomModule.dnd && s?['sessionId'] != save?['sessionId']) continue;
         final m = (s?['meta'] is Map) ? (s!['meta']! as Map) : const <String, Object?>{};
         if ('${m['code'] ?? ''}'.trim().toUpperCase() == code) victims.add(other);
       }
@@ -1368,7 +1435,7 @@ class _RoomShellState extends State<_RoomShell> {
     // ★ 2.51.8 审计 P1-23：退出房间前做一次最终自动存档（exportSave 在首个
     //   await 之前同步取快照，dispose 里 fire-and-forget 也拿得到完整状态）。
     if (_syncer.isKp) {
-      unawaited(_syncer.autoSave(reason: '退出房间'));
+      unawaited(_syncer.autoSave(reason: 'exit'));
     }
     widget.session.removeListener(_onSessionChanged);
     _syncer.stopTicker();
@@ -1389,7 +1456,7 @@ class _RoomShellState extends State<_RoomShell> {
     if (!mounted || _leaving) return;
     final session = widget.session;
     // C2：自动保存（幂等，同一回合只写一次；失败静默）
-    _saver.onStateChanged();
+    if(!session.state.containsKey('dnd')) _saver.onStateChanged();
     // ★ P19：自动存档 / 分发触发器（回合边界 / 成员加入 / 房间结束）
     _syncer.onStateChanged();
     final RoomExit exit = roomExitOf(
@@ -1443,12 +1510,14 @@ class _RoomShellState extends State<_RoomShell> {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final dnd = widget.session.state['dnd'] != null;
     return Scaffold(
+      resizeToAvoidBottomInset: !dnd,
       body: SafeArea(
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: <Widget>[
-            Container(
+            if (!dnd || MediaQuery.viewInsetsOf(context).bottom == 0) Container(
               key: RoomEntryKeys.banner,
               width: double.infinity,
               padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
@@ -1496,6 +1565,7 @@ class _RoomStageSwitch extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final scope = RoomScope.of(context);
+    if(scope.session.state['dnd']!=null)return const DndTable();
     final inGame = isInGame(scope.session.state);
     return KeyedSubtree(
       key: ValueKey<String>('roomStage/${scope.session.role}/$inGame'),

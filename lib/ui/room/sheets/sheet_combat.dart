@@ -3,7 +3,7 @@
 //
 // 三组：
 //   · 准备：`combat.start {actorIds, actors, pcSeats}`，actors =
-//     勾选的本地候选怪（`RoomUiLocal.pendingActors`，不进事件流）
+//     勾选的房间候选单位（包括导入和存档恢复的候选）
 //     **拼接显式构造的 PC 记录**；
 //   · 结算：`combat.damage {slotId, damage, summary}`，槽位取
 //     `combatRows(state, isKp:true)`（hpPublic 已在数据层收敛）；
@@ -155,9 +155,8 @@ class _CombatSheetState extends State<CombatSheet> {
     final gate = ctl.gate;
     final state = scope.session.state;
     final rows = combatRows(state, isKp: true);
-    final local = scope.local;
     final players = playersOf(state);
-    final monsters = local.pendingActors;
+    final monsters = scope.candidateActors;
 
     // ★ P14 P3：重开弹层时**按当前参战单位回填勾选**。
     //   为什么必须回填：`_pcOff` / `_monsterOn` 是两个 Set 状态，State 每次
@@ -520,7 +519,7 @@ class _CombatSheetState extends State<CombatSheet> {
                         'combat.pool.set',
                         <String, Object?>{
                           'actors': <Object?>[
-                            ...local.pendingActors,
+                            ...scope.candidateActors,
                             _actorPayload(m),
                           ],
                         },

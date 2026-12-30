@@ -42474,16 +42474,149 @@
       "seq": 3,
       "plan": [
        {
-        "to": "*",
+        "to": "p1",
         "msg": {
          "k": "evt",
          "seq": 3,
          "t": "savesync",
          "p": {
           "save": {
-           "code": "X1",
-           "savedAt": 123
+           "v": 2,
+           "personal": true,
+           "forSeat": "p1",
+           "code": "",
+           "rules": "coc7",
+           "savedAt": 5,
+           "seq": 3,
+           "branch": 0,
+           "meta": {
+            "code": "",
+            "name": "",
+            "rules": "coc7",
+            "kpName": "",
+            "maxPlayers": 4,
+            "allowSpectate": false,
+            "status": "RECRUITING",
+            "mode": "EXPLORATION",
+            "round": 0,
+            "critThreshold": 1,
+            "fumbleThreshold": 100,
+            "hpWeek": {},
+            "psychoRound": {}
+           },
+           "members": [
+            {
+             "seat": "p1",
+             "role": "player",
+             "nickname": "甲",
+             "online": true,
+             "ready": false,
+             "charId": null,
+             "charName": "",
+             "spec": false,
+             "joinedAt": 1,
+             "cid": ""
+            },
+            {
+             "seat": "p2",
+             "role": "player",
+             "nickname": "乙",
+             "online": true,
+             "ready": false,
+             "charId": null,
+             "charName": "",
+             "spec": false,
+             "joinedAt": 2,
+             "cid": ""
+            }
+           ],
+           "chats": [],
+           "logs": [],
+           "dice": [],
+           "scene": null,
+           "combat": null,
+           "privateBySeat": {
+            "p1": []
+           },
+           "requestsBySeat": {
+            "p1": []
+           }
           },
+          "from": "host",
+          "at": 5
+         }
+        }
+       },
+       {
+        "to": "p2",
+        "msg": {
+         "k": "evt",
+         "seq": 3,
+         "t": "savesync",
+         "p": {
+          "save": {
+           "v": 2,
+           "personal": true,
+           "forSeat": "p2",
+           "code": "",
+           "rules": "coc7",
+           "savedAt": 5,
+           "seq": 3,
+           "branch": 0,
+           "meta": {
+            "code": "",
+            "name": "",
+            "rules": "coc7",
+            "kpName": "",
+            "maxPlayers": 4,
+            "allowSpectate": false,
+            "status": "RECRUITING",
+            "mode": "EXPLORATION",
+            "round": 0,
+            "critThreshold": 1,
+            "fumbleThreshold": 100,
+            "hpWeek": {},
+            "psychoRound": {}
+           },
+           "members": [
+            {
+             "seat": "p1",
+             "role": "player",
+             "nickname": "甲",
+             "online": true,
+             "ready": false,
+             "charId": null,
+             "charName": "",
+             "spec": false,
+             "joinedAt": 1,
+             "cid": ""
+            },
+            {
+             "seat": "p2",
+             "role": "player",
+             "nickname": "乙",
+             "online": true,
+             "ready": false,
+             "charId": null,
+             "charName": "",
+             "spec": false,
+             "joinedAt": 2,
+             "cid": ""
+            }
+           ],
+           "chats": [],
+           "logs": [],
+           "dice": [],
+           "scene": null,
+           "combat": null,
+           "privateBySeat": {
+            "p2": []
+           },
+           "requestsBySeat": {
+            "p2": []
+           }
+          },
+          "from": "host",
           "at": 5
          }
         }

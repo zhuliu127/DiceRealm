@@ -59,6 +59,7 @@ extension RoomHostRollback on RoomHost {
   ///    这里改为：只在 `seq <= target` 里挑最近快照；一条都没有就退化为
   ///    「从建团空状态 seq0 重放 (0, target]」，并永远保留一条基线快照。
   RollbackResult rollback(int beforeSeq) {
+    if(isDnd) throw UnsupportedError('D&D 房间不支持回退');
     final target = beforeSeq - 1;
     // ★ 审计 P0-02：adoptSave 之后日志从存档点开始、此前历史无法重建。
     //   若仍允许回退到存档点之前，`snap` 为空 → 从「建团空状态」重放
@@ -115,9 +116,22 @@ extension RoomHostRollback on RoomHost {
         nowMeta['status'] == RoomStatus.recruiting) {
       nowMeta['status'] = RoomStatus.inGame;
     }
-
-    // 成员表是「谁现在连着」的现实，不是游戏历史 —— 用当前花名册覆盖回来，
-    // 否则回退到建团时刻会把所有在线玩家从名单里抹掉。
+    // 只复用当前连接，角色绑定与数值来自目标时点。
+    final bySeat = {
+      for (final row in asList(state['members']).map(asMap)) row['seat']: row,
+    };
+    for (final m in roster.list()) {
+      final restored = bySeat[m['seat']];
+      if (restored == null) continue;
+      for (final k in ['sheet', 'runtime', 'charId', 'charName', 'ready']) {
+        if (restored.containsKey(k)) {
+          m[k] = roomClone(restored[k]);
+        } else {
+          m.remove(k);
+        }
+      }
+    }
+    saveBranch++;
     state['members'] = members();
 
     // ★ F3：log.seq 会被 rollbackBefore 设成 target；reduce 末尾写的却是
@@ -252,7 +266,8 @@ extension RoomHostRollback on RoomHost {
       final mentalRaw = e.p['mental'];
       if (mentalRaw is List) {
         final mental = <Object?>[for (final x in mentalRaw) jsStr(x)];
-        final was = mentalOf[seat] != null &&
+        final was =
+            mentalOf[seat] != null &&
             mental_state.isPotentialMadness(mentalOf[seat]!);
         final nowPotential = mental_state.isPotentialMadness(mental);
         if (nowPotential && !was) armed[seat] = true;
@@ -265,8 +280,9 @@ extension RoomHostRollback on RoomHost {
     for (final m in roster.list()) {
       final seat = jsStr(m['seat']);
       final sheet = m['sheet'];
-      final mental =
-          sheet is Map ? asList(asMap(sheet)['mental']) : const <Object?>[];
+      final mental = sheet is Map
+          ? asList(asMap(sheet)['mental'])
+          : const <Object?>[];
       if (!mental_state.isPotentialMadness(mental)) continue;
       final a = armed[seat];
       if (a == false) {
@@ -298,9 +314,8 @@ extension RoomHostRollback on RoomHost {
 
   /// 下发房间状态（SUSPENDED 与 CLOSED/IN_GAME 完全独立，不写 meta.ended）。
   List<SendPlan> setStatus(String s) => plan(
-        emit(RoomEvt.status, <String, Object?>{'status': s},
-            vis: RoomVis.public),
-      );
+    emit(RoomEvt.status, <String, Object?>{'status': s}, vis: RoomVis.public),
+  );
 
   /// 关房：CLOSED 只置 meta.status，**不写** meta.ended（旧客户端把它当终止）。
   List<SendPlan> closeRoom() {
@@ -377,9 +392,12 @@ extension RoomHostRollback on RoomHost {
         var turn = raNum(combat['turn'], 0).toInt();
         if (turn >= order.length) turn = order.isEmpty ? 0 : order.length - 1;
         combat['turn'] = turn < 0 ? 0 : turn;
-        pushInto(out, emit(RoomEvt.combat, <String, Object?>{
-          'combat': roomClone(combat),
-        }, vis: RoomVis.public));
+        pushInto(
+          out,
+          emit(RoomEvt.combat, <String, Object?>{
+            'combat': roomClone(combat),
+          }, vis: RoomVis.public),
+        );
       }
     }
     final opp = asMap(state['opposed']);
@@ -440,8 +458,9 @@ extension RoomHostRollback on RoomHost {
     final out = <SendPlan>[];
     pushInto(
       out,
-      emit(RoomEvt.rewind, <String, Object?>{'rewind': roomClone(r)},
-          vis: RoomVis.public),
+      emit(RoomEvt.rewind, <String, Object?>{
+        'rewind': roomClone(r),
+      }, vis: RoomVis.public),
     );
     pushInto(out, sys('回退失败：有玩家在表决期间断线'));
     return out;
@@ -472,9 +491,7 @@ extension RoomHostRollback on RoomHost {
     if (i >= 0 && i < len && order[i] is Map) {
       asMap(order[i])['done'] = true;
     }
-    final curActor = (i >= 0 && i < len)
-        ? asMap(order[i])['actorId']
-        : null;
+    final curActor = (i >= 0 && i < len) ? asMap(order[i])['actorId'] : null;
     if (curActor != null) {
       var allMineDone = true;
       var othersPending = false;
@@ -520,26 +537,37 @@ extension RoomHostRollback on RoomHost {
     if (round != prevRound) {
       advanceRoundInto(out, round, combat: true);
     }
-    pushInto(out, emit(RoomEvt.turnstate, <String, Object?>{
-      'turn': next,
-      'round': round,
-      'order': order,
-    }, vis: RoomVis.public));
+    pushInto(
+      out,
+      emit(RoomEvt.turnstate, <String, Object?>{
+        'turn': next,
+        'round': round,
+        'order': order,
+      }, vis: RoomVis.public),
+    );
     final cur = asMap(target);
     final name = jsStr(cur['name'] ?? '—');
     final totalSlots = raNum(cur['totalSlots'], 1).toInt();
     final slotNo = raNum(cur['slot'], 1).toInt();
-    pushInto(out, sys('第 $round 轮 · 轮到 $name'
-        '${totalSlots > 1 ? '（第 $slotNo/$totalSlots 次行动）' : ''}'));
-    pushInto(out, emit(RoomEvt.turnAlert, <String, Object?>{
-      'kind': 'turn',
-      'round': round,
-      'turn': next,
-      'name': cur['name'] ?? '',
-      'seat': cur['seat'] ?? '',
-      'roundChanged': round != prevRound,
-      'at': now(),
-    }, vis: RoomVis.public));
+    pushInto(
+      out,
+      sys(
+        '第 $round 轮 · 轮到 $name'
+        '${totalSlots > 1 ? '（第 $slotNo/$totalSlots 次行动）' : ''}',
+      ),
+    );
+    pushInto(
+      out,
+      emit(RoomEvt.turnAlert, <String, Object?>{
+        'kind': 'turn',
+        'round': round,
+        'turn': next,
+        'name': cur['name'] ?? '',
+        'seat': cur['seat'] ?? '',
+        'roundChanged': round != prevRound,
+        'at': now(),
+      }, vis: RoomVis.public),
+    );
     return out;
   }
 
@@ -558,8 +586,12 @@ extension RoomHostRollback on RoomHost {
   /// 「1 回合 = 1 天」的节奏打乱（2026-12-08 审计 P1-6）。
   void advanceRoundInto(List<SendPlan> out, int round, {bool combat = false}) {
     if (!combat) {
-      pushInto(out,
-          emit(RoomEvt.round, <String, Object?>{'round': round}, vis: RoomVis.public));
+      pushInto(
+        out,
+        emit(RoomEvt.round, <String, Object?>{
+          'round': round,
+        }, vis: RoomVis.public),
+      );
       out.addAll(onDayWeekTick());
     } else {
       // 2026-12-09 审计 P1-2：战斗轮不推全局回合，但必须复位轮作用域簿记
@@ -567,10 +599,13 @@ extension RoomHostRollback on RoomHost {
       resetRoundScopedState();
     }
     out.addAll(onRoundBoundaryJudgments());
-    pushInto(out, emit(RoomEvt.tempCommit, <String, Object?>{
-      'round': round,
-      'at': now(),
-    }, vis: RoomVis.public));
+    pushInto(
+      out,
+      emit(RoomEvt.tempCommit, <String, Object?>{
+        'round': round,
+        'at': now(),
+      }, vis: RoomVis.public),
+    );
   }
 
   /// 回合边界结算：濒死成员每轮做一次 CON 检定（旧版 :3623-3659）。
@@ -585,29 +620,43 @@ extension RoomHostRollback on RoomHost {
       final chk = rules?.dyingRoundCheck(con ?? 50, rng);
       if (chk == null) continue;
       final seatName = raNick(this, m, seat);
-      out.addAll(diceRoll(seat, <String, Object?>{
-        'expr': '1D100',
-        'label': '濒死 CON 检定（对 ${asMap(chk['check'])['base']}）',
-        'result': chk['check'],
-      }));
+      out.addAll(
+        diceRoll(seat, <String, Object?>{
+          'expr': '1D100',
+          'label': '濒死 CON 检定（对 ${asMap(chk['check'])['base']}）',
+          'result': chk['check'],
+        }),
+      );
       if (chk['dead'] == true) {
-        out.addAll(stateApply(seat, <String, Object?>{
-          'status': <String, Object?>{'body': '死亡', 'dying': false},
-        }, <String, Object?>{'reason': '濒死 CON 检定失败 → 死亡'}));
+        out.addAll(
+          stateApply(
+            seat,
+            <String, Object?>{
+              'status': <String, Object?>{'body': '死亡', 'dying': false},
+            },
+            <String, Object?>{'reason': '濒死 CON 检定失败 → 死亡'},
+          ),
+        );
         out.addAll(syncBodyToCombatSlot(m));
-        pushInto(out, emit(RoomEvt.log, <String, Object?>{
-          'seat': '',
-          'text': '$seatName 濒死 CON 检定失败 —— 死亡，撕卡',
-          'at': now(),
-          'kind': 'warn',
-        }, vis: RoomVis.public));
+        pushInto(
+          out,
+          emit(RoomEvt.log, <String, Object?>{
+            'seat': '',
+            'text': '$seatName 濒死 CON 检定失败 —— 死亡，撕卡',
+            'at': now(),
+            'kind': 'warn',
+          }, vis: RoomVis.public),
+        );
       } else {
-        pushInto(out, emit(RoomEvt.log, <String, Object?>{
-          'seat': '',
-          'text': '$seatName 濒死 CON 检定：${jsStr(chk['summary'])}',
-          'at': now(),
-          'kind': 'state',
-        }, vis: RoomVis.public));
+        pushInto(
+          out,
+          emit(RoomEvt.log, <String, Object?>{
+            'seat': '',
+            'text': '$seatName 濒死 CON 检定：${jsStr(chk['summary'])}',
+            'at': now(),
+            'kind': 'state',
+          }, vis: RoomVis.public),
+        );
       }
     }
     return out;
@@ -657,55 +706,75 @@ extension RoomHostRollback on RoomHost {
           'rng': rng,
         });
         if (chk == null) continue;
-        out.addAll(diceRoll(seat, <String, Object?>{
-          'expr': '1D100',
-          'label': '重伤每周 CON 检定（对 ${chk['base']}）',
-          'result': chk,
-        }));
+        out.addAll(
+          diceRoll(seat, <String, Object?>{
+            'expr': '1D100',
+            'label': '重伤每周 CON 检定（对 ${chk['base']}）',
+            'result': chk,
+          }),
+        );
         final who = raNick(this, m, seat);
         if (chk['passed'] != true) {
-          pushInto(out, emit(RoomEvt.log, <String, Object?>{
-            'seat': '',
-            'text': '$who 重伤每周 CON 检定失败（掷 ${jsStr(chk['value'])}），本周没有恢复',
-            'at': now(),
-            'kind': 'state',
-          }, vis: RoomVis.public));
+          pushInto(
+            out,
+            emit(RoomEvt.log, <String, Object?>{
+              'seat': '',
+              'text': '$who 重伤每周 CON 检定失败（掷 ${jsStr(chk['value'])}），本周没有恢复',
+              'at': now(),
+              'kind': 'state',
+            }, vis: RoomVis.public),
+          );
           continue;
         }
         final lvl = raNum(chk['level'], 0).toInt();
-        final isExtreme = lvl == (levelMap['EXTREME'] ?? 4) ||
+        final isExtreme =
+            lvl == (levelMap['EXTREME'] ?? 4) ||
             lvl == (levelMap['CRITICAL'] ?? 5);
         final rr = rules?.rollExpr(isExtreme ? '2D3' : '1D3', rng);
         final healAmt = (rr != null && rr['ok'] == true)
             ? (raNum(rr['total'], 0) > 0 ? raNum(rr['total'], 0) : 0)
             : 0;
         if (healAmt > 0) {
-          out.addAll(applyHpChange(m, healAmt,
+          out.addAll(
+            applyHpChange(
+              m,
+              healAmt,
               '重伤每周 CON ${isExtreme ? '极难成功' : '成功'}恢复 ${healAmt.toInt()}',
-              <String, Object?>{}));
+              <String, Object?>{},
+            ),
+          );
         }
         if (isExtreme) {
           final hAfter = raMemberStatusValue(m, 'currentHP');
           final clearBody = (hAfter != null && maxHP > 0 && hAfter >= maxHP)
               ? '正常'
               : '轻伤';
-          out.addAll(stateApply(seat, <String, Object?>{
-            'status': <String, Object?>{'body': clearBody},
-          }, <String, Object?>{'reason': '重伤每周 CON 极难成功 → 清除重伤'}));
+          out.addAll(
+            stateApply(
+              seat,
+              <String, Object?>{
+                'status': <String, Object?>{'body': clearBody},
+              },
+              <String, Object?>{'reason': '重伤每周 CON 极难成功 → 清除重伤'},
+            ),
+          );
           out.addAll(syncBodyToCombatSlot(m));
         }
-        pushInto(out, emit(RoomEvt.log, <String, Object?>{
-          'seat': '',
-          'text': '$who 重伤每周 CON 检定${isExtreme ? '极难成功' : '成功'}'
-              '（掷 ${jsStr(chk['value'])}），恢复 ${healAmt.toInt()} 点生命',
-          'at': now(),
-          'kind': 'state',
-        }, vis: RoomVis.public));
+        pushInto(
+          out,
+          emit(RoomEvt.log, <String, Object?>{
+            'seat': '',
+            'text':
+                '$who 重伤每周 CON 检定${isExtreme ? '极难成功' : '成功'}'
+                '（掷 ${jsStr(chk['value'])}），恢复 ${healAmt.toInt()} 点生命',
+            'at': now(),
+            'kind': 'state',
+          }, vis: RoomVis.public),
+        );
         continue;
       }
       if (hp < maxHP) {
-        out.addAll(applyHpChange(m, 1, '自然恢复（每日 +1 HP）',
-            <String, Object?>{}));
+        out.addAll(applyHpChange(m, 1, '自然恢复（每日 +1 HP）', <String, Object?>{}));
         // 2.51.19 审计 N-11：非重伤的「昏迷」（HP 归零、无重伤、非濒死）在自然
         // 恢复把 HP 抬回 >0 后应当苏醒；raDeriveBodyFromHp 对 prevBody='昏迷'
         // 刻意「不降级」，故此处显式清 unconscious 并归位 body。
@@ -714,12 +783,18 @@ extension RoomHostRollback on RoomHost {
           if (jsTruthy(st2['unconscious'])) {
             final nh = raNum(raMemberStatusValue(m, 'currentHP'), 0);
             if (nh > 0) {
-              out.addAll(stateApply(seat, <String, Object?>{
-                'status': <String, Object?>{
-                  'unconscious': false,
-                  'body': nh >= maxHP ? '正常' : '轻伤',
-                },
-              }, <String, Object?>{'reason': '自然恢复苏醒'}));
+              out.addAll(
+                stateApply(
+                  seat,
+                  <String, Object?>{
+                    'status': <String, Object?>{
+                      'unconscious': false,
+                      'body': nh >= maxHP ? '正常' : '轻伤',
+                    },
+                  },
+                  <String, Object?>{'reason': '自然恢复苏醒'},
+                ),
+              );
               out.addAll(syncBodyToCombatSlot(m));
             }
           }

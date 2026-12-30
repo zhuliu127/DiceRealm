@@ -46,9 +46,17 @@ Map<String, Object?> raSanitizeStatus(Object? stRaw, Object? srcRaw) {
   return <String, Object?>{
     'currentHP': raClampNumberOrNull(raw['currentHP'], 0, 9999),
     'maxHP': raClampNumberOrNull(raw['maxHP'], 0, 9999),
-    'currentMP': raClampNumberOrNull(raPick(st['currentMP'], src['mp']), 0, 9999),
+    'currentMP': raClampNumberOrNull(
+      raPick(st['currentMP'], src['mp']),
+      0,
+      9999,
+    ),
     'maxMP': raClampNumberOrNull(raPick(st['maxMP'], src['maxMP']), 0, 9999),
-    'currentSAN': raClampNumberOrNull(raPick(st['currentSAN'], src['san']), 0, 999),
+    'currentSAN': raClampNumberOrNull(
+      raPick(st['currentSAN'], src['san']),
+      0,
+      999,
+    ),
     'maxSAN': raClampNumberOrNull(raPick(st['maxSAN'], src['maxSAN']), 0, 999),
     'currentLuck': raClampNumberOrNull(st['currentLuck'], 0, 999),
     'body': kRaBodyOk.contains(body) ? body : '正常',
@@ -67,7 +75,8 @@ Map<String, Object?> raSanitizeSheet(
   final p = asMap(pRaw);
   final src = p['sheet'] is Map ? asMap(p['sheet']) : p;
   final avatarRaw = src['avatar'];
-  final avatar = jsTruthy(avatarRaw) &&
+  final avatar =
+      jsTruthy(avatarRaw) &&
           RegExp(r'^data:image/(png|jpe?g|webp);base64,')
               .hasMatch(jsStr(avatarRaw)) &&
           jsStr(avatarRaw).length <= 20000
@@ -178,6 +187,7 @@ Map<String, Object?> raSanitizeSheet(
     final name = cleanText(w['name'], 40);
     if (name.isEmpty) continue;
     weapons.add(<String, Object?>{
+      if (jsTruthy(w['weaponUid'])) 'weaponUid': cleanText(w['weaponUid'], 48),
       'name': name,
       'skill': cleanText(w['skill'], 30),
       'damage': cleanText(w['damage'], 30),
@@ -195,7 +205,9 @@ Map<String, Object?> raSanitizeSheet(
     name = cleanText(mem['charName'], 40);
   }
   final charId = cleanText(
-      jsTruthy(src['charId']) ? src['charId'] : p['id'], 64);
+    jsTruthy(src['charId']) ? src['charId'] : p['id'],
+    64,
+  );
 
   // ---- P10 第 1 期 B1：审卡要能看「完整角色卡」 ----
   //
@@ -264,7 +276,10 @@ Map<String, Object?> raSanitizeSheet(
     final armorsOut = <Object?>[];
     for (final aRaw in asList(src['armors'])) {
       if (armorsOut.length >= 20) break;
-      final armorName = cleanText(asMap(aRaw)['name'], 40);
+      final armorName = cleanText(
+        aRaw is String ? aRaw : asMap(aRaw)['name'],
+        40,
+      );
       if (armorName.isNotEmpty) armorsOut.add(armorName);
     }
     extras['armors'] = armorsOut;
@@ -276,18 +291,27 @@ Map<String, Object?> raSanitizeSheet(
       'cash': raClampNumber(assets['cash'], 0, 1e9, 0),
       'spendingLevel': cleanText(assets['spendingLevel'], 20),
       'currency': cleanText(assets['currency'], 8),
-      'description': cleanText(assets['assetsDescription'], 400),
+      'description': cleanText(
+        assets['assetsDescription'] ?? assets['description'],
+        400,
+      ),
     };
   }
 
   if (src.containsKey('eduProgress')) {
     extras['eduProgress'] = <String, Object?>{
-      'checks': asList(edu['log']).length,
+      'checks': edu['log'] is List
+          ? asList(edu['log']).length
+          : raClampNumber(edu['checks'], 0, 4, 0),
       'bonus': raClampNumber(edu['bonus'], 0, 99, 0),
     };
   }
 
   return <String, Object?>{
+    if (src['ruleSystemId'] != null)
+      'ruleSystemId': cleanText(src['ruleSystemId'], 20),
+    if (src['inventoryVersion'] == 2) 'inventoryVersion': 2,
+    if (src['hasSanLoss'] == true) 'hasSanLoss': true,
     'name': name,
     'charId': charId.isNotEmpty ? charId : null,
     'avatar': avatar,
@@ -400,12 +424,15 @@ extension RoomHostActionsSheet on RoomHost {
     final m = roster.get(seat);
     if (m != null) out.addAll(applyStatusJudgment(m, change, seat, null));
     out.addAll(syncMembers());
-    pushInto(out, emit(RoomEvt.log, <String, Object?>{
-      'seat': '',
-      'text': 'KP 调整了 ${raNick(this, m, seat)} 的状态',
-      'at': now(),
-      'kind': 'state',
-    }, vis: RoomVis.public));
+    pushInto(
+      out,
+      emit(RoomEvt.log, <String, Object?>{
+        'seat': '',
+        'text': 'KP 调整了 ${raNick(this, m, seat)} 的状态',
+        'at': now(),
+        'kind': 'state',
+      }, vis: RoomVis.public),
+    );
     return out;
   }
 
@@ -442,7 +469,9 @@ extension RoomHostActionsSheet on RoomHost {
       final n = raFinite(v);
       if (n == null) return;
       runtime[runtimeKey] = raClampToMax(
-          raClampNumber(v, lo, hi, 0), status[capKey(key)]);
+        raClampNumber(v, lo, hi, 0),
+        status[capKey(key)],
+      );
       status[key] = runtime[runtimeKey];
     }
 
@@ -454,9 +483,12 @@ extension RoomHostActionsSheet on RoomHost {
     ]) {
       final v = st[pair.key];
       if (v != null) {
-        status[pair.value] =
-            raClampNumber(v, 0, pair.key == 'maxSAN' ? 999 : 9999,
-                raNum(status[pair.value], 0));
+        status[pair.value] = raClampNumber(
+          v,
+          0,
+          pair.key == 'maxSAN' ? 999 : 9999,
+          raNum(status[pair.value], 0),
+        );
       }
     }
     writeField('currentHP', 0, 9999, 'hp');
@@ -465,8 +497,7 @@ extension RoomHostActionsSheet on RoomHost {
     // ★ 2.51.8 审计 F-17：只改上限时也要夹取已有现值，避免 currentHP > maxHP。
     void clampCurrent(String curKey, String maxKey, String runtimeKey) {
       if (st[maxKey] == null) return;
-      status[curKey] =
-          raClampToMax(raNum(status[curKey], 0), status[maxKey]);
+      status[curKey] = raClampToMax(raNum(status[curKey], 0), status[maxKey]);
       runtime[runtimeKey] = status[curKey];
     }
 
@@ -474,8 +505,12 @@ extension RoomHostActionsSheet on RoomHost {
     clampCurrent('currentMP', 'maxMP', 'mp');
     clampCurrent('currentSAN', 'maxSAN', 'san');
     if (st['currentLuck'] != null) {
-      status['currentLuck'] =
-          raClampNumber(st['currentLuck'], 0, 999, raNum(status['currentLuck'], 0));
+      status['currentLuck'] = raClampNumber(
+        st['currentLuck'],
+        0,
+        999,
+        raNum(status['currentLuck'], 0),
+      );
     }
     if (st['body'] != null && st['body'] != '') {
       final b = cleanText(st['body'], 8);
@@ -497,14 +532,18 @@ extension RoomHostActionsSheet on RoomHost {
     ]) {
       final v = change[pair.key];
       if (v is List) {
-        final clean = raSanitizeSheet(
-            <String, Object?>{pair.key: v}, m, now());
+        final clean = raSanitizeSheet(<String, Object?>{pair.key: v}, m, now());
         sheet[pair.value] = clean[pair.value] ?? <Object?>[];
       }
     }
     if (change['sanLoss'] != null) {
+      sheet['hasSanLoss'] = true;
       sheet['sanLoss'] = raClampNumber(
-          change['sanLoss'], 0, 99, raNum(sheet['sanLoss'], 0));
+        change['sanLoss'],
+        0,
+        99,
+        raNum(sheet['sanLoss'], 0),
+      );
     }
 
     stateSeq += 1;
@@ -524,26 +563,32 @@ extension RoomHostActionsSheet on RoomHost {
       'reason': cleanText(opts['reason'], 80),
       'at': now(),
     };
-    pushInto(out,
-        emit(RoomEvt.state, payload, vis: RoomVis.seat, to: targetSeat));
+    pushInto(
+      out,
+      emit(RoomEvt.state, payload, vis: RoomVis.seat, to: targetSeat),
+    );
     out.addAll(syncMembers());
     if (jsTruthy(opts['reason'])) {
-      pushInto(out, emit(RoomEvt.log, <String, Object?>{
-        'seat': '',
-        'text': '${raNick(this, m, targetSeat)} 状态变化（${cleanText(opts['reason'], 80)}）',
-        'at': now(),
-        'kind': 'state',
-      }, vis: RoomVis.public));
+      pushInto(
+        out,
+        emit(RoomEvt.log, <String, Object?>{
+          'seat': '',
+          'text':
+              '${raNick(this, m, targetSeat)} 状态变化（${cleanText(opts['reason'], 80)}）',
+          'at': now(),
+          'kind': 'state',
+        }, vis: RoomVis.public),
+      );
     }
     return out;
   }
 
   /// 状态现值对应的上限键名。
   String capKey(String key) => switch (key) {
-        'currentHP' => 'maxHP',
-        'currentSAN' => 'maxSAN',
-        _ => 'maxMP',
-      };
+    'currentHP' => 'maxHP',
+    'currentSAN' => 'maxSAN',
+    _ => 'maxMP',
+  };
 
   /// 玩家自助修改自己的状态（免确认；旧版 :2055-2188）。
   List<SendPlan> stateSelf(String bySeat, Map<String, Object?> p) {
@@ -574,7 +619,12 @@ extension RoomHostActionsSheet on RoomHost {
     final st = asMap(p['status']);
     final stOut = <String, Object?>{};
     for (final k in <String>[
-      'currentHP', 'currentMP', 'currentSAN', 'maxHP', 'maxMP', 'maxSAN',
+      'currentHP',
+      'currentMP',
+      'currentSAN',
+      'maxHP',
+      'maxMP',
+      'maxSAN',
       'currentLuck',
     ]) {
       final v = st[k];
@@ -584,7 +634,8 @@ extension RoomHostActionsSheet on RoomHost {
       stOut[k] = jsRound(f);
     }
     // 玩家不得自行把重伤/濒死/昏迷降级或取消（旧版 :2098-2110）。
-    final curWound = bodyView(status) == '重伤' ||
+    final curWound =
+        bodyView(status) == '重伤' ||
         jsTruthy(status['dying']) ||
         jsTruthy(status['unconscious']);
     if (bySeat != kHostSeat && curWound) {
@@ -592,17 +643,24 @@ extension RoomHostActionsSheet on RoomHost {
           ? cleanText(st['body'], 8)
           : null;
       final clearMajor = nbRaw == '正常' || nbRaw == '轻伤';
-      final clearDying = st['dying'] != null &&
+      final clearDying =
+          st['dying'] != null &&
           st['dying'] != '' &&
           !jsTruthy(st['dying']) &&
           jsTruthy(status['dying']);
-      final clearUncon = st['unconscious'] != null &&
+      final clearUncon =
+          st['unconscious'] != null &&
           st['unconscious'] != '' &&
           !jsTruthy(st['unconscious']) &&
           jsTruthy(status['unconscious']);
       if (clearMajor || clearDying || clearUncon) {
-        pushInto(out, sysTo(bySeat,
-            '当前处于「${bodyView(status)}」，不能自行取消该状态 —— 请用「🩹 治愈伤势（需 KP 同意）」或请 KP / 队友施救'));
+        pushInto(
+          out,
+          sysTo(
+            bySeat,
+            '当前处于「${bodyView(status)}」，不能自行取消该状态 —— 请用「🩹 治愈伤势（需 KP 同意）」或请 KP / 队友施救',
+          ),
+        );
         return out;
       }
     }
@@ -617,7 +675,12 @@ extension RoomHostActionsSheet on RoomHost {
       stOut['unconscious'] = jsTruthy(st['unconscious']);
     }
     if (stOut.isNotEmpty) {
-      for (final k in <String>['currentHP', 'currentMP', 'currentSAN', 'currentLuck']) {
+      for (final k in <String>[
+        'currentHP',
+        'currentMP',
+        'currentSAN',
+        'currentLuck',
+      ]) {
         if (stOut[k] != null) {
           stOut[k] = raClampNumber(stOut[k], 0, 9999, 0);
         }
@@ -661,17 +724,28 @@ extension RoomHostActionsSheet on RoomHost {
     //   否则可绕过需要 KP 确认的 madness.cure。只允许在异常状态之间维持原状或
     //   由正常主动进入异常（车卡/剧情自述），解除一律走治愈申请。
     if (p['mental'] is List) {
-      final List<String> curMental = mental_state.normalizeMentalList(asList(sheet['mental']));
-      final List<String> nextMental = mental_state.normalizeMentalList(asList(p['mental']));
-      final bool curAbnormal = curMental.contains(mental_state.kMentalIndefinite) ||
+      final List<String> curMental = mental_state.normalizeMentalList(
+        asList(sheet['mental']),
+      );
+      final List<String> nextMental = mental_state.normalizeMentalList(
+        asList(p['mental']),
+      );
+      final bool curAbnormal =
+          curMental.contains(mental_state.kMentalIndefinite) ||
           curMental.contains(mental_state.kMentalPotential) ||
           curMental.contains(mental_state.kMentalPermanent);
-      final bool keepsAbnormal = nextMental.contains(mental_state.kMentalIndefinite) ||
+      final bool keepsAbnormal =
+          nextMental.contains(mental_state.kMentalIndefinite) ||
           nextMental.contains(mental_state.kMentalPotential) ||
           nextMental.contains(mental_state.kMentalPermanent);
       if (bySeat != kHostSeat && curAbnormal && !keepsAbnormal) {
-        pushInto(out, sysTo(bySeat,
-            '当前精神状态为「${curMental.join('、')}」，不能自行解除 —— 请用「治愈疯狂（需 KP 同意）」或成功的精神分析'));
+        pushInto(
+          out,
+          sysTo(
+            bySeat,
+            '当前精神状态为「${curMental.join('、')}」，不能自行解除 —— 请用「治愈疯狂（需 KP 同意）」或成功的精神分析',
+          ),
+        );
         return out;
       }
       change['mental'] = p['mental'];
@@ -691,13 +765,17 @@ extension RoomHostActionsSheet on RoomHost {
     final selfReason = cleanText(p['reason'], 80).isNotEmpty
         ? cleanText(p['reason'], 80)
         : '${bySeat == kHostSeat ? 'KP' : '玩家自行'}修改状态';
-    out.addAll(stateApply(target, change, <String, Object?>{'reason': selfReason}));
-    out.addAll(applyStatusJudgment(m, change, bySeat, <String, Object?>{
-      'sanBefore': sanBefore,
-      'hpBefore': hpBefore,
-      'bodyBefore': bodyBefore,
-      'flagsBefore': flagsBefore,
-    }));
+    out.addAll(
+      stateApply(target, change, <String, Object?>{'reason': selfReason}),
+    );
+    out.addAll(
+      applyStatusJudgment(m, change, bySeat, <String, Object?>{
+        'sanBefore': sanBefore,
+        'hpBefore': hpBefore,
+        'bodyBefore': bodyBefore,
+        'flagsBefore': flagsBefore,
+      }),
+    );
     return out;
   }
 
@@ -747,15 +825,23 @@ extension RoomHostActionsSheet on RoomHost {
       'change': roomClone(change),
       'at': at,
     });
-    pushInto(out, emit(RoomEvt.request, <String, Object?>{
-      'self': true,
-      'id': id,
-      'op': 'state.apply',
-      'payload': change,
-      'from': raNick(this, roster.get(bySeat), bySeat),
-      'reason': reason,
-      'at': at,
-    }, vis: RoomVis.seat, to: target));
+    pushInto(
+      out,
+      emit(
+        RoomEvt.request,
+        <String, Object?>{
+          'self': true,
+          'id': id,
+          'op': 'state.apply',
+          'payload': change,
+          'from': raNick(this, roster.get(bySeat), bySeat),
+          'reason': reason,
+          'at': at,
+        },
+        vis: RoomVis.seat,
+        to: target,
+      ),
+    );
     pushInto(out, sysTo(bySeat, '已发送变更请求，等待玩家确认'));
     return out;
   }
@@ -805,37 +891,48 @@ extension RoomHostActionsSheet on RoomHost {
     if (hpNow != null && hpChanged && status['body'] != '死亡') {
       var maxHPNow = raFinite(raMemberStatusValue(m, 'maxHP')) ?? 0;
       if (!(maxHPNow > 0)) maxHPNow = 0;
-      final amountNow = hpBefore != null ? (hpBefore - raNum(hpNow, 0) > 0 ? hpBefore - raNum(hpNow, 0) : 0) : 0;
+      final amountNow = hpBefore != null
+          ? (hpBefore - raNum(hpNow, 0) > 0 ? hpBefore - raNum(hpNow, 0) : 0)
+          : 0;
       final jd = raDeriveBodyFromHp(
-          prevBody, amountNow, raNum(hpNow, 0), maxHPNow);
+        prevBody == '昏迷' && status['body'] == '重伤' ? '重伤' : prevBody,
+        amountNow,
+        raNum(hpNow, 0),
+        maxHPNow,
+      );
       Object? bodyJ = jd.containsKey('body') ? jd['body'] : kRaUnset;
       Object? dyingJ = jd.containsKey('dying') ? jd['dying'] : kRaUnset;
-      Object? unconsciousJ =
-          jd.containsKey('unconscious') ? jd['unconscious'] : kRaUnset;
+      Object? unconsciousJ = jd.containsKey('unconscious')
+          ? jd['unconscious']
+          : kRaUnset;
       var jNote = '';
       if (jd['needCon'] == true) {
         final con = raMemberAttr(m, 'con');
         final chk = rules?.dyingRoundCheck(con ?? 50, rng);
         if (chk != null) {
-          out.addAll(diceRoll(target, <String, Object?>{
-            'expr': '1D100',
-            'label': '重伤 CON 检定（避免昏迷，对 ${asMap(chk['check'])['base']}）',
-            'result': chk['check'],
-          }));
-          jNote = jsStr(chk['summary']);
+          out.addAll(
+            diceRoll(target, <String, Object?>{
+              'expr': '1D100',
+              'label': '重伤 CON 检定（避免昏迷，对 ${asMap(chk['check'])['base']}）',
+              'result': chk['check'],
+            }),
+          );
+          jNote = chk['dead'] == true ? '重伤 CON 检定失败，陷入昏迷' : '重伤 CON 检定成功，保持清醒';
           // CoC7：重伤当轮的 CON 失败 = 昏迷（不是死亡）。
           // 死亡只发生在「濒死每轮 CON 失败」（见 _dyingRoundCheck / rollback）。
           if (chk['dead'] == true) {
-            bodyJ = '昏迷';
+            bodyJ = '重伤';
             dyingJ = false;
             unconsciousJ = true;
           }
         }
       }
-      final bodyChanged = !identical(bodyJ, kRaUnset) && bodyJ != status['body'];
+      final bodyChanged =
+          !identical(bodyJ, kRaUnset) && bodyJ != status['body'];
       final dyingChanged =
           !identical(dyingJ, kRaUnset) && dyingJ != dyingBefore;
-      final unconsciousChanged = !identical(unconsciousJ, kRaUnset) &&
+      final unconsciousChanged =
+          !identical(unconsciousJ, kRaUnset) &&
           unconsciousJ != unconsciousBefore;
       if (bodyChanged || dyingChanged || unconsciousChanged) {
         final viewJ = bodyView(<String, Object?>{
@@ -851,10 +948,15 @@ extension RoomHostActionsSheet on RoomHost {
         if (!identical(unconsciousJ, kRaUnset)) {
           patch['unconscious'] = unconsciousJ;
         }
-        out.addAll(stateApply(target, <String, Object?>{'status': patch},
+        out.addAll(
+          stateApply(
+            target,
+            <String, Object?>{'status': patch},
             <String, Object?>{
               'reason': 'HP 变动判定：$viewJ${jNote.isNotEmpty ? '　$jNote' : ''}',
-            }));
+            },
+          ),
+        );
       }
     }
     out.addAll(syncBodyToCombatSlot(m));
@@ -864,9 +966,15 @@ extension RoomHostActionsSheet on RoomHost {
     if (sanNow != null &&
         sanNow <= 0 &&
         !mentalNow.contains(kRaMentalPermanent)) {
-      out.addAll(stateApply(target,
-          <String, Object?>{'mental': <Object?>[kRaMentalPermanent]},
-          <String, Object?>{'reason': 'SAN 归零 → 永久疯狂'}));
+      out.addAll(
+        stateApply(
+          target,
+          <String, Object?>{
+            'mental': <Object?>[kRaMentalPermanent],
+          },
+          <String, Object?>{'reason': 'SAN 归零 → 永久疯狂'},
+        ),
+      );
     }
     if (oSan != null && sanNow != null && sanNow > 0) {
       final before = raFinite(oSan);
@@ -875,12 +983,16 @@ extension RoomHostActionsSheet on RoomHost {
       }
     }
     if (raMemberRipped(m)) {
-      pushInto(out, emit(RoomEvt.log, <String, Object?>{
-        'seat': '',
-        'text': '$who 已${status['body'] == '死亡' ? '死亡' : '永久疯狂'} —— 撕卡，只能通过聊天框交流',
-        'at': now(),
-        'kind': 'warn',
-      }, vis: RoomVis.public));
+      pushInto(
+        out,
+        emit(RoomEvt.log, <String, Object?>{
+          'seat': '',
+          'text':
+              '$who 已${status['body'] == '死亡' ? '死亡' : '永久疯狂'} —— 撕卡，只能通过聊天框交流',
+          'at': now(),
+          'kind': 'warn',
+        }, vis: RoomVis.public),
+      );
     }
     return out;
   }
@@ -912,24 +1024,29 @@ extension RoomHostActionsSheet on RoomHost {
     final prevBody = m['sheet'] is Map
         ? bodyView(asMap(asMap(m['sheet'])['status']))
         : '正常';
-    final verdict = raDeriveBodyFromHp(prevBody, amount, after, max);
+    final wasMajor = asMap(asMap(m['sheet'])['status'])['body'] == '重伤';
+    final verdict = raDeriveBodyFromHp(
+      prevBody == '昏迷' && wasMajor ? '重伤' : prevBody, amount, after, max);
     Object? body = verdict.containsKey('body') ? verdict['body'] : kRaUnset;
     Object? dying = verdict.containsKey('dying') ? verdict['dying'] : kRaUnset;
-    Object? unconscious =
-        verdict.containsKey('unconscious') ? verdict['unconscious'] : kRaUnset;
+    Object? unconscious = verdict.containsKey('unconscious')
+        ? verdict['unconscious']
+        : kRaUnset;
     if (verdict['needCon'] == true) {
       final con = raMemberAttr(m, 'con');
       final chk = rules?.dyingRoundCheck(con ?? 50, rng);
       if (chk != null) {
-        out.addAll(diceRoll(seat, <String, Object?>{
-          'expr': '1D100',
-          'label': '重伤 CON 检定（避免昏迷，对 ${asMap(chk['check'])['base']}）',
-          'result': chk['check'],
-        }));
-        conNote = jsStr(chk['summary']);
+        out.addAll(
+          diceRoll(seat, <String, Object?>{
+            'expr': '1D100',
+            'label': '重伤 CON 检定（避免昏迷，对 ${asMap(chk['check'])['base']}）',
+            'result': chk['check'],
+          }),
+        );
+        conNote = chk['dead'] == true ? '重伤 CON 检定失败，陷入昏迷' : '重伤 CON 检定成功，保持清醒';
         // CoC7：重伤当轮的 CON 失败 = 昏迷（不是死亡）。
         if (chk['dead'] == true) {
-          body = '昏迷';
+          body = '重伤';
           dying = false;
           unconscious = true;
         }
@@ -941,29 +1058,41 @@ extension RoomHostActionsSheet on RoomHost {
     if (!identical(unconscious, kRaUnset)) {
       stPatch['unconscious'] = unconscious;
     }
-    out.addAll(stateApply(seat, <String, Object?>{'status': stPatch},
+    out.addAll(
+      stateApply(
+        seat,
+        <String, Object?>{'status': stPatch},
         <String, Object?>{
           'reason': '$reason${conNote.isNotEmpty ? '　$conNote' : ''}',
-        }));
+        },
+      ),
+    );
     out.addAll(syncBodyToCombatSlot(m));
     final viewNow = m['sheet'] is Map
         ? bodyView(asMap(asMap(m['sheet'])['status']))
         : '';
-    pushInto(out, emit(RoomEvt.log, <String, Object?>{
-      'seat': '',
-      'text': '$who 受到 ${raNum(amount, 0).toInt()} 点伤害，HP ${hp.toInt()} → ${after.toInt()}'
-          '${viewNow.isNotEmpty ? '，身体状态：$viewNow' : ''}'
-          '${conNote.isNotEmpty ? '　·　$conNote' : ''}',
-      'at': now(),
-      'kind': 'damage',
-    }, vis: RoomVis.public));
-    if (body == '死亡') {
-      pushInto(out, emit(RoomEvt.log, <String, Object?>{
+    pushInto(
+      out,
+      emit(RoomEvt.log, <String, Object?>{
         'seat': '',
-        'text': '$who 已死亡 —— 撕卡，该玩家只能通过聊天框交流',
+        'text':
+            '$who 受到 ${raNum(amount, 0).toInt()} 点伤害，HP ${hp.toInt()} → ${after.toInt()}'
+            '${viewNow.isNotEmpty ? '，身体状态：$viewNow' : ''}'
+            '${conNote.isNotEmpty ? '　·　$conNote' : ''}',
         'at': now(),
-        'kind': 'warn',
-      }, vis: RoomVis.public));
+        'kind': 'damage',
+      }, vis: RoomVis.public),
+    );
+    if (body == '死亡') {
+      pushInto(
+        out,
+        emit(RoomEvt.log, <String, Object?>{
+          'seat': '',
+          'text': '$who 已死亡 —— 撕卡，该玩家只能通过聊天框交流',
+          'at': now(),
+          'kind': 'warn',
+        }, vis: RoomVis.public),
+      );
     }
     return out;
   }
@@ -1016,17 +1145,25 @@ extension RoomHostActionsSheet on RoomHost {
     if (!identical(vUnconscious, kRaUnset)) {
       stPatch['unconscious'] = vUnconscious;
     }
-    out.addAll(stateApply(jsStr(m['seat']),
+    out.addAll(
+      stateApply(
+        jsStr(m['seat']),
         <String, Object?>{'status': stPatch},
-        <String, Object?>{'reason': reason.isNotEmpty ? reason : '恢复生命'}));
+        <String, Object?>{'reason': reason.isNotEmpty ? reason : '恢复生命'},
+      ),
+    );
     out.addAll(syncBodyToCombatSlot(m));
-    pushInto(out, emit(RoomEvt.log, <String, Object?>{
-      'seat': '',
-      'text': '${raNick(this, m, jsStr(m['seat']))} 恢复 ${gain.toInt()} 点生命，'
-          'HP ${curHP.toInt()} → ${after.toInt()}，身体状态：${bodyView(status)}',
-      'at': now(),
-      'kind': 'state',
-    }, vis: RoomVis.public));
+    pushInto(
+      out,
+      emit(RoomEvt.log, <String, Object?>{
+        'seat': '',
+        'text':
+            '${raNick(this, m, jsStr(m['seat']))} 恢复 ${gain.toInt()} 点生命，'
+            'HP ${curHP.toInt()} → ${after.toInt()}，身体状态：${bodyView(status)}',
+        'at': now(),
+        'kind': 'state',
+      }, vis: RoomVis.public),
+    );
     return out;
   }
 
@@ -1044,9 +1181,12 @@ extension RoomHostActionsSheet on RoomHost {
       if (slot['kind'] != 'pc' || slot['seat'] != m['seat']) continue;
       if (stampSlotBody(slot, m)) {
         order[i] = slot;
-        pushInto(out, emit(RoomEvt.actor, <String, Object?>{
-          'actor': roomClone(slot),
-        }, vis: RoomVis.public));
+        pushInto(
+          out,
+          emit(RoomEvt.actor, <String, Object?>{
+            'actor': roomClone(slot),
+          }, vis: RoomVis.public),
+        );
       }
     }
     return out;
@@ -1066,12 +1206,11 @@ extension RoomHostActionsSheet on RoomHost {
       '昏迷': 'unconscious',
       '重伤': 'majorWound',
     };
-    final down = body == '死亡' ||
+    final down =
+        body == '死亡' ||
         body == '濒死' ||
         body == '昏迷' ||
-        (hp != null &&
-            (raFinite(pub['hpMax']) ?? 0) > 0 &&
-            raNum(hp, 0) <= 0);
+        (hp != null && (raFinite(pub['hpMax']) ?? 0) > 0 && raNum(hp, 0) <= 0);
     final st = slotState[body] ?? '';
     var changed = false;
     if (jsTruthy(pub['down']) != down) {
@@ -1136,9 +1275,12 @@ extension RoomHostActionsSheet on RoomHost {
   }
 
   bool isDying(Map<String, Object?>? m) =>
-      m != null && m['sheet'] is Map && jsTruthy(asMap(asMap(m['sheet'])['status'])['dying']);
+      m != null &&
+      m['sheet'] is Map &&
+      jsTruthy(asMap(asMap(m['sheet'])['status'])['dying']);
 
-  bool isUnconscious(Map<String, Object?>? m) => m != null &&
+  bool isUnconscious(Map<String, Object?>? m) =>
+      m != null &&
       m['sheet'] is Map &&
       jsTruthy(asMap(asMap(m['sheet'])['status'])['unconscious']);
 
@@ -1152,21 +1294,24 @@ extension RoomHostActionsSheet on RoomHost {
   List<SendPlan> sheetDamage(String bySeat, Map<String, Object?> p) {
     final amount = raClampNumber(p['amount'], 0, 9999, 0);
     if (amount <= 0) {
-      return <SendPlan>[
-        ...pushInto(<SendPlan>[], sysTo(bySeat, '伤害值要大于 0')),
-      ];
+      return <SendPlan>[...pushInto(<SendPlan>[], sysTo(bySeat, '伤害值要大于 0'))];
     }
     final kind = cleanText(p['kind'], 20);
     return forEachTarget(bySeat, p['seat'], '施加伤害', (m) {
       if (raMemberRipped(m)) {
         return <SendPlan>[
-          ...pushInto(<SendPlan>[], sysTo(bySeat,
-              '「${raNick(this, m, jsStr(m['seat']))}」已撕卡，无法施加伤害')),
+          ...pushInto(
+            <SendPlan>[],
+            sysTo(bySeat, '「${raNick(this, m, jsStr(m['seat']))}」已撕卡，无法施加伤害'),
+          ),
         ];
       }
-      return applyHpChange(m, -amount,
-          '受到伤害 ${amount.toInt()}${kind.isNotEmpty ? '（$kind）' : ''}',
-          <String, Object?>{});
+      return applyHpChange(
+        m,
+        -amount,
+        '受到伤害 ${amount.toInt()}${kind.isNotEmpty ? '（$kind）' : ''}',
+        <String, Object?>{},
+      );
     });
   }
 
@@ -1175,14 +1320,24 @@ extension RoomHostActionsSheet on RoomHost {
     return forEachTarget(bySeat, p['seat'], '做 SAN Check', (m) {
       if (raMemberRipped(m)) {
         return <SendPlan>[
-          ...pushInto(<SendPlan>[], sysTo(bySeat,
-              '「${raNick(this, m, jsStr(m['seat']))}」已撕卡，无法做 SAN Check')),
+          ...pushInto(
+            <SendPlan>[],
+            sysTo(
+              bySeat,
+              '「${raNick(this, m, jsStr(m['seat']))}」已撕卡，无法做 SAN Check',
+            ),
+          ),
         ];
       }
       if (raMemberMadActive(m)) {
         return <SendPlan>[
-          ...pushInto(<SendPlan>[], sysTo(bySeat,
-              '「${raNick(this, m, jsStr(m['seat']))}」正处于疯狂发作中，不能做 SAN Check')),
+          ...pushInto(
+            <SendPlan>[],
+            sysTo(
+              bySeat,
+              '「${raNick(this, m, jsStr(m['seat']))}」正处于疯狂发作中，不能做 SAN Check',
+            ),
+          ),
         ];
       }
       return settleSanCheck(m, p, bySeat);
@@ -1205,22 +1360,25 @@ extension RoomHostActionsSheet on RoomHost {
         san = maxSan;
         usedFallback = true;
       } else {
-        pushInto(out,
-            sysTo(bySeat, '该玩家还没有理智值（未绑定角色卡），无法做 SAN Check'));
+        pushInto(out, sysTo(bySeat, '该玩家还没有理智值（未绑定角色卡），无法做 SAN Check'));
         return out;
       }
     }
     san = raClampNumber(san, 0, 99, 0);
-    final maxSanVal =
-        (maxSan == null || !(maxSan > 0)) ? 99 : raClampNumber(maxSan, 1, 99, 99);
+    final maxSanVal = (maxSan == null || !(maxSan > 0))
+        ? 99
+        : raClampNumber(maxSan, 1, 99, 99);
     final okExpr = raNormLossPart(p['okLoss'], '0');
     final failExpr = raNormLossPart(p['loss'], '1D6');
     final lossExpr = '$okExpr/$failExpr';
 
-    final parsed = rules?.parseSanLoss(lossExpr) ?? <String, Object?>{'ok': false};
+    final parsed =
+        rules?.parseSanLoss(lossExpr) ?? <String, Object?>{'ok': false};
     if (parsed['ok'] != true) {
-      pushInto(out, sysTo(bySeat,
-          '理智损失格式不合法：${jsStr(parsed['reason'])}（应形如 0/1D6）'));
+      pushInto(
+        out,
+        sysTo(bySeat, '理智损失格式不合法：${jsStr(parsed['reason'])}（应形如 0/1D6）'),
+      );
       return out;
     }
     final ro = ruleOptsOf(asMap(state['meta']));
@@ -1231,8 +1389,10 @@ extension RoomHostActionsSheet on RoomHost {
       ...ro,
     });
     if (rr == null || rr['ok'] != true) {
-      pushInto(out, sysTo(bySeat,
-          '理智检定结算失败：${jsStr(rr?['reason'] ?? '未知原因')}'));
+      pushInto(
+        out,
+        sysTo(bySeat, '理智检定结算失败：${jsStr(rr?['reason'] ?? '未知原因')}'),
+      );
       return out;
     }
     final checkRes = asMap(rr['check']);
@@ -1240,13 +1400,17 @@ extension RoomHostActionsSheet on RoomHost {
     final branchText = jsStr(rr['branchText']);
     final branch = rr['usedBranch'] == 'onSuccess' ? okExpr : failExpr;
     final roll = raNum(checkRes['value'], 0);
-    final levelText = jsStr(checkRes['levelText'] ?? checkRes['levelKey'] ?? '');
+    final levelText = jsStr(
+      checkRes['levelText'] ?? checkRes['levelKey'] ?? '',
+    );
 
-    out.addAll(diceRoll(seat, <String, Object?>{
-      'expr': '1D100',
-      'label': 'SAN Check（对 ${san.toInt()}）',
-      'result': checkRes,
-    }));
+    out.addAll(
+      diceRoll(seat, <String, Object?>{
+        'expr': '1D100',
+        'label': 'SAN Check（对 ${san.toInt()}）',
+        'result': checkRes,
+      }),
+    );
     var after = (san - loss) > 0 ? san - loss : 0;
     if (maxSanVal >= san && after > maxSanVal) after = maxSanVal;
     final lossText = loss > 0
@@ -1255,22 +1419,33 @@ extension RoomHostActionsSheet on RoomHost {
     final fumbleNote = jsTruthy(checkRes['fumble'])
         ? '　·　⚠ 大失败：KP 可按规则书追加 1D10 理智损失（KP 工具 → 🧾 SAN 大失败追加，不自动扣）'
         : '';
-    pushInto(out, emit(RoomEvt.log, <String, Object?>{
-      'seat': seat,
-      'text': '${raNick(this, m, seat)} 做 SAN Check：目标 SAN ${san.toInt()}，'
-          '掷 ${roll.toInt()}${levelText.isNotEmpty ? '（$levelText）' : ''} → '
-          '$branchText 支 $branch$lossText'
-          '${usedFallback ? '（未上报当前 SAN，暂以上限判定）' : ''}$fumbleNote',
-      'at': now(),
-      'kind': 'check',
-    }, vis: RoomVis.public));
+    pushInto(
+      out,
+      emit(RoomEvt.log, <String, Object?>{
+        'seat': seat,
+        'text':
+            '${raNick(this, m, seat)} 做 SAN Check：目标 SAN ${san.toInt()}，'
+            '掷 ${roll.toInt()}${levelText.isNotEmpty ? '（$levelText）' : ''} → '
+            '$branchText 支 $branch$lossText'
+            '${usedFallback ? '（未上报当前 SAN，暂以上限判定）' : ''}$fumbleNote',
+        'at': now(),
+        'kind': 'check',
+      }, vis: RoomVis.public),
+    );
     if (loss > 0) {
-      out.addAll(stateApply(seat,
-          <String, Object?>{'status': <String, Object?>{'currentSAN': after}},
+      out.addAll(
+        stateApply(
+          seat,
           <String, Object?>{
-            'reason': 'SAN Check $branchText -${loss.toInt()}'
+            'status': <String, Object?>{'currentSAN': after},
+          },
+          <String, Object?>{
+            'reason':
+                'SAN Check $branchText -${loss.toInt()}'
                 '${jsTruthy(p['reason']) ? '（${cleanText(p['reason'], 40)}）' : ''}',
-          }));
+          },
+        ),
+      );
       out.addAll(afterSanLoss(m, loss, bySeat));
     }
     return out;
@@ -1290,15 +1465,24 @@ extension RoomHostActionsSheet on RoomHost {
     final madActive = mental_state.blockedByMadness(mentalNow);
     final isPotential = mental_state.isPotentialMadness(mentalNow);
     if (san <= 0) {
-      out.addAll(stateApply(seat,
-          <String, Object?>{'mental': <Object?>[kRaMentalPermanent]},
-          <String, Object?>{'reason': 'SAN 归零 → 永久疯狂'}));
-      pushInto(out, emit(RoomEvt.log, <String, Object?>{
-        'seat': '',
-        'text': '$who 的 SAN 归零，判定为永久疯狂 —— 撕卡，只能通过聊天框交流',
-        'at': now(),
-        'kind': 'warn',
-      }, vis: RoomVis.public));
+      out.addAll(
+        stateApply(
+          seat,
+          <String, Object?>{
+            'mental': <Object?>[kRaMentalPermanent],
+          },
+          <String, Object?>{'reason': 'SAN 归零 → 永久疯狂'},
+        ),
+      );
+      pushInto(
+        out,
+        emit(RoomEvt.log, <String, Object?>{
+          'seat': '',
+          'text': '$who 的 SAN 归零，判定为永久疯狂 —— 撕卡，只能通过聊天框交流',
+          'at': now(),
+          'kind': 'warn',
+        }, vis: RoomVis.public),
+      );
       return out;
     }
     /* P11 修复：累计**必须在 `madActive` 早退之前**。
@@ -1314,17 +1498,19 @@ extension RoomHostActionsSheet on RoomHost {
        撕卡后角色已不参与回合判定，阈值分母（maxSAN）也失去意义。 */
     final lossTotal = (sanLostThisRound[seat] ?? 0) + loss.toInt();
     sanLostThisRound[seat] = lossTotal;
-    if (!(roundStartSan.containsKey(seat)) ||
-        (roundStartSan[seat] ?? 0) <= 0) {
+    if (!(roundStartSan.containsKey(seat)) || (roundStartSan[seat] ?? 0) <= 0) {
       roundStartSan[seat] = san.toInt() + lossTotal;
     }
     if (madActive) {
-      pushInto(out, emit(RoomEvt.log, <String, Object?>{
-        'seat': '',
-        'text': '$who 正处于临时 / 不定疯狂，本次不获得新的疯狂症（需症状消退或被治愈后才恢复）',
-        'at': now(),
-        'kind': 'warn',
-      }, vis: RoomVis.public));
+      pushInto(
+        out,
+        emit(RoomEvt.log, <String, Object?>{
+          'seat': '',
+          'text': '$who 正处于临时 / 不定疯狂，本次不获得新的疯狂症（需症状消退或被治愈后才恢复）',
+          'at': now(),
+          'kind': 'warn',
+        }, vis: RoomVis.public),
+      );
       return out;
     }
     // ② 单次损失 ≥ 5 → INT 检定判是否理解。
@@ -1338,30 +1524,45 @@ extension RoomHostActionsSheet on RoomHost {
       final intVal = raMemberAttr(m, 'int');
       final intChk = rules?.temporaryInsanityCheck(intVal ?? 50, rng);
       if (intChk != null) {
-        out.addAll(diceRoll(seat, <String, Object?>{
-          'expr': '1D100',
-          'label': '临时疯狂 INT 检定（对 ${asMap(intChk['check'])['base']}）',
-          'result': intChk['check'],
-        }));
-        pushInto(out, emit(RoomEvt.log, <String, Object?>{
-          'seat': '',
-          'text': '$who：${jsStr(intChk['summary'])}',
-          'at': now(),
-          'kind': 'warn',
-        }, vis: RoomVis.public));
+        out.addAll(
+          diceRoll(seat, <String, Object?>{
+            'expr': '1D100',
+            'label': '临时疯狂 INT 检定（对 ${asMap(intChk['check'])['base']}）',
+            'result': intChk['check'],
+          }),
+        );
+        pushInto(
+          out,
+          emit(RoomEvt.log, <String, Object?>{
+            'seat': '',
+            'text': '$who：${jsStr(intChk['summary'])}',
+            'at': now(),
+            'kind': 'warn',
+          }, vis: RoomVis.public),
+        );
         if (intChk['understood'] == true) {
           final symptom = raRollSymptom(madness);
           if (symptom != null) {
-            out.addAll(addSymptom(m, symptom, '临时疯狂',
+            out.addAll(
+              addSymptom(
+                m,
+                symptom,
+                '临时疯狂',
                 '临时疯狂发作：${jsStr(symptom['name'])}（持续 ${symptom['rounds']} 轮）',
-                bySeat, null));
+                bySeat,
+                null,
+              ),
+            );
           } else {
-            pushInto(out, emit(RoomEvt.log, <String, Object?>{
-              'seat': '',
-              'text': '$who：临时疯狂发作（症状表未加载，请 KP 手动补症状）',
-              'at': now(),
-              'kind': 'warn',
-            }, vis: RoomVis.public));
+            pushInto(
+              out,
+              emit(RoomEvt.log, <String, Object?>{
+                'seat': '',
+                'text': '$who：临时疯狂发作（症状表未加载，请 KP 手动补症状）',
+                'at': now(),
+                'kind': 'warn',
+              }, vis: RoomVis.public),
+            );
           }
         }
       }
@@ -1373,12 +1574,16 @@ extension RoomHostActionsSheet on RoomHost {
     final int? sanCycleStart = roundStartSan[seat];
     final int threshBase = (sanCycleStart != null && sanCycleStart > 0)
         ? sanCycleStart
-        : (maxSanForIndef != null && maxSanForIndef > 0 ? maxSanForIndef.toInt() : 0);
+        : (maxSanForIndef != null && maxSanForIndef > 0
+              ? maxSanForIndef.toInt()
+              : 0);
     final oneFifth = threshBase > 0 ? (threshBase / 5).ceil() : 0;
     final tmpThisEvent = loss >= 5 && !isPotential;
-    final relapseNow = loss > 0 &&
+    final relapseNow =
+        loss > 0 &&
         !tmpThisEvent &&
-        ((isPotential && fadedArmed) || (oneFifth > 0 && lossTotal >= oneFifth));
+        ((isPotential && fadedArmed) ||
+            (oneFifth > 0 && lossTotal >= oneFifth));
     if (relapseNow) {
       /* 状态迁移走唯一实现 madness_state#nextMentalState：
          「潜在疯狂 + 掉 SAN → 不定疯狂 + 新症状」不是这里另写一份 if。 */
@@ -1394,26 +1599,40 @@ extension RoomHostActionsSheet on RoomHost {
           ? raRollSymptom(madness)
           : null;
       if (reSym != null) {
-        out.addAll(addSymptom(m, reSym, kRaMentalIndef,
+        out.addAll(
+          addSymptom(
+            m,
+            reSym,
+            kRaMentalIndef,
             '$relapseWord：${jsStr(reSym['name'])}（发作 ${reSym['rounds']} 轮；状态需治愈才解除）',
-            bySeat, reEntryMental));
+            bySeat,
+            reEntryMental,
+          ),
+        );
       } else {
-        out.addAll(stateApply(seat, <String, Object?>{
-          'mental': reEntryMental ?? mentalWithTag(m, kRaMentalIndef),
-        }, <String, Object?>{
-          'reason': '$relapseWord（症状表未加载，请 KP 手动补症状）',
-        }));
+        out.addAll(
+          stateApply(
+            seat,
+            <String, Object?>{
+              'mental': reEntryMental ?? mentalWithTag(m, kRaMentalIndef),
+            },
+            <String, Object?>{'reason': '$relapseWord（症状表未加载，请 KP 手动补症状）'},
+          ),
+        );
       }
-      pushInto(out, emit(RoomEvt.log, <String, Object?>{
-        'seat': '',
-        'text': isPotential
-            ? '$who 处于「潜在疯狂」，再损失 SAN —— 立即复发为不定疯狂并新增一条疯狂症'
-            : '$who：本回合累计理智损失 $lossTotal 点，达到最大理智值（${maxSanForIndef ?? 0}）的五分之一 —— 判定为不定性疯狂'
-                '${reSym != null ? '（${jsStr(reSym['name'])}，发作 ${reSym['rounds']} 轮）' : ''}'
-                '，「不定疯狂」状态需治愈才解除',
-        'at': now(),
-        'kind': 'warn',
-      }, vis: RoomVis.public));
+      pushInto(
+        out,
+        emit(RoomEvt.log, <String, Object?>{
+          'seat': '',
+          'text': isPotential
+              ? '$who 处于「潜在疯狂」，再损失 SAN —— 立即复发为不定疯狂并新增一条疯狂症'
+              : '$who：本回合累计理智损失 $lossTotal 点，达到最大理智值（${maxSanForIndef ?? 0}）的五分之一 —— 判定为不定性疯狂'
+                    '${reSym != null ? '（${jsStr(reSym['name'])}，发作 ${reSym['rounds']} 轮）' : ''}'
+                    '，「不定疯狂」状态需治愈才解除',
+          'at': now(),
+          'kind': 'warn',
+        }, vis: RoomVis.public),
+      );
     }
     return out;
   }
@@ -1442,9 +1661,7 @@ extension RoomHostActionsSheet on RoomHost {
     var mental = mentalOverride != null
         ? List<Object?>.from(mentalOverride)
         : List<Object?>.from(asList(sheet['mental']));
-    mental = mental
-        .where((x) => x != '正常' && x != kRaMentalPermanent)
-        .toList();
+    mental = mental.where((x) => x != '正常' && x != kRaMentalPermanent).toList();
     if (mentalTag != null &&
         mentalTag.isNotEmpty &&
         !mental.contains(mentalTag)) {
@@ -1452,10 +1669,11 @@ extension RoomHostActionsSheet on RoomHost {
     }
     /* P8（需求 7）：「疯狂症状」只标记**背景**疯狂表选中的症状，
        跑团里临时 / 不定疯狂发作获得的症状不再派生这个标记。 */
-    return stateApply(jsStr(m['seat']), <String, Object?>{
-      'madness': mdList,
-      'mental': mental,
-    }, <String, Object?>{'reason': reason});
+    return stateApply(
+      jsStr(m['seat']),
+      <String, Object?>{'madness': mdList, 'mental': mental},
+      <String, Object?>{'reason': reason},
+    );
   }
 
   /// 精神状态追加一个标签（踢掉互斥的「正常」）。
@@ -1471,22 +1689,24 @@ extension RoomHostActionsSheet on RoomHost {
   List<SendPlan> sheetTempStatus(String bySeat, Map<String, Object?> p) {
     final text = cleanText(p['text'], 80);
     if (text.isEmpty) {
-      return <SendPlan>[
-        ...pushInto(<SendPlan>[], sysTo(bySeat, '临时状态内容不能为空')),
-      ];
+      return <SendPlan>[...pushInto(<SendPlan>[], sysTo(bySeat, '临时状态内容不能为空'))];
     }
     return forEachTarget(bySeat, p['seat'], '附加临时状态', (m) {
       if (raMemberRipped(m)) {
         return <SendPlan>[
-          ...pushInto(<SendPlan>[], sysTo(bySeat,
-              '「${raNick(this, m, jsStr(m['seat']))}」已撕卡，无法附加临时状态')),
+          ...pushInto(
+            <SendPlan>[],
+            sysTo(bySeat, '「${raNick(this, m, jsStr(m['seat']))}」已撕卡，无法附加临时状态'),
+          ),
         ];
       }
       final list = List<Object?>.from(asList(asMap(m['sheet'])['tempStatus']));
       list.add(<String, Object?>{'text': text, 'by': 'kp', 'at': now()});
-      return stateApply(jsStr(m['seat']),
-          <String, Object?>{'tempStatus': list},
-          <String, Object?>{'reason': 'KP 附加临时状态：$text'});
+      return stateApply(
+        jsStr(m['seat']),
+        <String, Object?>{'tempStatus': list},
+        <String, Object?>{'reason': 'KP 附加临时状态：$text'},
+      );
     });
   }
 
@@ -1494,17 +1714,17 @@ extension RoomHostActionsSheet on RoomHost {
   List<SendPlan> sheetItem(String bySeat, Map<String, Object?> p) {
     final name = cleanText(p['name'], 40);
     if (name.isEmpty) {
-      return <SendPlan>[
-        ...pushInto(<SendPlan>[], sysTo(bySeat, '物品名不能为空')),
-      ];
+      return <SendPlan>[...pushInto(<SendPlan>[], sysTo(bySeat, '物品名不能为空'))];
     }
     final qty = raClampNumber(p['qty'], 1, 9999, 1);
     final note = cleanText(p['note'], 80);
     return forEachTarget(bySeat, p['seat'], '给予物品', (m) {
       if (raMemberRipped(m)) {
         return <SendPlan>[
-          ...pushInto(<SendPlan>[], sysTo(bySeat,
-              '「${raNick(this, m, jsStr(m['seat']))}」已撕卡，无法给予物品')),
+          ...pushInto(
+            <SendPlan>[],
+            sysTo(bySeat, '「${raNick(this, m, jsStr(m['seat']))}」已撕卡，无法给予物品'),
+          ),
         ];
       }
       final list = List<Object?>.from(asList(asMap(m['sheet'])['items']));
@@ -1515,8 +1735,11 @@ extension RoomHostActionsSheet on RoomHost {
         'qty': qty,
         'note': note,
       });
-      return stateApply(jsStr(m['seat']), <String, Object?>{'items': list},
-          <String, Object?>{'reason': 'KP 给予物品：$name'});
+      return stateApply(
+        jsStr(m['seat']),
+        <String, Object?>{'items': list},
+        <String, Object?>{'reason': 'KP 给予物品：$name'},
+      );
     });
   }
 
@@ -1528,13 +1751,20 @@ extension RoomHostActionsSheet on RoomHost {
     return forEachTarget(bySeat, p['seat'], '追加理智损失', (m) {
       final out = <SendPlan>[];
       if (raMemberRipped(m)) {
-        pushInto(out, sysTo(bySeat,
-            '「${raNick(this, m, jsStr(m['seat']))}」已撕卡，无法追加理智损失'));
+        pushInto(
+          out,
+          sysTo(bySeat, '「${raNick(this, m, jsStr(m['seat']))}」已撕卡，无法追加理智损失'),
+        );
         return out;
       }
       if (raMemberMadActive(m)) {
-        pushInto(out, sysTo(bySeat,
-            '「${raNick(this, m, jsStr(m['seat']))}」正处于疯狂发作中，不能追加理智损失'));
+        pushInto(
+          out,
+          sysTo(
+            bySeat,
+            '「${raNick(this, m, jsStr(m['seat']))}」正处于疯狂发作中，不能追加理智损失',
+          ),
+        );
         return out;
       }
       final rolled = rules?.rollExpr(dice, rng);
@@ -1548,31 +1778,42 @@ extension RoomHostActionsSheet on RoomHost {
       var san = raMemberStatusValue(m, 'currentSAN');
       san ??= raMemberStatusValue(m, 'maxSAN');
       if (san == null) {
-        pushInto(out, sysTo(bySeat,
-            '该玩家还没有理智值（未绑定角色卡），无法追加理智损失'));
+        pushInto(out, sysTo(bySeat, '该玩家还没有理智值（未绑定角色卡），无法追加理智损失'));
         return out;
       }
       final after = (san - loss) > 0 ? san - loss : 0;
       final who = raNick(this, m, jsStr(m['seat']));
-      out.addAll(diceRoll(jsStr(m['seat']), <String, Object?>{
-        'expr': dice,
-        'label': 'SAN 大失败追加理智损失',
-        'result': <String, Object?>{
-          'rolls': rolled?['rolls'] ?? <Object?>[],
-          'value': loss,
-          'detail': rolled?['detail'] ?? '',
-        },
-      }));
-      pushInto(out, emit(RoomEvt.log, <String, Object?>{
-        'seat': jsStr(m['seat']),
-        'kind': 'check',
-        'text': '$who SAN 大失败，KP 手动追加理智损失：$dice = ${loss.toInt()}，'
-            'SAN ${san.toInt()} → ${after.toInt()}',
-        'at': now(),
-      }, vis: RoomVis.public));
-      out.addAll(stateApply(jsStr(m['seat']),
-          <String, Object?>{'status': <String, Object?>{'currentSAN': after}},
-          <String, Object?>{'reason': 'SAN 大失败追加 $dice -${loss.toInt()}'}));
+      out.addAll(
+        diceRoll(jsStr(m['seat']), <String, Object?>{
+          'expr': dice,
+          'label': 'SAN 大失败追加理智损失',
+          'result': <String, Object?>{
+            'rolls': rolled?['rolls'] ?? <Object?>[],
+            'value': loss,
+            'detail': rolled?['detail'] ?? '',
+          },
+        }),
+      );
+      pushInto(
+        out,
+        emit(RoomEvt.log, <String, Object?>{
+          'seat': jsStr(m['seat']),
+          'kind': 'check',
+          'text':
+              '$who SAN 大失败，KP 手动追加理智损失：$dice = ${loss.toInt()}，'
+              'SAN ${san.toInt()} → ${after.toInt()}',
+          'at': now(),
+        }, vis: RoomVis.public),
+      );
+      out.addAll(
+        stateApply(
+          jsStr(m['seat']),
+          <String, Object?>{
+            'status': <String, Object?>{'currentSAN': after},
+          },
+          <String, Object?>{'reason': 'SAN 大失败追加 $dice -${loss.toInt()}'},
+        ),
+      );
       if (loss > 0) out.addAll(afterSanLoss(m, loss, bySeat));
       return out;
     });
@@ -1594,8 +1835,10 @@ extension RoomHostActionsSheet on RoomHost {
       return out;
     }
     if (raMemberRipped(m)) {
-      pushInto(out, sysTo(bySeat,
-          '「${raNick(this, m, target)}」已撕卡（死亡/永久疯狂），无法治愈'));
+      pushInto(
+        out,
+        sysTo(bySeat, '「${raNick(this, m, target)}」已撕卡（死亡/永久疯狂），无法治愈'),
+      );
       return out;
     }
     if (m['sheet'] is! Map) {
@@ -1610,15 +1853,21 @@ extension RoomHostActionsSheet on RoomHost {
     if (st['body'] != '重伤' &&
         !jsTruthy(st['dying']) &&
         !jsTruthy(st['unconscious'])) {
-      pushInto(out, sysTo(bySeat,
-          '「${raNick(this, m, target)}」当前没有需要治愈的伤势（$viewBefore），无需治愈'));
+      pushInto(
+        out,
+        sysTo(
+          bySeat,
+          '「${raNick(this, m, target)}」当前没有需要治愈的伤势（$viewBefore），无需治愈',
+        ),
+      );
       return out;
     }
     var curHP = raMemberStatusValue(m, 'currentHP');
     curHP ??= 0;
     if (curHP <= 0) {
-      out.addAll(applyHpChange(m, 1 - curHP, '治愈伤势：恢复至 1 点生命',
-          <String, Object?>{}));
+      out.addAll(
+        applyHpChange(m, 1 - curHP, '治愈伤势：恢复至 1 点生命', <String, Object?>{}),
+      );
     }
     var hpNow = raMemberStatusValue(m, 'currentHP');
     hpNow ??= curHP > 0 ? curHP : 1;
@@ -1626,23 +1875,36 @@ extension RoomHostActionsSheet on RoomHost {
     final newBody = (maxHP != null && maxHP > 0 && hpNow >= maxHP)
         ? '正常'
         : '轻伤';
-    out.addAll(stateApply(target, <String, Object?>{
-      'status': <String, Object?>{
-        'body': newBody,
-        'dying': false,
-        'unconscious': false,
-      },
-    }, <String, Object?>{'reason': '治愈伤势'}));
+    out.addAll(
+      stateApply(
+        target,
+        <String, Object?>{
+          'status': <String, Object?>{
+            'body': newBody,
+            'dying': false,
+            'unconscious': false,
+          },
+        },
+        <String, Object?>{'reason': '治愈伤势'},
+      ),
+    );
     out.addAll(syncBodyToCombatSlot(m));
-    pending.removeWhere((q) => q['op'] == 'sheet.healwound' &&
-        (q['by'] == target || asMap(q['p'])['seat'] == target));
-    pushInto(out, emit(RoomEvt.log, <String, Object?>{
-      'seat': '',
-      'text': '${raNick(this, m, target)} 的伤势（$viewBefore）已被治愈'
-          '（${bySeat == kHostSeat ? 'KP 裁定' : 'KP 同意'}），身体状态：$newBody',
-      'at': now(),
-      'kind': 'state',
-    }, vis: RoomVis.public));
+    pending.removeWhere(
+      (q) =>
+          q['op'] == 'sheet.healwound' &&
+          (q['by'] == target || asMap(q['p'])['seat'] == target),
+    );
+    pushInto(
+      out,
+      emit(RoomEvt.log, <String, Object?>{
+        'seat': '',
+        'text':
+            '${raNick(this, m, target)} 的伤势（$viewBefore）已被治愈'
+            '（${bySeat == kHostSeat ? 'KP 裁定' : 'KP 同意'}），身体状态：$newBody',
+        'at': now(),
+        'kind': 'state',
+      }, vis: RoomVis.public),
+    );
     return out;
   }
 
@@ -1650,7 +1912,8 @@ extension RoomHostActionsSheet on RoomHost {
   List<SendPlan> aidApply(String bySeat, Map<String, Object?> p) {
     final out = <SendPlan>[];
     // ★ 2.51.8 审计 P2 F-09：非 KP 不得伪造 p['seat'] 借用他人技能；代他人施救只允许 KP。
-    final healerSeat = bySeat == kHostSeat && cleanText(p['seat'], 64).isNotEmpty
+    final healerSeat =
+        bySeat == kHostSeat && cleanText(p['seat'], 64).isNotEmpty
         ? cleanText(p['seat'], 64)
         : bySeat;
     final targetSeat = cleanText(p['targetSeat'], 64);
@@ -1674,13 +1937,20 @@ extension RoomHostActionsSheet on RoomHost {
       return out;
     }
     if (raMemberRipped(healer)) {
-      pushInto(out, sysTo(bySeat,
-          '施救者「${raNick(this, healer, healerSeat)}」已撕卡（死亡/永久疯狂），无法施救'));
+      pushInto(
+        out,
+        sysTo(
+          bySeat,
+          '施救者「${raNick(this, healer, healerSeat)}」已撕卡（死亡/永久疯狂），无法施救',
+        ),
+      );
       return out;
     }
     if (raMemberRipped(target)) {
-      pushInto(out, sysTo(bySeat,
-          '「${raNick(this, target, targetSeat)}」已撕卡（死亡/永久疯狂），无法施救'));
+      pushInto(
+        out,
+        sysTo(bySeat, '「${raNick(this, target, targetSeat)}」已撕卡（死亡/永久疯狂），无法施救'),
+      );
       return out;
     }
     // ★ 2.51.25（C-16 最小保护）：目标没有需要处理的伤口时不允许施救。
@@ -1699,8 +1969,13 @@ extension RoomHostActionsSheet on RoomHost {
         !unconPre &&
         maxHpPre > 0 &&
         curHpPre >= maxHpPre) {
-      pushInto(out, sysTo(bySeat,
-          '「${raNick(this, target, targetSeat)}」没有需要处理的伤口（生命已满），无需施救'));
+      pushInto(
+        out,
+        sysTo(
+          bySeat,
+          '「${raNick(this, target, targetSeat)}」没有需要处理的伤口（生命已满），无需施救',
+        ),
+      );
       return out;
     }
     // ★ 2.51.25（C-16）：同一目标每回合最多被施救一次（多名治疗者不得同回合叠加）。
@@ -1712,8 +1987,13 @@ extension RoomHostActionsSheet on RoomHost {
     if (roundA >= 1) {
       final lastA = asMap(metaA['aidRound'])[targetSeat];
       if (lastA is num && lastA.toInt() == roundA) {
-        pushInto(out, sysTo(bySeat,
-            '本回合已对「${raNick(this, target, targetSeat)}」施救过，同一目标每回合只能施救一次'));
+        pushInto(
+          out,
+          sysTo(
+            bySeat,
+            '本回合已对「${raNick(this, target, targetSeat)}」施救过，同一目标每回合只能施救一次',
+          ),
+        );
         return out;
       }
     }
@@ -1726,13 +2006,11 @@ extension RoomHostActionsSheet on RoomHost {
     }
     // P17（KP-6 追加裁决）：KP 表单手填的「检定数值」优先；不带 `base`
     // （老载荷 / 玩家申请）时原样回落角色卡技能值，行为逐字不变。
-    final base = (bySeat == kHostSeat
-            ? raPayloadBaseOverride(p)
-            : null) ??
+    final base =
+        (bySeat == kHostSeat ? raPayloadBaseOverride(p) : null) ??
         skillBaseOf(healer, skill, null);
     if (base == null) {
-      pushInto(out, sysTo(bySeat,
-          '施救者还没有登记「$skill」技能值（请先绑定角色卡）'));
+      pushInto(out, sysTo(bySeat, '施救者还没有登记「$skill」技能值（请先绑定角色卡）'));
       return out;
     }
     final chk = rules?.check(<String, Object?>{
@@ -1748,21 +2026,27 @@ extension RoomHostActionsSheet on RoomHost {
     }
     final healerWho = raNick(this, healer, healerSeat);
     final targetWho = raNick(this, target, targetSeat);
-    out.addAll(diceRoll(healerSeat, <String, Object?>{
-      'expr': '1D100',
-      'label': '施救·$skill 检定（对 ${raNum(base, 0).toInt()}）',
-      'result': chk,
-      'noLuck': true,
-    }));
+    out.addAll(
+      diceRoll(healerSeat, <String, Object?>{
+        'expr': '1D100',
+        'label': '施救·$skill 检定（对 ${raNum(base, 0).toInt()}）',
+        'result': chk,
+        'noLuck': true,
+      }),
+    );
     if (chk['passed'] != true) {
-      pushInto(out, emit(RoomEvt.log, <String, Object?>{
-        'seat': healerSeat,
-        'text': '$healerWho 对 $targetWho 使用「$skill」失败'
-            '（${jsStr(chk['levelText'] ?? '失败')}），没有效果'
-            '${chk['value'] != null ? '（掷 ${jsStr(chk['value'])}）' : ''}',
-        'at': now(),
-        'kind': 'check',
-      }, vis: RoomVis.public));
+      pushInto(
+        out,
+        emit(RoomEvt.log, <String, Object?>{
+          'seat': healerSeat,
+          'text':
+              '$healerWho 对 $targetWho 使用「$skill」失败'
+              '（${jsStr(chk['levelText'] ?? '失败')}），没有效果'
+              '${chk['value'] != null ? '（掷 ${jsStr(chk['value'])}）' : ''}',
+          'at': now(),
+          'kind': 'check',
+        }, vis: RoomVis.public),
+      );
       return out;
     }
     num heal = 1;
@@ -1776,14 +2060,21 @@ extension RoomHostActionsSheet on RoomHost {
     final dyingBefore = jsTruthy(stBefore['dying']);
     final unconsciousBefore = jsTruthy(stBefore['unconscious']);
     var gainNote = '，恢复 ${heal.toInt()} 点生命';
-    out.addAll(applyHpChange(target, heal, '$skill（$healerWho 施救）',
-        <String, Object?>{}));
+    out.addAll(
+      applyHpChange(target, heal, '$skill（$healerWho 施救）', <String, Object?>{}),
+    );
     if (dyingBefore) {
       final bodyNow = jsStr(asMap(asMap(target['sheet'])['status'])['body']);
       if (bodyNow != '死亡') {
-        out.addAll(stateApply(targetSeat, <String, Object?>{
-          'status': <String, Object?>{'body': '重伤', 'dying': false},
-        }, <String, Object?>{'reason': '$skill 稳定濒死伤势'}));
+        out.addAll(
+          stateApply(
+            targetSeat,
+            <String, Object?>{
+              'status': <String, Object?>{'body': '重伤', 'dying': false},
+            },
+            <String, Object?>{'reason': '$skill 稳定濒死伤势'},
+          ),
+        );
         out.addAll(syncBodyToCombatSlot(target));
         gainNote += '，已脱离濒死（稳定为重伤）';
       }
@@ -1791,25 +2082,42 @@ extension RoomHostActionsSheet on RoomHost {
       var hW = raMemberStatusValue(target, 'currentHP');
       hW ??= 0;
       if (hW <= 0) {
-        out.addAll(applyHpChange(target, 1 - hW,
-            '$skill 唤醒昏迷：恢复至 1 点生命', <String, Object?>{}));
+        out.addAll(
+          applyHpChange(
+            target,
+            1 - hW,
+            '$skill 唤醒昏迷：恢复至 1 点生命',
+            <String, Object?>{},
+          ),
+        );
         hW = raMemberStatusValue(target, 'currentHP') ?? 1;
       }
       final mxW = raMemberStatusValue(target, 'maxHP');
-      final bodyW = (mxW != null && mxW > 0 && hW >= mxW) ? '正常' : '轻伤';
-      out.addAll(stateApply(targetSeat, <String, Object?>{
-        'status': <String, Object?>{'body': bodyW, 'unconscious': false},
-      }, <String, Object?>{'reason': '$skill 唤醒昏迷'}));
+      final bodyW = mxW != null && mxW > 0 && hW >= mxW
+          ? '正常' : stBefore['body'] == '重伤' && (mxW == null || hW * 2 < mxW) ? '重伤' : '轻伤';
+      out.addAll(
+        stateApply(
+          targetSeat,
+          <String, Object?>{
+            'status': <String, Object?>{'body': bodyW, 'unconscious': false},
+          },
+          <String, Object?>{'reason': '$skill 唤醒昏迷'},
+        ),
+      );
       out.addAll(syncBodyToCombatSlot(target));
       gainNote += '，已唤醒（$bodyW）';
     }
-    pushInto(out, emit(RoomEvt.log, <String, Object?>{
-      'seat': healerSeat,
-      'text': '$healerWho 对 $targetWho 使用「$skill」成功$gainNote'
-          '${chk['value'] != null ? '（掷 ${jsStr(chk['value'])}）' : ''}',
-      'at': now(),
-      'kind': 'check',
-    }, vis: RoomVis.public));
+    pushInto(
+      out,
+      emit(RoomEvt.log, <String, Object?>{
+        'seat': healerSeat,
+        'text':
+            '$healerWho 对 $targetWho 使用「$skill」成功$gainNote'
+            '${chk['value'] != null ? '（掷 ${jsStr(chk['value'])}）' : ''}',
+        'at': now(),
+        'kind': 'check',
+      }, vis: RoomVis.public),
+    );
     if (roundA >= 1) {
       final metaA2 = asMap(state['meta']);
       final aidRound2 = <String, Object?>{...asMap(metaA2['aidRound'])};
@@ -1842,13 +2150,23 @@ extension RoomHostActionsSheet on RoomHost {
       return out;
     }
     if (raMemberRipped(src)) {
-      pushInto(out, sysTo(bySeat,
-          '发起者「${raNick(this, src, srcSeat)}」已撕卡（死亡/永久疯狂），无法进行精神分析'));
+      pushInto(
+        out,
+        sysTo(
+          bySeat,
+          '发起者「${raNick(this, src, srcSeat)}」已撕卡（死亡/永久疯狂），无法进行精神分析',
+        ),
+      );
       return out;
     }
     if (raMemberRipped(target)) {
-      pushInto(out, sysTo(bySeat,
-          '「${raNick(this, target, targetSeat)}」已撕卡（死亡/永久疯狂），无法作为精神分析目标'));
+      pushInto(
+        out,
+        sysTo(
+          bySeat,
+          '「${raNick(this, target, targetSeat)}」已撕卡（死亡/永久疯狂），无法作为精神分析目标',
+        ),
+      );
       return out;
     }
     final meta = asMap(state['meta']);
@@ -1861,26 +2179,30 @@ extension RoomHostActionsSheet on RoomHost {
     final lastRound = raFinite(psychoRound[targetSeat]);
     if (lastRound != null && (curRound - lastRound) < 5) {
       final left = 5 - (curRound - lastRound);
-      pushInto(out, sysTo(bySeat,
-          '「${raNick(this, target, targetSeat)}」仍处于精神治疗冷却（还需 ${left.toInt()} 回合）'));
+      pushInto(
+        out,
+        sysTo(
+          bySeat,
+          '「${raNick(this, target, targetSeat)}」仍处于精神治疗冷却（还需 ${left.toInt()} 回合）',
+        ),
+      );
       return out;
     }
     final targetSheet = asMap(target['sheet']);
     final ml = asList(targetSheet['mental']);
     // ★ 2.51.8 审计 P2 F-10：只按「当前活跃精神状态」判断已疯狂；
     //   背景/普通症状（madness 非空）不影响 SAN 损失累计与疯狂判定。
-    final alreadyMad = ml.contains('临时疯狂') ||
+    final alreadyMad =
+        ml.contains('临时疯狂') ||
         ml.contains(kRaMentalIndef) ||
         ml.contains(kRaMentalIndefFaded) ||
         ml.contains(kRaMentalPermanent);
     // P17（KP-6 追加裁决）：同 `aidApply`——KP 手填检定数值优先，老载荷零变化。
-    final base = (bySeat == kHostSeat
-            ? raPayloadBaseOverride(p)
-            : null) ??
+    final base =
+        (bySeat == kHostSeat ? raPayloadBaseOverride(p) : null) ??
         skillBaseOf(src, '精神分析', null);
     if (base == null) {
-      pushInto(out, sysTo(bySeat,
-          '发起者还没有登记「精神分析」技能值（请先绑定角色卡）'));
+      pushInto(out, sysTo(bySeat, '发起者还没有登记「精神分析」技能值（请先绑定角色卡）'));
       return out;
     }
     final chk = rules?.check(<String, Object?>{
@@ -1896,40 +2218,56 @@ extension RoomHostActionsSheet on RoomHost {
     }
     final srcWho = raNick(this, src, srcSeat);
     final targetWho = raNick(this, target, targetSeat);
-    out.addAll(diceRoll(srcSeat, <String, Object?>{
-      'expr': '1D100',
-      'label': '精神分析 检定（对 ${raNum(base, 0).toInt()}）',
-      'result': chk,
-    }));
+    out.addAll(
+      diceRoll(srcSeat, <String, Object?>{
+        'expr': '1D100',
+        'label': '精神分析 检定（对 ${raNum(base, 0).toInt()}）',
+        'result': chk,
+      }),
+    );
     if (chk['passed'] != true) {
       final lossRoll = rules?.rollExpr('1D6', rng);
       final sanLoss = (lossRoll != null && lossRoll['ok'] == true)
           ? (raNum(lossRoll['total'], 1) > 1 ? raNum(lossRoll['total'], 1) : 1)
           : 1;
       /* P8（需求 6）：目标处于临时 / 不定疯狂时**不受任何 SAN 减损**。 */
-      final targetMadActive =
-          mental_state.blockedByMadness(asList(targetSheet['mental']));
+      final targetMadActive = mental_state.blockedByMadness(
+        asList(targetSheet['mental']),
+      );
       var sanBefore = raMemberStatusValue(target, 'currentSAN');
       sanBefore ??= raMemberStatusValue(target, 'maxSAN');
       sanBefore ??= 0;
       final appliedLoss = targetMadActive ? 0 : sanLoss;
-      final sanAfter =
-          (sanBefore - appliedLoss) > 0 ? sanBefore - appliedLoss : 0;
+      final sanAfter = (sanBefore - appliedLoss) > 0
+          ? sanBefore - appliedLoss
+          : 0;
       if (appliedLoss > 0) {
-        out.addAll(stateApply(targetSeat, <String, Object?>{
-          'status': <String, Object?>{'currentSAN': sanAfter},
-        }, <String, Object?>{'reason': '$srcWho 精神分析失败：${appliedLoss.toInt()} SAN'}));
+        out.addAll(
+          stateApply(
+            targetSeat,
+            <String, Object?>{
+              'status': <String, Object?>{'currentSAN': sanAfter},
+            },
+            <String, Object?>{
+              'reason': '$srcWho 精神分析失败：${appliedLoss.toInt()} SAN',
+            },
+          ),
+        );
       }
-      pushInto(out, emit(RoomEvt.log, <String, Object?>{
-        'seat': srcSeat,
-        'kind': 'check',
-        'text': '$srcWho 对 $targetWho 进行精神分析失败'
-            '（${jsStr(chk['levelText'] ?? '失败')}，掷 ${jsStr(chk['value'] ?? '?')}），'
-            '${targetMadActive ? '$targetWho 正处于临时 / 不定疯狂，本次不受 SAN 减损' : '$targetWho 失去 ${appliedLoss.toInt()} 点理智'
-                '（SAN ${sanBefore.toInt()} → ${sanAfter.toInt()}）'}'
-            '${alreadyMad ? '，因已处于疯狂状态不新增疯狂症' : ''}',
-        'at': now(),
-      }, vis: RoomVis.public));
+      pushInto(
+        out,
+        emit(RoomEvt.log, <String, Object?>{
+          'seat': srcSeat,
+          'kind': 'check',
+          'text':
+              '$srcWho 对 $targetWho 进行精神分析失败'
+              '（${jsStr(chk['levelText'] ?? '失败')}，掷 ${jsStr(chk['value'] ?? '?')}），'
+              '${targetMadActive ? '$targetWho 正处于临时 / 不定疯狂，本次不受 SAN 减损' : '$targetWho 失去 ${appliedLoss.toInt()} 点理智'
+                        '（SAN ${sanBefore.toInt()} → ${sanAfter.toInt()}）'}'
+              '${alreadyMad ? '，因已处于疯狂状态不新增疯狂症' : ''}',
+          'at': now(),
+        }, vis: RoomVis.public),
+      );
       if (!alreadyMad) {
         out.addAll(afterSanLoss(target, appliedLoss, bySeat));
       }
@@ -1939,12 +2277,15 @@ extension RoomHostActionsSheet on RoomHost {
     final mental = List<Object?>.from(asList(targetSheet['mental']));
     final md = List<Object?>.from(asList(targetSheet['madness']));
     final hadTemp = mental.contains('临时疯狂');
-    final hadIndef = mental.contains(kRaMentalIndef) ||
-        mental.contains(kRaMentalIndefFaded);
+    final hadIndef =
+        mental.contains(kRaMentalIndef) || mental.contains(kRaMentalIndefFaded);
     final mdCured = md
-        .where((x) => !(x is Map &&
-            (asMap(x)['from'] == '临时疯狂' ||
-                asMap(x)['from'] == kRaMentalIndef)))
+        .where(
+          (x) =>
+              !(x is Map &&
+                  (asMap(x)['from'] == '临时疯狂' ||
+                      asMap(x)['from'] == kRaMentalIndef)),
+        )
         .toList();
     final curedSymptomCount = md.length - mdCured.length;
     final curedAny = hadTemp || hadIndef || curedSymptomCount > 0;
@@ -1953,24 +2294,31 @@ extension RoomHostActionsSheet on RoomHost {
     if (hadIndef) curedParts.add('不定疯狂');
     if (curedSymptomCount > 0) curedParts.add('$curedSymptomCount 项疯狂症状');
     if (!curedAny) {
-      pushInto(out, sysTo(bySeat,
-          '「$targetWho」当前没有可治愈的精神状态（无临时/不定疯狂、无本次发作症状），精神分析未产生治愈效果（仍结算 SAN）'));
+      pushInto(
+        out,
+        sysTo(
+          bySeat,
+          '「$targetWho」当前没有可治愈的精神状态（无临时/不定疯狂、无本次发作症状），精神分析未产生治愈效果（仍结算 SAN）',
+        ),
+      );
     } else {
       var nextMental = mental
-          .where((x) => x != '临时疯狂' &&
-              x != kRaMentalIndef &&
-              x != kRaMentalIndefFaded)
+          .where(
+            (x) =>
+                x != '临时疯狂' && x != kRaMentalIndef && x != kRaMentalIndefFaded,
+          )
           .toList();
       if (nextMental.isEmpty) nextMental = <Object?>['正常'];
       if (mdCured.isEmpty) {
         nextMental = nextMental.where((x) => x != kRaMentalSymptom).toList();
       }
-      out.addAll(stateApply(targetSeat, <String, Object?>{
-        'mental': nextMental,
-        'madness': mdCured,
-      }, <String, Object?>{
-        'reason': '$srcWho 精神分析治愈：${curedParts.join('、')}',
-      }));
+      out.addAll(
+        stateApply(
+          targetSeat,
+          <String, Object?>{'mental': nextMental, 'madness': mdCured},
+          <String, Object?>{'reason': '$srcWho 精神分析治愈：${curedParts.join('、')}'},
+        ),
+      );
     }
     var sanNow = raMemberStatusValue(target, 'currentSAN');
     sanNow ??= raMemberStatusValue(target, 'maxSAN');
@@ -1986,22 +2334,32 @@ extension RoomHostActionsSheet on RoomHost {
     var sanRecovered = '';
     if (sanAfter2 > raNum(sanNow, 0)) {
       sanRecovered = '，恢复 ${(sanAfter2 - raNum(sanNow, 0)).toInt()} 点理智';
-      out.addAll(stateApply(targetSeat, <String, Object?>{
-        'status': <String, Object?>{'currentSAN': sanAfter2},
-      }, <String, Object?>{'reason': '$srcWho 精神分析恢复理智'}));
+      out.addAll(
+        stateApply(
+          targetSeat,
+          <String, Object?>{
+            'status': <String, Object?>{'currentSAN': sanAfter2},
+          },
+          <String, Object?>{'reason': '$srcWho 精神分析恢复理智'},
+        ),
+      );
     }
     psychoRound[targetSeat] = curRound.toInt();
     sanLostThisRound[targetSeat] = 0;
     roundStartSan.remove(targetSeat);
-    pushInto(out, emit(RoomEvt.log, <String, Object?>{
-      'seat': srcSeat,
-      'kind': 'state',
-      'text': '$srcWho 对 $targetWho 进行精神分析成功'
-          '（掷 ${jsStr(chk['value'] ?? '?')}）'
-          '${curedAny ? '，治愈其${curedParts.join('、')}' : ''}'
-          '$sanRecovered（每 5 回合限一次）',
-      'at': now(),
-    }, vis: RoomVis.public));
+    pushInto(
+      out,
+      emit(RoomEvt.log, <String, Object?>{
+        'seat': srcSeat,
+        'kind': 'state',
+        'text':
+            '$srcWho 对 $targetWho 进行精神分析成功'
+            '（掷 ${jsStr(chk['value'] ?? '?')}）'
+            '${curedAny ? '，治愈其${curedParts.join('、')}' : ''}'
+            '$sanRecovered（每 5 回合限一次）',
+        'at': now(),
+      }, vis: RoomVis.public),
+    );
     return out;
   }
 
@@ -2048,9 +2406,9 @@ extension RoomHostActionsSheet on RoomHost {
     mental = mental
         .map((x) => x == kRaMentalLegacyPotential ? kRaMentalPotential : x)
         .toList();
-    final hasTempBout = md.any((x) =>
-        !jsTruthy(asMap(x)['permanent']) &&
-        asMap(x)['from'] == '临时疯狂');
+    final hasTempBout = md.any(
+      (x) => !jsTruthy(asMap(x)['permanent']) && asMap(x)['from'] == '临时疯狂',
+    );
     if (!hasTempBout && mental.contains('临时疯狂')) {
       // 临时疯狂：症状随轮次消退 → 回正常（不产生潜在疯狂）
       mental = mental_state
@@ -2058,10 +2416,8 @@ extension RoomHostActionsSheet on RoomHost {
           .mental
           .cast<Object?>();
     }
-    final hadIndefSymptom =
-        faded.any((x) => x['from'] == kRaMentalIndef);
-    final stillIndefSymptom =
-        md.any((x) => asMap(x)['from'] == kRaMentalIndef);
+    final hadIndefSymptom = faded.any((x) => x['from'] == kRaMentalIndef);
+    final stillIndefSymptom = md.any((x) => asMap(x)['from'] == kRaMentalIndef);
     if (hadIndefSymptom &&
         !stillIndefSymptom &&
         mental.contains(kRaMentalIndef)) {
@@ -2085,17 +2441,24 @@ extension RoomHostActionsSheet on RoomHost {
     if (faded.isNotEmpty) {
       reason += '，${faded.map((x) => jsStr(x['name'])).join('、')} 消退';
     }
-    out.addAll(stateApply(target, <String, Object?>{
-      'madness': md,
-      'mental': mental,
-    }, <String, Object?>{'reason': reason}));
-    pushInto(out, emit(RoomEvt.log, <String, Object?>{
-      'seat': '',
-      'text': '$who 推进 1 轮'
-          '${faded.isNotEmpty ? '：${faded.map((x) => jsStr(x['name'])).join('、')} 已消退' : ''}',
-      'at': now(),
-      'kind': 'state',
-    }, vis: RoomVis.public));
+    out.addAll(
+      stateApply(
+        target,
+        <String, Object?>{'madness': md, 'mental': mental},
+        <String, Object?>{'reason': reason},
+      ),
+    );
+    pushInto(
+      out,
+      emit(RoomEvt.log, <String, Object?>{
+        'seat': '',
+        'text':
+            '$who 推进 1 轮'
+            '${faded.isNotEmpty ? '：${faded.map((x) => jsStr(x['name'])).join('、')} 已消退' : ''}',
+        'at': now(),
+        'kind': 'state',
+      }, vis: RoomVis.public),
+    );
     return out;
   }
 
@@ -2115,8 +2478,10 @@ extension RoomHostActionsSheet on RoomHost {
       return out;
     }
     if (raMemberRipped(m)) {
-      pushInto(out, sysTo(bySeat,
-          '「${raNick(this, m, target)}」已撕卡（死亡/永久疯狂），无法治愈'));
+      pushInto(
+        out,
+        sysTo(bySeat, '「${raNick(this, m, target)}」已撕卡（死亡/永久疯狂），无法治愈'),
+      );
       return out;
     }
     final sheet = asMap(m['sheet']);
@@ -2130,11 +2495,18 @@ extension RoomHostActionsSheet on RoomHost {
         mental.contains(kRaMentalIndef) || mental.contains(kRaMentalPotential);
     if (!hasIndefOrPotential) {
       if (onlyBg) {
-        pushInto(out, sysTo(bySeat,
-            '「${raNick(this, m, target)}」的『疯狂症状』来自角色背景，不可治愈、不可取消'));
+        pushInto(
+          out,
+          sysTo(bySeat, '「${raNick(this, m, target)}」的『疯狂症状』来自角色背景，不可治愈、不可取消'),
+        );
       } else if (mental.contains('临时疯狂')) {
-        pushInto(out, sysTo(bySeat,
-            '临时疯狂不需要治愈：它会随症状消退自动消失（请点「推进 1 轮」）。只有「不定疯狂 / 潜在疯狂」才需治愈。'));
+        pushInto(
+          out,
+          sysTo(
+            bySeat,
+            '临时疯狂不需要治愈：它会随症状消退自动消失（请点「推进 1 轮」）。只有「不定疯狂 / 潜在疯狂」才需治愈。',
+          ),
+        );
       } else {
         pushInto(out, sysTo(bySeat, '当前没有「不定疯狂 / 潜在疯狂」状态'));
       }
@@ -2153,19 +2525,29 @@ extension RoomHostActionsSheet on RoomHost {
         .toList();
     sanLostThisRound[target] = 0;
     roundStartSan.remove(target);
-    out.addAll(stateApply(target, <String, Object?>{
-      'mental': next,
-      'madness': mdCured,
-    }, <String, Object?>{'reason': '治愈不定 / 潜在疯狂'}));
-    pending.removeWhere((q) => q['op'] == 'madness.cure' &&
-        (q['by'] == target || asMap(q['p'])['seat'] == target));
-    pushInto(out, emit(RoomEvt.log, <String, Object?>{
-      'seat': '',
-      'text': '${raNick(this, m, target)} 的不定 / 潜在疯狂已被治愈'
-          '（${bySeat == kHostSeat ? 'KP 裁定' : 'KP 同意'}）',
-      'at': now(),
-      'kind': 'state',
-    }, vis: RoomVis.public));
+    out.addAll(
+      stateApply(
+        target,
+        <String, Object?>{'mental': next, 'madness': mdCured},
+        <String, Object?>{'reason': '治愈不定 / 潜在疯狂'},
+      ),
+    );
+    pending.removeWhere(
+      (q) =>
+          q['op'] == 'madness.cure' &&
+          (q['by'] == target || asMap(q['p'])['seat'] == target),
+    );
+    pushInto(
+      out,
+      emit(RoomEvt.log, <String, Object?>{
+        'seat': '',
+        'text':
+            '${raNick(this, m, target)} 的不定 / 潜在疯狂已被治愈'
+            '（${bySeat == kHostSeat ? 'KP 裁定' : 'KP 同意'}）',
+        'at': now(),
+        'kind': 'state',
+      }, vis: RoomVis.public),
+    );
     return out;
   }
 }

@@ -147,8 +147,7 @@ void main() {
 
       final hint =
           tester.widget<Text>(find.byKey(RoomEntryKeys.joinHint)).data ?? '';
-      expect(hint.contains('本机预览'), isTrue,
-          reason: '★ 必须明示「找不到局域网房时会退成本机预览」——不骗用户');
+      expect(hint, contains('公网加入'));
     });
 
     testWidgets('房间号生成器：6 位、只用无歧义字符', (WidgetTester tester) async {
@@ -205,7 +204,7 @@ void main() {
   // ② 加入
   // ----------------------------------------------------------
   group('② 加入房间', () {
-    testWidgets('★ 输 6 位号 → 找不到局域网房时回退本机会话，横幅明示「本机预览」',
+    testWidgets('留空且未配置中继，提示去设置，不开假房间',
         (WidgetTester tester) async {
       final f = await _boot(tester);
       await tester.pumpWidget(_app(f));
@@ -221,21 +220,27 @@ void main() {
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 400));
 
-      final scope = tester.widget<RoomScope>(find.byType(RoomScope));
-      final session = scope.session as LocalLoopbackSession;
-      expect(session.role, RoomRole.player, reason: '加入者是玩家视角');
-      expect(session.code, 'K3M9QZ', reason: '小写房间号要被规范化成大写');
+      expect(find.byType(RoomScope), findsNothing);
+      expect(find.textContaining('请先在设置中填写'), findsOneWidget);
+    });
 
-      // 本机预览会话：自己在花名册里
-      final members = asList(session.state['members']);
-      expect(members.length, 1);
-      expect(jsStr(asMap(members.single)['seat']), 'p1');
-      expect(jsStr(asMap(members.single)['nickname']), '调查员甲');
-
-      // ★ 不骗用户：进房间后的横幅明说这是本机预览
-      final banner = _bannerText(tester);
-      expect(banner.contains('本机预览'), isTrue);
-      expect(banner.contains('本机'), isTrue);
+    testWidgets('★ 加入页粘贴邀请，地址和房号一起替换，昵称保留', (tester) async {
+      final f = await _boot(tester);
+      await tester.pumpWidget(_app(f));
+      await tester.pump();
+      await _pushNamed(tester, AppRoutes.room);
+      String value(Key key) => tester.widget<TextField>(find.byKey(key)).controller!.text;
+      await tester.enterText(find.byKey(RoomEntryKeys.joinNick), '甲');
+      await tester.enterText(find.byKey(RoomEntryKeys.invite), '房间号 ab12cd\n服务地址 http://192.168.5.27:4211\n（骰境TRPG）');
+      await tester.pump();
+      expect(value(RoomEntryKeys.joinCode), 'AB12CD');
+      expect(value(RoomEntryKeys.joinBase), 'http://192.168.5.27:4211');
+      expect(value(RoomEntryKeys.joinNick), '甲');
+      await tester.enterText(find.byKey(RoomEntryKeys.invite), '骰境TRPG 房间 22BBCC');
+      await tester.pump();
+      expect(value(RoomEntryKeys.joinCode), '22BBCC');
+      expect(value(RoomEntryKeys.joinBase), isEmpty);
+      expect(find.byType(RoomScope), findsNothing);
     });
 
     testWidgets('★ 「找附近的房间」能打开列表；没扫到时给排查清单（不是干等）',
@@ -266,7 +271,7 @@ void main() {
       expect(tester.takeException(), isNull);
     });
 
-    testWidgets('填了手输地址也不会卡（网络关闭时立即回退本机预览）',
+    testWidgets('手输地址失败不进入假房间',
         (WidgetTester tester) async {
       final RoomUiFixture f = await _boot(tester);
       await tester.pumpWidget(_app(f));
@@ -286,9 +291,9 @@ void main() {
 
       // 网络关闭 ⇒ join 立即返回失败 ⇒ 回退本机预览。
       // 这条守的是「不能因为填了地址就卡在连接中」。
-      expect(find.byKey(RoomEntryKeys.joinBase), findsNothing,
-          reason: '应该已经离开入口页进房间了');
-      expect(_bannerText(tester).contains('本机预览'), isTrue);
+      expect(find.byKey(RoomEntryKeys.joinBase), findsOneWidget);
+      expect(find.textContaining('局域网加入失败'), findsOneWidget);
+      expect(find.byType(RoomScope), findsNothing);
     });
 
     testWidgets('房间号不合法 → 不进房间，入口页给出错误提示',

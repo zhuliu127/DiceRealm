@@ -46,6 +46,7 @@ Map<String, Object?> emptyRoomState([Map<String, Object?>? meta]) {
   final m = meta ?? const <String, Object?>{};
   final crit = m['critThreshold'];
   final fumble = m['fumbleThreshold'];
+  final dnd = m['rules']=='dnd5e';
 
   return <String, Object?>{
     'meta': <String, Object?>{
@@ -63,15 +64,16 @@ Map<String, Object?> emptyRoomState([Map<String, Object?>? meta]) {
       'mode': jsTruthy(m['mode']) ? m['mode'] : RoomMode.exploration,
       'round': jsTruthy(m['round']) ? m['round'] : 0,
       // 自定义大成功 / 大失败阈值；缺省 1 / 100（100 = 未自定义，走动态规则）
-      'critThreshold':
+      if(dnd) for(final k in ['edition','sessionId','rulesRevision','dndSchema']) k:m[k],
+      if(!dnd)'critThreshold':
           (crit == null) ? 1 : roomNumber(crit, 1),
-      'fumbleThreshold':
+      if(!dnd)'fumbleThreshold':
           (fumble == null) ? 100 : roomNumber(fumble, 100),
       // 每周重伤恢复判定 / 精神治疗冷却的座位基准表（随快照与存档走）
-      'hpWeek': m['hpWeek'] is Map
+      if(!dnd)'hpWeek': m['hpWeek'] is Map
           ? roomClone(m['hpWeek'])
           : <String, Object?>{},
-      'psychoRound': m['psychoRound'] is Map
+      if(!dnd)'psychoRound': m['psychoRound'] is Map
           ? roomClone(m['psychoRound'])
           : <String, Object?>{},
     },

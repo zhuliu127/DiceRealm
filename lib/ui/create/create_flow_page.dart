@@ -52,11 +52,13 @@ class CreateFlowPage extends StatefulWidget {
     super.key,
     this.initial,
     this.skipRules = false,
+    this.returnToRoom = false,
     this.initialRuleId,
   });
 
   /// 测试可以塞一张预置的草稿；正常入口为 null（走 newCharacter）
   final Character? initial;
+  final bool returnToRoom;
 
   /// ★ P7-C：AI 车卡 / 随机卡在生成动作之前已经选过规则系统，
   ///   「继续完善」不该再让玩家选一次。传 true 时注册表过滤掉 rules 步，
@@ -351,6 +353,10 @@ class _CreateFlowPageState extends State<CreateFlowPage> {
       messenger.showSlot(
         SnackBar(content: Text('已保存「${_draft.characterName}」')),
       );
+      if (widget.returnToRoom) {
+        navigator.pop();
+        return;
+      }
       // ★ P9 需求 8：无论从哪个入口进的向导（首页 / 规则选择页 / AI 页 /
       //   一键出卡页），保存成功一律回首页 —— 不再只是「返回上一页」，
       //   否则从 AI 页进来会退回到 AI 结果页，用户会以为没存上。

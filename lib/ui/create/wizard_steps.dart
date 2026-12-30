@@ -129,6 +129,7 @@ String? validateAttrs(Character c) {
         .toList();
     return '请先填完 8 项属性（还差：${missing.map(attrName).join('、')}）';
   }
+  if (check.errors['luck'] == '未填写') return '请填写幸运值';
   final sumError = check.errors['__sum'];
   if (sumError != null) return sumError;
   if (check.over) {
@@ -149,6 +150,8 @@ String? validateAssets(Character c) {
 
 /// 技能（点数与本职勾选）
 String? validateSkills(Character c) {
+  final overspent = validateSkillPoints(c);
+  if (overspent.isNotEmpty) return jsStr(overspent.first['text']);
   final reqErr = validateOccupationChoices(c);
   if (reqErr.isNotEmpty) return jsStr(reqErr.first['text']);
   // G-10：技能值范围校验（CoC7 单技能最高 99、不得为负）。存档导入/手工填写

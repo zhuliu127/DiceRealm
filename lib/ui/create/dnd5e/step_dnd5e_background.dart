@@ -107,9 +107,8 @@ class _StepDnd5eBackgroundState extends State<StepDnd5eBackground> {
     _c.background['flaws'] = f;
     _c.background['backstory'] = s;
     widget.onChanged();
-    ScaffoldMessenger.of(context).showSlot(
-      SnackBar(content: Text('已填入「${bg.name}」推荐性格与背景设定')),
-    );
+    ScaffoldMessenger.of(context)
+        .showSlot(SnackBar(content: Text('已填入「${bg.name}」推荐性格与背景设定')));
   }
 
   @override
@@ -120,7 +119,7 @@ class _StepDnd5eBackgroundState extends State<StepDnd5eBackground> {
     final reps = asList(_d['bgReplacementSkills']).map(jsStr).toList();
     final profSet = dnd5eProficientSkills(_c);
     final expList = asList(_d['expertiseSkills']).map(jsStr).toList();
-    final expLimit = cls?.expertiseCount ?? 0;
+    final expLimit = dnd5eExpertiseLimit(_c);
 
     final children = <Widget>[
       SectionCard(
@@ -152,12 +151,9 @@ class _StepDnd5eBackgroundState extends State<StepDnd5eBackground> {
               const SizedBox(height: 6),
               KeyValueRow(
                 '授予技能',
-                bg.skills
-                    .map((id) => dnd5eSkillById(id)?.name ?? id)
-                    .join('、'),
+                bg.skills.map((id) => dnd5eSkillById(id)?.name ?? id).join('、'),
               ),
-              if (bg.tools.isNotEmpty)
-                KeyValueRow('工具熟练', bg.tools.join('、')),
+              if (bg.tools.isNotEmpty) KeyValueRow('工具熟练', bg.tools.join('、')),
               if (bg.extraLanguages > 0)
                 KeyValueRow('额外语言', '${bg.extraLanguages} 种自选语言'),
               KeyValueRow('背景特性', '${bg.featureName}：${bg.featureDesc}'),
@@ -176,6 +172,7 @@ class _StepDnd5eBackgroundState extends State<StepDnd5eBackground> {
                   for (final sk in dnd5eSkills)
                     if (!profSet.contains(sk.id) || reps.contains(sk.id))
                       FilterChip(
+                        key: Key('bg_replace_${sk.id}'),
                         showCheckmark: false,
                         label: Text(sk.name),
                         selected: reps.contains(sk.id),
@@ -204,7 +201,8 @@ class _StepDnd5eBackgroundState extends State<StepDnd5eBackground> {
         const SizedBox(height: 12),
         SectionCard(
           title: '${cls?.name ?? ''}专精（Expertise）',
-          subtitle: '从已熟练的技能中选 $expLimit 项，熟练加值翻倍（已选 ${expList.length}/$expLimit）',
+          subtitle:
+              '从已熟练的技能中选 $expLimit 项，熟练加值翻倍（已选 ${expList.length}/$expLimit）',
           child: Wrap(
             spacing: 6,
             runSpacing: 6,
@@ -240,32 +238,34 @@ class _StepDnd5eBackgroundState extends State<StepDnd5eBackground> {
           runSpacing: 6,
           children: <Widget>[
             for (final sRaw in _c.skills) ...<Widget>[
-              Builder(builder: (_) {
-                final s = asMap(sRaw);
-                final prof = s['proficient'] == true;
-                final exp = s['expertise'] == true;
-                return Container(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 8,
-                    vertical: 4,
-                  ),
-                  decoration: BoxDecoration(
-                    color: prof ? Palette.goldSoft : Palette.surface2,
-                    borderRadius: BorderRadius.circular(6),
-                    border: Border.all(
-                      color: prof ? Palette.gold : Palette.border,
+              Builder(
+                builder: (_) {
+                  final s = asMap(sRaw);
+                  final prof = s['proficient'] == true;
+                  final exp = s['expertise'] == true;
+                  return Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 8,
+                      vertical: 4,
                     ),
-                  ),
-                  child: Text(
-                    '${exp ? '◆ ' : (prof ? '● ' : '')}${jsStr(s['name'])} ${dnd5eSigned(jsNum(s['total']))}',
-                    style: TextStyle(
-                      fontSize: 11.5,
-                      fontWeight: prof ? FontWeight.w700 : FontWeight.w400,
-                      color: prof ? Palette.goldStr : Palette.textMute,
+                    decoration: BoxDecoration(
+                      color: prof ? Palette.goldSoft : Palette.surface2,
+                      borderRadius: BorderRadius.circular(6),
+                      border: Border.all(
+                        color: prof ? Palette.gold : Palette.border,
+                      ),
                     ),
-                  ),
-                );
-              }),
+                    child: Text(
+                      '${exp ? '◆ ' : (prof ? '● ' : '')}${jsStr(s['name'])} ${dnd5eSigned(jsNum(s['total']))}',
+                      style: TextStyle(
+                        fontSize: 11.5,
+                        fontWeight: prof ? FontWeight.w700 : FontWeight.w400,
+                        color: prof ? Palette.goldStr : Palette.textMute,
+                      ),
+                    ),
+                  );
+                },
+              ),
             ],
           ],
         ),

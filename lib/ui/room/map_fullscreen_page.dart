@@ -164,9 +164,8 @@ class _MapFullscreenPageState extends State<MapFullscreenPage> {
                 icon: Icons.person_add,
                 label: '放单位',
                 onTap: () {
-                  // 与 `gp_kp_tools.addLocalActor` 同口径：固定取本机候选池
-                  // 的第一个名字，空池回落「单位」；不读写权威 state。
-                  final pool = local.pendingActors;
+                  // 全屏的放单位工具使用同一个候选池。
+                  final pool = RoomScope.read(context).candidateActors;
                   final raw = pool.isEmpty ? null : pool.first['name'];
                   final name = (raw == null || raw.toString().trim().isEmpty)
                       ? '单位'

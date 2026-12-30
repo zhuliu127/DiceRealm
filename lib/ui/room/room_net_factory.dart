@@ -13,6 +13,7 @@
 //   界面据此显示「只有你自己能进」，而不是把整页卡死。
 // ============================================================
 
+import '../../domain/room_rule_module.dart';
 import '../../domain/room_model_host_core.dart';
 import '../../domain/room_types.dart';
 import '../../net/lan_client.dart';
@@ -130,6 +131,7 @@ class RoomNetFactory {
   static Future<JoinOutcome> join({
     required String code,
     required String seat,
+    String? expectedSeat,
     String injectedBase = '',
     String userBase = '',
     List<String> presets = const <String>[],
@@ -157,6 +159,7 @@ class RoomNetFactory {
     final List<String> errs = <String>[];
     for (final String b in bases) {
       final LanClient client = LanClient(
+        supportsDnd: RoomModule.enabled,
         base: b,
         seat: seat,
         code: code,
@@ -165,6 +168,11 @@ class RoomNetFactory {
         nickname: nickname,
       );
       final r = await client.connect();
+      if (r.ok && ((expectedSeat != null && expectedSeat.isNotEmpty && client.seat != expectedSeat) ||
+          (r.role != null && r.role != role) || client.seat == kHostSeat)) {
+        await client.dispose();
+        return JoinOutcome(error: r.role != role ? 'ROLE_CHANGED' : 'SEAT_CHANGED');
+      }
       if (r.ok) {
         // ★ P20 M6：局域网加入成功 → 写凭据（LAN 房号保持大写归一不变）。
         //   凭据目录与存档严格分离，全程零日志；失败静默不拖垮主流程。
@@ -274,6 +282,7 @@ class RoomNetFactory {
   static Future<CloudJoinOutcome> joinCloud({
     required String base,
     required String code,
+    String? expectedSeat,
     String nickname = '调查员',
     String role = RoomRole.player,
     // ★ P20 M6：稳定设备标识透传（续玩时传凭据里的原值 → device_seats
@@ -296,6 +305,7 @@ class RoomNetFactory {
     //   LAN 的 normalizeRoomCode() 大写口径保持不变，两者绝不混用。
     final String normalizedCode = cloudRoomCode(code);
     final CloudRoomClient client = CloudRoomClient(
+      supportsDnd: RoomModule.enabled,
       base: cleanBase,
       code: normalizedCode,
       role: role,
@@ -304,6 +314,10 @@ class RoomNetFactory {
       socket: socket,
     );
     final CloudJoinResult r = await client.connect();
+    if (r.ok && expectedSeat != null && expectedSeat.isNotEmpty && client.seat != expectedSeat) {
+      await client.dispose();
+      return const CloudJoinOutcome(session: null, error: '未能恢复原座位，请联系房主');
+    }
     if (!r.ok) {
       await client.dispose();
       return CloudJoinOutcome(session: null, error: r.error);
@@ -317,6 +331,7 @@ class RoomNetFactory {
       deviceId: deviceId.isNotEmpty ? deviceId : ensureCloudDeviceId(),
       role: role,
       seat: client.seat,
+      nickname: nickname,
       mode: 'cloud',
       lastOkAt: DateTime.now().millisecondsSinceEpoch,
     );

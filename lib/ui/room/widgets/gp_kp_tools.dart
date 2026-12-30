@@ -539,7 +539,7 @@ class _GpKpToolsState extends State<GpKpTools> {
                         await showUnitPicker(ctx, title: '选择要放置的单位');
                     if (opt == null || !mounted) return;
                     final String name =
-                        _unitDisplayName(session.state, local, opt);
+                        _unitDisplayName(session.state, scope.candidateActors, opt);
                     local.setPendingActorName(name);
                     widget.stage?.beginPlace(actorName: name);
                     local.setTool(RoomToolMode.placeActor, icon: 'placeActor');
@@ -671,7 +671,7 @@ class _GpKpToolsState extends State<GpKpTools> {
   /// → 最后兜底 `'单位'`。
   String _unitDisplayName(
     Map<String, Object?> state,
-    RoomUiLocal local,
+    List<Map<String, Object?>> candidates,
     RoomUnitOption opt,
   ) {
     final String value = opt.value;
@@ -679,7 +679,7 @@ class _GpKpToolsState extends State<GpKpTools> {
       final String id = value.substring(2);
       final List<List<Map<String, Object?>>> groups =
           <List<Map<String, Object?>>>[
-        local.pendingActors,
+        candidates,
         <Map<String, Object?>>[
           for (final Object? raw in asList(state['actors'])) asMap(raw),
         ],

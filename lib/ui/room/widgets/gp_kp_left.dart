@@ -17,6 +17,7 @@ import 'package:flutter/material.dart';
 import '../room_scope.dart';
 import '../room_ui_local.dart' show RoomUiLocal;
 import '../sheets/sheet_add_actor.dart' show openAddActorSheet;
+import '../sheets/sheet_prep_import.dart' show showPrepImport;
 import '../view/scene_view.dart' show assetsOf;
 import 'gp_kp_tools.dart' show addLocalActor, actorSummaryText;
 import 'room_button_size.dart'
@@ -35,6 +36,7 @@ class GpKpLeftKeys {
   static const Key actorName = ValueKey<String>('gpKpLeft/actorName');
   static const Key addActor = ValueKey<String>('gpKpLeft/addActor');
   static const Key upload = ValueKey<String>('gpKpLeft/upload');
+  static const Key importPrep = ValueKey<String>('gpKpLeft/importPrep');
   static const Key clear = ValueKey<String>('gpKpLeft/clear');
 
   // ★ P10 第 7 期 B：加怪数值表单 + 素材缩略图的稳定 key。
@@ -115,6 +117,18 @@ class _GpKpLeftState extends State<GpKpLeft> {
                   equalWidth: true,
                 ),
                 const SizedBox(height: 8),
+                if (scope.controller.canImportPrep) ...[
+                  RoomTapTile(
+                    roomKey: GpKpLeftKeys.importPrep,
+                    size: RoomBtnSize.fullRow48,
+                    fullWidth: true,
+                    label: '导入备团包',
+                    icon: Icons.inventory_2_outlined,
+                    hint: '读取雾灯手册备团 JSON、ZIP 或分享链接',
+                    onTap: () => showPrepImport(ctx, scope.controller),
+                  ),
+                  const SizedBox(height: 8),
+                ],
                 if (local.leftTab == 0) _npcTab(ctx, scope, local),
                 if (local.leftTab == 1) _assetTab(ctx, scope),
               ],
@@ -132,38 +146,9 @@ class _GpKpLeftState extends State<GpKpLeft> {
     );
   }
 
-  /// ★ v2.51.6（用户需求 1/4）：把 KP 本地候选池同步进权威端候选池
-  /// （`combat.pool.set`，仅 KP 可发）。合并顺序：pendingActors 优先
-  /// （含 `visibleToPlayers` 标记），再补宿主已有的、本地没有的记录，
-  /// 避免把之前已落库的单位冲掉。加怪 / 切显示 / 移除 三处都要调它：
-  /// 否则玩家看不到「显示给玩家」的怪、对抗也解析不到 `la*` 单位
-  /// （会报「找不到对抗单位」）。
-  List<Map<String, Object?>> _candidateRows(RoomScope scope, RoomUiLocal local) {
-    final seen = <String>{};
-    final actors = <Map<String, Object?>>[];
-    for (final a in local.pendingActors) {
-      final id = roomText(a['id']);
-      if (id.isEmpty || !seen.add(id)) continue;
-      actors.add(Map<String, Object?>.from(a));
-    }
-    final hostRead = scope.session.hostRead;
-    if (hostRead != null) {
-      for (final a in hostRead.localActors) {
-        final id = roomText(a['id']);
-        if (id.isEmpty || local.removedActorIds.contains(id)) continue;
-        if (!seen.add(id)) continue;
-        actors.add(Map<String, Object?>.from(a));
-      }
-    }
-    return actors;
-  }
-
-  /// ★ 2.51.8 审计 P1-29/30/31：合并「本地草稿 + 权威已存档池」，带墓碑过滤；
-  /// 计数、渲染、发布都用同一份视图，重启后已存档怪物也可见、可删、可开战。
-  void _publishPool(RoomScope scope, RoomUiLocal local) {
-    final actors = _candidateRows(scope, local);
+  void _publishPool(RoomScope scope) {
     scope.controller.hostAction('combat.pool.set', <String, Object?>{
-      'actors': actors,
+      'actors': scope.candidateActors,
     });
   }
 
@@ -209,12 +194,12 @@ class _GpKpLeftState extends State<GpKpLeft> {
                 visibleToPlayers: m['visibleToPlayers'] == true,
               );
               // ★ v2.51.6：加怪后立即把候选池同步进权威端（修 #4/#1）。
-              _publishPool(scope, local);
+              _publishPool(scope);
             },
           ),
         ),
         Builder(builder: (BuildContext context) {
-          final candidates = _candidateRows(scope, local);
+          final candidates = scope.candidateActors;
           return Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: <Widget>[
@@ -257,7 +242,7 @@ class _GpKpLeftState extends State<GpKpLeft> {
                         !(rec['visibleToPlayers'] == true);
                     local.setTool(local.toolMode);
                     // ★ v2.51.6：切「显示给玩家」后同步权威端，玩家才能收到。
-                    _publishPool(scope, local);
+                    _publishPool(scope);
                   },
                 ),
               ),
@@ -273,7 +258,7 @@ class _GpKpLeftState extends State<GpKpLeft> {
                   local.pendingActors.removeWhere((r) => roomText(r['id']) == id);
                   local.setTool(local.toolMode);
                   // ★ v2.51.6：移除后同步权威端，撤下玩家可见与对抗可选项。
-                  _publishPool(scope, local);
+                  _publishPool(scope);
                 },
               ),
             ],
@@ -305,6 +290,7 @@ class _GpKpLeftState extends State<GpKpLeft> {
           bytes,
           width: 40,
           height: 40,
+          cacheWidth: a['fromPrepPack'] == true ? 96 : null,
           fit: BoxFit.cover,
           gaplessPlayback: true,
           errorBuilder: (BuildContext _, Object? _, StackTrace? _) =>

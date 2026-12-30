@@ -16,6 +16,7 @@ import 'js_compat.dart';
 import 'room_model_envelope.dart';
 import 'room_model_reduce.dart';
 import 'room_model_state.dart';
+import 'room_rule_module.dart';
 import 'room_ports.dart';
 import 'room_types.dart';
 
@@ -87,6 +88,12 @@ class RoomClient {
       // 旧版 `emptyState(st.meta)`：meta 缺失（undefined）与 meta={} 的
       // allowSpectate 默认值不同，必须区分 null 与空 Map。
       final meta = st['meta'] is Map ? asMap(st['meta']) : null;
+      if(meta!=null) {
+        try{
+          final module=RoomModule.identify(meta);
+          if(module==RoomModule.dnd && asMap(st['dnd'])['sessionId']!=meta['sessionId'])return ReceiveResult.ignore();
+        }on FormatException{return ReceiveResult.ignore();}
+      }
       final next = emptyRoomState(meta);
       for (final e in st.entries) {
         next[e.key] = roomClone(e.value);

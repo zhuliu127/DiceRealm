@@ -16,6 +16,7 @@
 import 'js_compat.dart';
 import 'room_model_state.dart';
 import 'room_types.dart';
+import 'room_rule_module.dart';
 
 /// 取「真值则原样，否则空串」——对应旧版 `x || ''`。
 Object? _rStr(Object? v) => jsTruthy(v) ? v : '';
@@ -51,6 +52,17 @@ Map<String, Object?> reduceRoomState(
   final meta = _rMap(state['meta']);
 
   switch (evt.t) {
+    case RoomModule.update:
+      if(meta['rules']==RoomModule.dnd && asMap(p['dnd'])['sessionId']==meta['sessionId']){
+        state['dnd']=roomClone(p['dnd']);
+        meta['status']=switch(asMap(p['dnd'])['phase']){
+          'lobby'=>RoomStatus.recruiting,
+          'paused'=>RoomStatus.suspended,
+          'closed'=>RoomStatus.closed,
+          _=>RoomStatus.inGame,
+        };
+      }
+      break;
     // ---- 房间元信息 ----
     case RoomEvt.hello:
       final m = p['meta'];

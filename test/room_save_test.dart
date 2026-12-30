@@ -187,8 +187,9 @@ void main() {
       final h = RoomHost(roomHostOpts());
       h.adoptSave(asMap(jsonDecode(jsonEncode(save))));
 
-      // state.members 是存档原样 clone（老 JSON 无损，不做重洗）。
-      expectJsonMatch(h.state['members'], save['members'], r'$.state.members');
+      // 首帧必须与离线且已迁移的名册一致。
+      expectJsonMatch(h.state['members'], h.roster.dump(), r'$.state.members');
+      expect(asMap(asList(save['members']).first)['online'],isTrue);
       // roster 侧跑一次 body 迁移：濒死 → 重伤 + dying:true，并统一离线。
       final mem = h.roster.dump().single;
       expect(mem['online'], isFalse);

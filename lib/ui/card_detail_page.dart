@@ -199,12 +199,52 @@ class _CardDetailPageState extends State<CardDetailPage> {
       return;
     }
 
+    if (draft.ruleSystemId == Dnd5e.id) {
+      final original = repo.get(widget.cardId);
+      // 允许旧卡只改备注或生命值。变更职业、等级、装备或法术时检查新配置。
+      String loadout(Character card) {
+        final data = dnd5eData(card);
+        return jsonEncode([
+          for (final k in [
+            'classId',
+            'subclassId',
+            'level',
+            'shieldEquipped',
+            'spells',
+            'cantrips',
+            'raceId',
+            'subraceId',
+            'baseAttributes',
+            'proficiencies',
+          ])
+            data[k],
+          card.raw['armors'],
+          card.raw['weapons'],
+        ]);
+      }
+
+      if (original == null || loadout(original) != loadout(draft)) {
+        final error = dndLoadoutError(draft);
+        if (error != null) {
+          setState(() => _busy = false);
+          messenger.showSlot(
+            SnackBar(content: Text(error), backgroundColor: Palette.danger),
+          );
+          return;
+        }
+      }
+    }
     final pending = prepareStatusSave(draft);
     if (pending.hit) {
-      final ok = await showDialog<bool>(
+      final canLive =
+          pending.hpDown &&
+          !pending.sanDown &&
+          !pending.flagged &&
+          jsNum(draft.status['maxHP']) > 0;
+      final ok = await showDialog<String>(
         context: context,
         builder: (ctx) => AlertDialog(
-          title: const Text('保存后角色将被判定撕卡（不可逆）'),
+          title: Text(canLive ? 'HP 为 0，请确认角色状态' : '保存后角色将被判定撕卡（不可逆）'),
           content: Column(
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.start,
@@ -219,7 +259,7 @@ class _CardDetailPageState extends State<CardDetailPage> {
                 ),
               const SizedBox(height: 8),
               Text(
-                '确定要撕掉这张角色卡吗？',
+                canLive ? '濒死或昏迷的角色可继续存活。仅在确认死亡后撕卡。' : '确定要撕掉这张角色卡吗？',
                 style: TextStyle(fontSize: 13, color: Palette.textDim),
               ),
             ],
@@ -227,12 +267,18 @@ class _CardDetailPageState extends State<CardDetailPage> {
           actions: <Widget>[
             TextButton(
               key: const Key('cancel_rip'),
-              onPressed: () => Navigator.of(ctx).pop(false),
+              onPressed: () => Navigator.of(ctx).pop('cancel'),
               child: const Text('取消'),
             ),
+            if (canLive)
+              TextButton(
+                key: const Key('keep_alive'),
+                onPressed: () => Navigator.of(ctx).pop('alive'),
+                child: const Text('保存为存活'),
+              ),
             FilledButton(
               key: const Key('confirm_rip'),
-              onPressed: () => Navigator.of(ctx).pop(true),
+              onPressed: () => Navigator.of(ctx).pop('rip'),
               child: const Text('确认撕卡'),
             ),
           ],
@@ -240,12 +286,12 @@ class _CardDetailPageState extends State<CardDetailPage> {
       );
       // ★ 2.51.8 审计 P2：对话框期间页面可能被销毁。
       if (!mounted) return;
-      if (ok != true) {
+      if (ok != 'rip' && ok != 'alive') {
         setState(() => _busy = false);
         messenger.showSlot(const SnackBar(content: Text('已取消，未保存撕卡判定')));
         return;
       }
-      applyRip(draft, pending);
+      if (ok == 'rip') applyRip(draft, pending);
     }
 
     try {

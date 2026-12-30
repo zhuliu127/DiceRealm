@@ -11,7 +11,7 @@
 
 import 'dart:convert' show jsonEncode;
 import 'dart:io'
-    show ContentType, HttpServer, HttpStatus, InternetAddress;
+    show Platform, ContentType, HttpServer, HttpStatus, InternetAddress;
 
 import 'package:dice_realm/net/lan_diagnose.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -140,7 +140,11 @@ void main() {
 
       final r = await diagnoseLan(
         lanBase: 'http://127.0.0.1:$port',
-        timeout: const Duration(milliseconds: 600),
+        // Windows 本地端口拒绝连接有时需要约两秒。先等待系统报告拒绝，
+        // 避免 Flutter 测试进程在取消未完成的连接时异常退出。
+        timeout: Platform.isWindows
+            ? const Duration(seconds: 4)
+            : const Duration(milliseconds: 600),
       );
       expect(r.ok, isFalse);
       expect(

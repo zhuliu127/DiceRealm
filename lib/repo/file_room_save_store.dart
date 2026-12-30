@@ -114,12 +114,15 @@ class FileRoomSaveStore implements RoomSaveStoreMutable, PersistentSaveStore {
 
   static final RegExp _slotSegment = RegExp(r'^[A-Za-z0-9_\-]+$');
 
-  /// 只放行 syncer 真正使用的两种分层槽：`auto/<code>/<tail>` /
+  /// 除 D&D 个人档 `dnd/view/<session>/<seat>` 外，只放行以下分层槽：`auto/<code>/<tail>` /
   /// `share/<code>/<tail>`。三段、段内只有字母数字下划线短横线 —— `..`、
   /// 反斜杠、多余 `/`、任意中文槽名都不可能通过，路径穿越面零扩大。
   static bool isStructuredSlotKey(String key) {
     if (key.isEmpty || key.length > maxStructuredSlotKeyLength) return false;
     final parts = key.split('/');
+    if (parts.length == 4 && parts[0] == 'dnd' && parts[1] == 'view') {
+      return _slotSegment.hasMatch(parts[2]) && _slotSegment.hasMatch(parts[3]);
+    }
     if (parts.length != 3) return false;
     if (parts[0] != autoSlotNamespace && parts[0] != sharedSlotNamespace) {
       return false;

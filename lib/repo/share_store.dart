@@ -43,6 +43,7 @@ class ShareRecord {
     required this.at,
     required this.name,
     this.ruleShortName = '',
+    this.serviceBase = '',
   });
 
   factory ShareRecord.fromJson(Map<String, Object?> j) => ShareRecord(
@@ -52,6 +53,7 @@ class ShareRecord {
     at: jsNum(j['at']),
     name: jsStr(j['name']),
     ruleShortName: _readRuleShortName(j['ruleShortName']),
+    serviceBase: jsStr(j['serviceBase'] ?? ''),
   );
 
   /// 旧 JSON 缺字段 / 脏值一律给 ''。
@@ -82,6 +84,7 @@ class ShareRecord {
 
   /// 生成时该卡采用的规则简称（P7 云分享徽标，老记录为 ''）
   final String ruleShortName;
+  final String serviceBase;
 
   Map<String, Object?> toJson() => <String, Object?>{
     'id': id,
@@ -90,6 +93,7 @@ class ShareRecord {
     'at': at,
     'name': name,
     'ruleShortName': ruleShortName,
+    if (serviceBase.isNotEmpty) 'serviceBase': serviceBase,
   };
 
   /// 允许打日志的形状：口令已抹掉（新字段不含任何敏感信息，照常带出）
@@ -102,18 +106,16 @@ class ShareRecord {
     'ruleShortName': ruleShortName,
   };
 
-  ShareRecord copyWith({
-    String? name,
-    int? at,
-    String? ruleShortName,
-  }) => ShareRecord(
-    id: id,
-    url: url,
-    delToken: delToken,
-    at: at ?? this.at,
-    name: name ?? this.name,
-    ruleShortName: ruleShortName ?? this.ruleShortName,
-  );
+  ShareRecord copyWith({String? name, int? at, String? ruleShortName}) =>
+      ShareRecord(
+        id: id,
+        url: url,
+        delToken: delToken,
+        at: at ?? this.at,
+        name: name ?? this.name,
+        ruleShortName: ruleShortName ?? this.ruleShortName,
+        serviceBase: serviceBase,
+      );
 }
 
 /// 存储后端
@@ -186,7 +188,9 @@ class JsonFileShareStorage implements ShareStorage {
       final src = decoded['shares'] is Map ? decoded['shares'] as Map : decoded;
       final out = <String, ShareRecord>{};
       src.forEach((k, v) {
-        if (v is Map) out[jsStr(k)] = ShareRecord.fromJson(v.cast<String, Object?>());
+        if (v is Map) {
+          out[jsStr(k)] = ShareRecord.fromJson(v.cast<String, Object?>());
+        }
       });
       return out;
     } catch (_) {
@@ -315,6 +319,7 @@ class ShareService {
   /// 「更新为当前版本」在旧版里就是再 create 一次（服务端生成新 id），
   /// 所以这里不区分，语义交给 UI 的按钮文案。
   Future<ShareRecord> create(Character c) async {
+    final origin = normalizeShareBase(client.base);
     final res = await client.create(c);
     // ★ P7：与 buildSharePayload 同一口径 —— 先算已开放规则 id，
     //   再用该 id 取简称，避免占位 / 脏 id 让记录与云端载荷打架。
@@ -326,6 +331,7 @@ class ShareService {
       at: nowMillis(),
       name: jsStr(c.raw['characterName']),
       ruleShortName: RuleRegistry.shortNameOf(rid),
+      serviceBase: origin,
     );
     await store.put(c.id, rec);
     c.raw['shareId'] = res.id;
@@ -337,6 +343,13 @@ class ShareService {
     final rec = store.forCard(charId);
     if (rec == null) {
       throw ShareException(ShareErrorKind.noRecord, '本机没有该角色的分享记录');
+    }
+    if (rec.serviceBase.isNotEmpty &&
+        normalizeShareBase(client.base) != rec.serviceBase) {
+      throw ShareException(
+        ShareErrorKind.unconfigured,
+        '分享服务地址已更改，请切回原服务后再删除链接',
+      );
     }
     await client.remove(rec.id, token ?? rec.delToken);
     await store.remove(charId);

@@ -27,6 +27,7 @@ class StepDnd5eRace extends StatelessWidget {
     _d['raceId'] = r.id;
     _d['subraceId'] = r.subraces.isNotEmpty ? r.subraces.first.id : '';
     _d['raceBonusPicks'] = <String>[];
+    _d['bgReplacementSkills'] = <String>[];
     _d['raceSkillPicks'] = <String>[];
     _d['raceCantrip'] = '';
     if (r.hasDragonAncestry && jsStr(_d['dragonAncestry']).isEmpty) {
@@ -39,6 +40,7 @@ class StepDnd5eRace extends StatelessWidget {
   void _selectSubrace(Dnd5eSubraceDef sr) {
     _d['subraceId'] = sr.id;
     _d['raceBonusPicks'] = <String>[];
+    _d['bgReplacementSkills'] = <String>[];
     _d['raceSkillPicks'] = <String>[];
     recalcDnd5e(draft);
     onChanged();
@@ -58,7 +60,11 @@ class StepDnd5eRace extends StatelessWidget {
       children: <Widget>[
         Text(
           '种族决定了角色的天赋属性加值、体型、移动速度、黑暗视觉与天生特质。',
-          style: TextStyle(fontSize: 12.5, color: Palette.textMute, height: 1.6),
+          style: TextStyle(
+            fontSize: 12.5,
+            color: Palette.textMute,
+            height: 1.6,
+          ),
         ),
         const SizedBox(height: 12),
         for (final r in dnd5eRaces) ...<Widget>[
@@ -73,7 +79,8 @@ class StepDnd5eRace extends StatelessWidget {
           const SizedBox(height: 8),
           SectionCard(
             title: '${race.name}（${race.enName}）详情',
-            subtitle: '体型 ${race.size} · 速度 ${sub?.speedOverride ?? race.speed} 尺'
+            subtitle:
+                '体型 ${race.size} · 速度 ${sub?.speedOverride ?? race.speed} 尺'
                 '${(sub?.darkvisionOverride ?? race.darkvision) > 0 ? ' · 黑暗视觉 ${sub?.darkvisionOverride ?? race.darkvision} 尺' : ''}',
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -99,8 +106,10 @@ class StepDnd5eRace extends StatelessWidget {
                 if (race.hasDragonAncestry) ...<Widget>[
                   FieldLabel('龙裔血统（决定吐息伤害与抗性）', required: true),
                   DropdownButtonFormField<String>(
-                    initialValue: dnd5eDragonAncestries.contains(
-                            jsStr(_d['dragonAncestry']))
+                    initialValue:
+                        dnd5eDragonAncestries.contains(
+                          jsStr(_d['dragonAncestry']),
+                        )
                         ? jsStr(_d['dragonAncestry'])
                         : dnd5eDragonAncestries.first,
                     isExpanded: true,
@@ -119,7 +128,8 @@ class StepDnd5eRace extends StatelessWidget {
                 if (flexSlots > 0) ...<Widget>[
                   FieldLabel(
                     '自选属性 +1（已选 ${bonusPicks.length} / $flexSlots 项）',
-                    hint: '须选 $flexSlots 项不同的属性${race.id == 'half_elf' ? '（不能再选魅力）' : ''}',
+                    hint:
+                        '须选 $flexSlots 项不同的属性${race.id == 'half_elf' ? '（不能再选魅力）' : ''}',
                     required: true,
                   ),
                   Wrap(
@@ -175,6 +185,7 @@ class StepDnd5eRace extends StatelessWidget {
                             } else {
                               next.remove(sk.id);
                             }
+                            _d['bgReplacementSkills'] = <String>[];
                             _d['raceSkillPicks'] = next;
                             recalcDnd5e(draft);
                             onChanged();

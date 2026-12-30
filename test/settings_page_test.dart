@@ -239,6 +239,13 @@ void main() {
       find.byKey(const Key('settings_share_state')),
     );
     expect(after.data, contains('https://share.example.com'));
+    await tester.enterText(find.byKey(const Key('settings_share_base')), '203.0.113.10/coc');
+    await tapKey(tester, 'settings_save_services');
+    expect(settings.shareBase, 'http://203.0.113.10/coc');
+    expect(settings.roomBase, 'https://room.example.com');
+    await tester.enterText(find.byKey(const Key('settings_room_base')), '203.0.113.10/room');
+    await tapKey(tester, 'settings_save_services');
+    expect(settings.roomBase,'http://203.0.113.10/room');
   });
 
   testWidgets('技能上限保存 + 自动保存开关', (tester) async {

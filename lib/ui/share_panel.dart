@@ -217,15 +217,19 @@ class _SharePanelState extends State<SharePanel> {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: <Widget>[
           Text(
-            '生成一条只读链接，任何人打开都能看到这张卡（不能修改）。'
-            '上传的是精简视图 —— 头像、自定义技能描述等大字段不会传。\n'
-            '链接会带上当前规则标记：$ruleName。',
+            rid == 'dnd5e'
+                ? '持有链接的人可查看角色名、玩家名、属性、技能、法术、装备和背景故事。头像、私人笔记及房间记录不会上传。\n规则标记：$ruleName。'
+                : '生成一条只读链接，任何人打开都能看到这张卡（不能修改）。'
+                      '上传的是精简视图 —— 头像、自定义技能描述等大字段不会传。\n'
+                      '链接会带上当前规则标记：$ruleName。',
             style: TextStyle(
               fontSize: 12.5,
               color: Palette.textMute,
               height: 1.8,
             ),
           ),
+          if (_service.base.startsWith('http://'))
+            const Text('当前为 HTTP 明文连接，请勿分享敏感资料。'),
           if (_error.isNotEmpty) ...<Widget>[
             const SizedBox(height: 8),
             Text(
@@ -358,11 +362,7 @@ class _SharePanelState extends State<SharePanel> {
           SelectableText(
             rec.delToken.isEmpty ? '—' : rec.delToken,
             key: const Key('share_token'),
-            style: TextStyle(
-              fontSize: 12,
-              color: Palette.goldStr,
-              height: 1.5,
-            ),
+            style: TextStyle(fontSize: 12, color: Palette.goldStr, height: 1.5),
           ),
           const SizedBox(height: 4),
           Text(

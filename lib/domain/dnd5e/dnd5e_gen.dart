@@ -5,8 +5,6 @@
 // 为「一键出卡（5 张随机卡）」与「AI 车卡」提供统一的规则落地引擎。
 // ============================================================
 
-import 'dart:math' as math;
-
 import '../avatar.dart' as avatar;
 import '../character.dart';
 import '../js_compat.dart';
@@ -51,37 +49,43 @@ Character generateOneDnd5e({
   c.basicInfo['level'] = lv;
 
   // 1) 种族与亚种
-  Dnd5eRaceDef race = dnd5eRaceById(forcedRaceId ?? _dnd5eText(profile?['raceId'])) ??
+  Dnd5eRaceDef race =
+      dnd5eRaceById(forcedRaceId ?? _dnd5eText(profile?['raceId'])) ??
       _pick(dnd5eRaces, r);
   Dnd5eSubraceDef? sub;
   if (race.subraces.isNotEmpty) {
-    sub = dnd5eSubraceById(race, _dnd5eText(profile?['subraceId'])) ??
+    sub =
+        dnd5eSubraceById(race, _dnd5eText(profile?['subraceId'])) ??
         _pick(race.subraces, r);
   }
   d['raceId'] = race.id;
   d['subraceId'] = sub?.id ?? '';
   if (race.hasDragonAncestry) {
     final anc = _dnd5eText(profile?['dragonAncestry']);
-    d['dragonAncestry'] =
-        anc.isNotEmpty ? anc : _pick(dnd5eDragonAncestries, r);
+    d['dragonAncestry'] = anc.isNotEmpty
+        ? anc
+        : _pick(dnd5eDragonAncestries, r);
   }
 
   // 2) 职业与子职
-  Dnd5eClassDef cls = dnd5eClassById(forcedClassId ?? _dnd5eText(profile?['classId'])) ??
+  Dnd5eClassDef cls =
+      dnd5eClassById(forcedClassId ?? _dnd5eText(profile?['classId'])) ??
       _pick(dnd5eClasses, r);
   d['classId'] = cls.id;
   if (cls.subclasses.isNotEmpty && lv >= cls.subclassLevel) {
     final scId = _dnd5eText(profile?['subclassId']);
     final found = cls.subclasses.where((s) => s.id == scId).toList();
-    d['subclassId'] =
-        found.isNotEmpty ? found.first.id : _pick(cls.subclasses, r).id;
+    d['subclassId'] = found.isNotEmpty
+        ? found.first.id
+        : _pick(cls.subclasses, r).id;
   } else if (cls.subclasses.isNotEmpty && cls.subclassLevel == 1) {
     d['subclassId'] = _pick(cls.subclasses, r).id;
   }
   if (dnd5eHasFightingStyleAt(cls, lv) && cls.fightingStyleChoices.isNotEmpty) {
     final fs = _dnd5eText(profile?['fightingStyle']);
-    d['fightingStyle'] =
-        fs.isNotEmpty ? fs : _pick(cls.fightingStyleChoices, r);
+    d['fightingStyle'] = fs.isNotEmpty
+        ? fs
+        : _pick(cls.fightingStyleChoices, r);
   }
 
   // 3) 灵活种族加值（半精灵/变体人类）优先补职业主属性
@@ -112,9 +116,9 @@ Character generateOneDnd5e({
 
   final baseAttrs = <String, Object?>{};
   final aiAttrs = profile?['attributes'];
-  if (aiAttrs is Map && _validAiDndAttrs(aiAttrs)) {
+  if (useMethod == 'custom' && aiAttrs is Map && _validAiDndAttrs(aiAttrs)) {
     for (final k in dnd5eAbilityKeys) {
-      baseAttrs[k] = (jsParseInt(aiAttrs[k]) ?? 10).clamp(6, 18);
+      baseAttrs[k] = jsParseInt(aiAttrs[k]);
     }
   } else {
     for (var i = 0; i < cls.recommendedOrder.length; i++) {
@@ -122,27 +126,13 @@ Character generateOneDnd5e({
     }
   }
   d['baseAttributes'] = baseAttrs;
+  d['autoAsi'] = true;
 
-  // 若等级 >= 4，按职业优先级补足 ASI（简化：每 4 级 +2 到主属性，至多 20）
-  final asiCount = _asiCountFor(cls.id, lv);
-  final asi = <String, int>{for (final k in dnd5eAbilityKeys) k: 0};
-  final racial = dnd5eRacialBonuses(c);
-  for (var i = 0; i < asiCount; i++) {
-    var budget = 2;
-    for (final k in cls.recommendedOrder) {
-      if (budget <= 0) break;
-      final cur = (jsParseInt(baseAttrs[k]) ?? 10) + (racial[k] ?? 0) + asi[k]!;
-      if (cur < 20) {
-        final add = math.min(budget, 20 - cur);
-        asi[k] = asi[k]! + add;
-        budget -= add;
-      }
-    }
-  }
-  d['asiBonuses'] = asi;
+  // 属性值提升统一由 recalcDnd5e 分配。
 
   // 5) 背景
-  final Dnd5eBackgroundDef bg = dnd5eBackgroundById(_dnd5eText(profile?['backgroundId'])) ??
+  final Dnd5eBackgroundDef bg =
+      dnd5eBackgroundById(_dnd5eText(profile?['backgroundId'])) ??
       _pick(dnd5eBackgrounds, r);
   d['backgroundId'] = bg.id;
 
@@ -170,8 +160,9 @@ Character generateOneDnd5e({
       ? dnd5eSkills.map((s) => s.id).toList()
       : List<String>.from(cls.skillChoices);
   // 优先挑不与背景撞车的技能
-  final clsPreferred =
-      clsPool.where((id) => !bg.skills.contains(id) && !taken.contains(id)).toList();
+  final clsPreferred = clsPool
+      .where((id) => !bg.skills.contains(id) && !taken.contains(id))
+      .toList();
   final clsFallback = clsPool.where((id) => !taken.contains(id)).toList();
   final clsPicks = <String>[];
   while (clsPicks.length < cls.skillCount && clsPreferred.isNotEmpty) {
@@ -190,6 +181,7 @@ Character generateOneDnd5e({
   // 解决背景技能碰撞
   final overlaps = bg.skills.where(taken.contains).toList();
   if (overlaps.isNotEmpty) {
+    taken.addAll(bg.skills);
     final reps = <String>[];
     for (final _ in overlaps) {
       for (final sk in dnd5eSkills) {
@@ -203,9 +195,9 @@ Character generateOneDnd5e({
   }
 
   // 游荡者专精（选最常用的潜行/察觉/巧手等）
-  if (cls.expertiseCount > 0) {
+  if (dnd5eExpertiseLimit(c) > 0) {
     final prof = dnd5eProficientSkills(c).toList();
-    d['expertiseSkills'] = prof.take(cls.expertiseCount).toList();
+    d['expertiseSkills'] = prof.take(dnd5eExpertiseLimit(c)).toList();
   }
 
   // 高等精灵戏法
@@ -220,13 +212,16 @@ Character generateOneDnd5e({
 
   // 7) 基本信息与性格背景
   final rawName = _dnd5eText(profile?['name']);
-  c.raw['characterName'] = rawName.isNotEmpty ? rawName : _pick(dnd5eFantasyNames, r);
+  c.raw['characterName'] = rawName.isNotEmpty
+      ? rawName
+      : _pick(dnd5eFantasyNames, r);
   final playerName = _dnd5eText(profile?['playerName']);
   c.raw['playerName'] = playerName.isNotEmpty ? playerName : '冒险者';
 
   final g = _dnd5eText(profile?['gender']);
-  c.basicInfo['gender'] =
-      (g == '男' || g == '女' || g == '其他') ? g : _pick(<String>['男', '女'], r);
+  c.basicInfo['gender'] = (g == '男' || g == '女' || g == '其他')
+      ? g
+      : _pick(<String>['男', '女'], r);
 
   final ageVal = jsParseInt(profile?['age']);
   c.basicInfo['age'] = (ageVal != null && ageVal > 0)
@@ -257,7 +252,8 @@ Character generateOneDnd5e({
   c.background['ideology'] = _dnd5eText(pBg['ideology']).isNotEmpty
       ? _dnd5eText(pBg['ideology'])
       : _pick(bg.sampleIdeals, r);
-  c.background['significantPeople'] = _dnd5eText(pBg['significantPeople']).isNotEmpty
+  c.background['significantPeople'] =
+      _dnd5eText(pBg['significantPeople']).isNotEmpty
       ? _dnd5eText(pBg['significantPeople'])
       : _pick(bg.sampleBonds, r);
   c.background['flaws'] = _dnd5eText(pBg['flaws']).isNotEmpty
@@ -268,6 +264,7 @@ Character generateOneDnd5e({
       : '作为一名曾经历过「${bg.name}」岁月的${race.name}${cls.name}，为了追寻自己的使命踏上冒险之路。';
 
   // 8) 装备与法术
+  recalcDnd5e(c);
   applyDnd5eStarterKit(c);
   recalcDnd5e(c);
 
@@ -286,20 +283,6 @@ bool _validAiDndAttrs(Map m) {
     sum += v;
   }
   return sum >= 54 && sum <= 92;
-}
-
-int _asiCountFor(String classId, int lv) {
-  var c = 0;
-  for (final milestone in <int>[4, 8, 12, 16, 19]) {
-    if (lv >= milestone) c++;
-  }
-  if (classId == 'fighter') {
-    if (lv >= 6) c++;
-    if (lv >= 14) c++;
-  } else if (classId == 'rogue' && lv >= 10) {
-    c++;
-  }
-  return c;
 }
 
 int _defaultAgeForRace(String raceId, JsRng r) {
@@ -332,14 +315,16 @@ List<Character> generateDnd5e(
   final usedRaces = <String>{};
 
   for (var i = 0; i < count; i++) {
-    final availClasses =
-        dnd5eClasses.where((c) => !usedClasses.contains(c.id)).toList();
+    final availClasses = dnd5eClasses
+        .where((c) => !usedClasses.contains(c.id))
+        .toList();
     final clsPool = availClasses.isNotEmpty ? availClasses : dnd5eClasses;
     final cls = _pick(clsPool, r);
     usedClasses.add(cls.id);
 
-    final availRaces =
-        dnd5eRaces.where((rc) => !usedRaces.contains(rc.id)).toList();
+    final availRaces = dnd5eRaces
+        .where((rc) => !usedRaces.contains(rc.id))
+        .toList();
     final racePool = availRaces.isNotEmpty ? availRaces : dnd5eRaces;
     final race = _pick(racePool, r);
     usedRaces.add(race.id);
@@ -412,11 +397,13 @@ Map<String, Object?> summaryOfDnd5e(Character c) {
   final profSkills = asList(c.raw['skills'])
       .map(asMap)
       .where((s) => s['proficient'] == true)
-      .map((s) => <String, Object?>{
-            'name': s['name'],
-            'total': dnd5eSigned(jsNum(s['total'])),
-            'expertise': s['expertise'] == true,
-          })
+      .map(
+        (s) => <String, Object?>{
+          'name': s['name'],
+          'total': dnd5eSigned(jsNum(s['total'])),
+          'expertise': s['expertise'] == true,
+        },
+      )
       .toList();
 
   final spellNames = <String>[
@@ -463,7 +450,10 @@ Map<String, Object?> summaryOfDnd5e(Character c) {
     'backstory': c.background['backstory'],
     'look': c.background['description'],
     'weapons': asList(c.raw['weapons'])
-        .map((w) => '${jsStr(asMap(w)['name'])} (${jsStr(asMap(w)['attackBonus'])})')
+        .map(
+          (w) =>
+              '${jsStr(asMap(w)['name'])} (${jsStr(asMap(w)['attackBonus'])})',
+        )
         .toList(),
     'armors': asList(c.raw['armors'])
         .map((a) => jsStr(asMap(a)['name']))

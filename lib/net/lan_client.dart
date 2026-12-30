@@ -12,6 +12,7 @@
 // ⚠️ `link` 的四档与 UI 顶栏共用同一枚举（RoomLinkState），不要自造状态。
 // ============================================================
 
+import '../domain/room_rule_module.dart';
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
@@ -38,6 +39,7 @@ class LanClient {
     required this.code,
     this.role = RoomRole.player,
     this.cid = '',
+    this.supportsDnd=false,
     this.nickname = '',
   }) : client = RoomClient(seat: seat, role: role);
 
@@ -53,6 +55,7 @@ class LanClient {
   /// ★ P16 P-1(a)：稳定设备标识，随 hello 上送供服务端按 cid 幂等复连。
   /// 空串时回退 [ensureCloudDeviceId]（进程内稳定、重启即变，见交付报告）。
   final String cid;
+  final bool supportsDnd;
 
   /// 玩家昵称。空串时由服务端退回座位名（`p1`），局域网成员列表会很难认人。
   final String nickname;
@@ -125,6 +128,7 @@ class LanClient {
       _joinWaiter = waiter;
       _sendRaw(jsonEncode(RoomFrame(RoomFrameKind.hello, <String, Object?>{
         'code': code,
+        if(supportsDnd)'capability':RoomModule.capability,
         'seat': seat,
         'role': role,
         // ★ P16 P-1(a)：补稳定设备标识，服务端据此复用旧座（无视 online），

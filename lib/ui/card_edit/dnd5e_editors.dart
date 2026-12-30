@@ -143,6 +143,10 @@ class _Dnd5eBasicsStatusEditorState extends State<Dnd5eBasicsStatusEditor> {
                           ],
                           onChanged: (v) {
                             if (v == null) return;
+                            if (_d['manualAsi'] != true &&
+                                jsNum(_d['level']) < 4) {
+                              _d['autoAsi'] = true;
+                            }
                             _d['level'] = v;
                             _c.basicInfo['level'] = v;
                             recalcDnd5e(_c);
@@ -197,7 +201,10 @@ class _Dnd5eBasicsStatusEditorState extends State<Dnd5eBasicsStatusEditor> {
                           segments: const <ButtonSegment<String>>[
                             ButtonSegment<String>(value: '男', label: Text('男')),
                             ButtonSegment<String>(value: '女', label: Text('女')),
-                            ButtonSegment<String>(value: '其他', label: Text('其他')),
+                            ButtonSegment<String>(
+                              value: '其他',
+                              label: Text('其他'),
+                            ),
                           ],
                           selected: <String>{gender},
                           showSelectedIcon: false,

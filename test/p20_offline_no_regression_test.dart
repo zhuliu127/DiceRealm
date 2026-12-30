@@ -586,6 +586,7 @@ void main() {
   static Key resumeRemove(String key) =>
       ValueKey<String>('roomEntry/resume/remove/$key');''';
       reduceToBaseline(baseKeys, nowKeys, <List<String>>[
+        <String>["  static const Key invite = ValueKey<String>('roomEntry/join/invite');\n", ''],
         <String>[keyRemoveDef, ''],
       ], 'RoomEntryKeys');
 
@@ -630,6 +631,13 @@ void main() {
       expect(nowSaveRow, contains('_removeSave(key)'),
           reason: '★ 删除按钮必须接到 _removeSave');
       reduceToBaseline(baseSaveRow, nowSaveRow, <List<String>>[
+        <String>[r'''    var identity = '身份待核对';
+    try {
+      final view = resumeViewFromSave(save ?? {}, credential: loadRecentCredentialFlexible(code));
+      identity = view.role == RoomRole.kp ? 'KP' : view.role == RoomRole.player ? '玩家 · ${view.seat}' : '旁观者';
+    } on FormatException { /* retain the entry for recovery */ }
+''', ''],
+        <String>[r'$identity · $key', r'$key'],
         <String>[rowSavedAt, ''],
         <String>[rowTimeNow, rowTimeBase],
         <String>[rowMaxLines, ''],
@@ -914,9 +922,10 @@ void main() {
       expect(pubspec.contains('version: $v+$b'), isTrue);
     });
 
-    test('pubspec.lock 82 处 pub.dev / 0 处镜像', () {
+    test('pubspec.lock 85 处 pub.dev / 0 处镜像', () {
       final String lock = File('pubspec.lock').readAsStringSync();
-      expect('pub.dev'.allMatches(lock).length, 82);
+      // 备团包导入添加 archive、cryptography 和 archive 所需的 posix。
+      expect('pub.dev'.allMatches(lock).length, 85);
       for (final String mirror in <String>[
         'pub.flutter-io.cn', 'storage.flutter-io.cn', 'mirrors.tuna',
         'mirrors.aliyun', 'PUB_HOSTED_URL',

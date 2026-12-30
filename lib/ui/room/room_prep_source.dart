@@ -1,0 +1,122 @@
+import 'dart:convert';
+import 'dart:isolate';
+import 'dart:typed_data';
+import 'dart:ui' as ui;
+
+import 'package:file_picker/file_picker.dart';
+
+import '../../domain/room_prep.dart';
+import '../../repo/prep_pack_reader.dart';
+import '../../repo/prep_share_reader.dart';
+
+const _stageImageLimit = 2 * 1024 * 1024;
+
+Future<RoomPrepDraft?> pickRoomPrep() async {
+  final file = await FilePicker.pickFile(
+    dialogTitle: '选择雾灯备团包',
+    type: FileType.custom,
+    allowedExtensions: ['json', 'zip'],
+  );
+  if (file == null) return null;
+  final limit = file.extension?.toLowerCase() == 'json'
+      ? prepEntryLimit
+      : prepPackLimit + 1024 * 1024;
+  if ((file.lengthSync() ?? 0) > limit) {
+    throw const FormatException('备团包超过文件大小限制');
+  }
+  final bytes = await readPrepBytes(file.readAsByteStream(), limit);
+  return prepareRoomPrep(await Isolate.run(() => decodePrepPack(bytes)));
+}
+
+Future<RoomPrepDraft> downloadRoomPrep(String link) async =>
+    prepareRoomPrep(await loadPrepShare(link));
+
+Future<RoomPrepDraft> prepareRoomPrep(PrepSource source) async {
+  final assets = <RoomPrepAsset>[];
+  var resized = 0;
+  for (final picture in source.pictures) {
+    final prepared = await _stagePicture(picture);
+    if (prepared.mime != picture.mime ||
+        !identical(prepared.bytes, picture.bytes)) {
+      resized++;
+    }
+    final mime = prepared.mime;
+    final data = 'data:$mime;base64,${base64Encode(prepared.bytes)}';
+    assets.add(RoomPrepAsset(id: picture.id, name: picture.name, data: data));
+  }
+  return RoomPrepDraft(
+    rules: source.rules,
+    title: source.title,
+    units: source.units,
+    assets: assets,
+    resizedImages: resized,
+  );
+}
+
+Future<({String mime, Uint8List bytes})> _stagePicture(
+  PrepPicture picture,
+) async {
+  final buffer = await ui.ImmutableBuffer.fromUint8List(picture.bytes);
+  ui.ImageDescriptor? descriptor;
+  try {
+    descriptor = await ui.ImageDescriptor.encoded(buffer);
+    final width = descriptor.width;
+    final height = descriptor.height;
+    if (width < 1 || height < 1 || width * height > 110000000) {
+      throw const FormatException();
+    }
+    final longest = width > height ? width : height;
+    final keep = longest <= 3072 && picture.bytes.length <= _stageImageLimit;
+    // Decode a small frame to catch truncated images without retaining a large
+    // bitmap. Old stage entries are allowed to keep their original GIF frames.
+    if (keep) {
+      final frame = await _frame(
+        descriptor,
+        width >= height,
+        longest.clamp(1, 120),
+      );
+      frame.dispose();
+      return (mime: picture.mime, bytes: picture.bytes);
+    }
+    for (final side in [2200, 1700, 1280, 960, 640]) {
+      final frame = await _frame(
+        descriptor,
+        width >= height,
+        longest.clamp(1, side),
+      );
+      try {
+        final png = await frame.toByteData(format: ui.ImageByteFormat.png);
+        if (png != null && png.lengthInBytes <= _stageImageLimit) {
+          return (
+            mime: 'image/png',
+            bytes: png.buffer.asUint8List(png.offsetInBytes, png.lengthInBytes),
+          );
+        }
+      } finally {
+        frame.dispose();
+      }
+    }
+  } on Exception {
+    throw FormatException('无法读取图片「${picture.name}」');
+  } finally {
+    descriptor?.dispose();
+    buffer.dispose();
+  }
+  throw FormatException('图片「${picture.name}」无法压缩到素材舞台上限');
+}
+
+Future<ui.Image> _frame(
+  ui.ImageDescriptor descriptor,
+  bool wide,
+  int side,
+) async {
+  final codec = await descriptor.instantiateCodec(
+    targetWidth: wide ? side : null,
+    targetHeight: wide ? null : side,
+  );
+  try {
+    return (await codec.getNextFrame()).image;
+  } finally {
+    codec.dispose();
+  }
+}

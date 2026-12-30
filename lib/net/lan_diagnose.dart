@@ -137,10 +137,7 @@ class LanDiagResult {
   List<String> get advice {
     switch (verdict) {
       case LanVerdict.lanOk:
-        return const <String>[
-          '把「服务地址」连同房间号一起发给同伴',
-          '同伴搜不到时，让他手输这个地址',
-        ];
+        return const <String>['把「服务地址」连同房间号一起发给同伴', '同伴搜不到时，让他手输这个地址'];
       case LanVerdict.lanDown:
         return const <String>['返回大厅前先建房', '如果建房时提示端口被占，重启手机再试'];
       case LanVerdict.lanBlocked:
@@ -175,11 +172,7 @@ Future<LanDiagResult> diagnoseLan({
   // ---- 第 1 步：本机有没有起服务
   if (base.isEmpty) {
     steps.add(
-      const LanDiagStep(
-        name: '局域网服务',
-        ok: false,
-        text: '未启动（本机没有在监听端口）',
-      ),
+      const LanDiagStep(name: '局域网服务', ok: false, text: '未启动（本机没有在监听端口）'),
     );
     final ifaces = await listIfaces(chosenIp: '');
     return LanDiagResult(
@@ -208,11 +201,7 @@ Future<LanDiagResult> diagnoseLan({
     );
   } else {
     steps.add(
-      const LanDiagStep(
-        name: '网卡选择',
-        ok: false,
-        text: '没找到对应的网卡（地址可能是手动填的）',
-      ),
+      const LanDiagStep(name: '网卡选择', ok: false, text: '没找到对应的网卡（地址可能是手动填的）'),
     );
   }
 
@@ -225,18 +214,23 @@ Future<LanDiagResult> diagnoseLan({
     LanDiagStep(
       name: '局域网地址 $base',
       ok: r1.ok,
-      text: r1.ok ? '正常 · ${r1.ms}ms · ${r1.detail}' : '${r1.message}（${r1.ms}ms）',
+      text: r1.ok
+          ? '正常 · ${r1.ms}ms · ${r1.detail}'
+          : '${r1.message}（${r1.ms}ms）',
       ms: r1.ms,
     ),
   );
 
   final loopBase = _swapHost(base, '127.0.0.1');
-  final r2 = await _ping('$loopBase/health', timeout);
+  // 本机地址本身就是回环时，两项结论来自同一个端点。
+  final r2 = loopBase == base ? r1 : await _ping('$loopBase/health', timeout);
   steps.add(
     LanDiagStep(
       name: '回环地址 $loopBase',
       ok: r2.ok,
-      text: r2.ok ? '正常 · ${r2.ms}ms · ${r2.detail}' : '${r2.message}（${r2.ms}ms）',
+      text: r2.ok
+          ? '正常 · ${r2.ms}ms · ${r2.detail}'
+          : '${r2.message}（${r2.ms}ms）',
       ms: r2.ms,
     ),
   );
@@ -392,7 +386,9 @@ Future<_Ping> _ping(String url, Duration timeout) async {
   if (j is Map) {
     final code = '${j['code'] ?? ''}';
     final status = '${j['status'] ?? ''}';
-    if (code.isNotEmpty) detail = '房号 $code${status.isEmpty ? '' : ' · $status'}';
+    if (code.isNotEmpty) {
+      detail = '房号 $code${status.isEmpty ? '' : ' · $status'}';
+    }
   }
   return _Ping(ok: true, ms: ms, timedOut: false, detail: detail, message: '');
 }

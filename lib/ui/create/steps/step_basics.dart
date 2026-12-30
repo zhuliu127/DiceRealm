@@ -72,9 +72,7 @@ class _StepBasicsState extends State<StepBasics> {
     // 草稿阶段可以立即清理：这一串图只有最新一张会被写进卡，旧的留着也没人
     // 引用（取消车卡向导时最多留一张，不会无限堆积）。
     unawaited(
-      avatarStore
-          .pruneExcept(widget.draft.id, rel)
-          .catchError((Object _) => 0),
+      avatarStore.pruneExcept(widget.draft.id, rel).catchError((Object _) => 0),
     );
   }
 
@@ -101,7 +99,7 @@ class _StepBasicsState extends State<StepBasics> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: <Widget>[
-               FieldLabel('角色姓名', required: true),
+              FieldLabel('角色姓名', required: true),
               TextField(
                 key: const Key('field_name'),
                 controller: _name,
@@ -113,7 +111,7 @@ class _StepBasicsState extends State<StepBasics> {
                 },
               ),
               const SizedBox(height: 14),
-               FieldLabel('玩家名称', required: true),
+              FieldLabel('玩家名称', required: true),
               TextField(
                 key: const Key('field_player'),
                 controller: _player,
@@ -125,7 +123,7 @@ class _StepBasicsState extends State<StepBasics> {
                 },
               ),
               const SizedBox(height: 14),
-               FieldLabel('性别'),
+              FieldLabel('性别'),
               SegmentedButton<String>(
                 segments: const <ButtonSegment<String>>[
                   ButtonSegment<String>(value: '男', label: Text('男')),
@@ -167,11 +165,7 @@ class _StepBasicsState extends State<StepBasics> {
                 ),
               ],
               const SizedBox(height: 14),
-               FieldLabel(
-                '年龄',
-                required: true,
-                hint: '15-90；影响属性扣减与教育进步检定',
-              ),
+              FieldLabel('年龄', required: true, hint: '15-90；影响属性扣减与教育进步检定'),
               TextField(
                 key: const Key('field_age'),
                 controller: _age,
@@ -182,7 +176,20 @@ class _StepBasicsState extends State<StepBasics> {
                 ],
                 decoration: const InputDecoration(hintText: '例：32'),
                 onChanged: (v) {
-                  setAge(d, v.trim().isEmpty ? '' : int.parse(v.trim()));
+                  final age = int.tryParse(v.trim());
+                  if (age != null && age >= 15 && age <= 90) {
+                    final before = eduChecksUsed(d);
+                    setAge(d, age);
+                    if (eduChecksUsed(d) < before) {
+                      ScaffoldMessenger.maybeOf(context)?.showSnackBar(
+                        SnackBar(
+                          content: Text('年龄调整后保留 ${eduChecksUsed(d)} 次教育检定'),
+                        ),
+                      );
+                    }
+                  } else {
+                    d.basicInfo['age'] = d.raw['age'] = age ?? '';
+                  }
                   widget.onChanged();
                 },
               ),
@@ -197,11 +204,7 @@ class _StepBasicsState extends State<StepBasics> {
                 child: Row(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: <Widget>[
-                    Icon(
-                      Icons.info_outline,
-                      size: 14,
-                      color: Palette.textMute,
-                    ),
+                    Icon(Icons.info_outline, size: 14, color: Palette.textMute),
                     const SizedBox(width: 7),
                     Expanded(
                       child: Text(
@@ -322,7 +325,7 @@ class _StepBasicsState extends State<StepBasics> {
 }
 
 class _OccupationBrief extends StatelessWidget {
-   const _OccupationBrief({required this.occupation});
+  const _OccupationBrief({required this.occupation});
 
   final Map<String, Object?>? occupation;
 
@@ -337,10 +340,7 @@ class _OccupationBrief extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: <Widget>[
-        Text(
-          cred,
-          style: TextStyle(fontSize: 11.5, color: Palette.textMute),
-        ),
+        Text(cred, style: TextStyle(fontSize: 11.5, color: Palette.textMute)),
         const SizedBox(height: 6),
         Text(
           '本职：${jsStr(occupation!['skillText'])}',
@@ -419,10 +419,7 @@ class _OccupationPickerState extends State<_OccupationPicker> {
                 const SizedBox(width: 8),
                 Text(
                   '${list.length} 个',
-                  style: TextStyle(
-                    fontSize: 11.5,
-                    color: Palette.textMute,
-                  ),
+                  style: TextStyle(fontSize: 11.5, color: Palette.textMute),
                 ),
                 const Spacer(),
                 IconButton(

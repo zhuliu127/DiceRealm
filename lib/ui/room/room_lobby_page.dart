@@ -36,6 +36,8 @@ import '../../domain/room_types.dart'
 import '../art.dart';
 import 'room_controller.dart' show RoomController, RoomGate;
 import 'room_keys.dart' show RoomKeys;
+import 'room_invite.dart';
+import 'room_session_cloud.dart' show CloudHostingSession;
 import 'room_scope.dart' show RoomScope;
 import 'room_theme.dart' show RoomTheme;
 import 'sheets/room_sheet.dart' show showRoomSheet;
@@ -288,10 +290,9 @@ class RoomLobbyPage extends StatelessWidget {
                 key: RoomLobbyKeys.copyInvite,
                 icon: Icons.ios_share,
                 label: '复制邀请',
-                hint: '复制房间号邀请朋友（本机预览）',
+                hint: '复制房间号和可用的服务地址',
                 minSize: const Size(96, 40),
-                onTap: () => _copy(context, '骰境TRPG 房间 $code',
-                    '已复制邀请信息：房间 $code'),
+                onTap: () => _copyInvite(context, '已复制邀请信息：房间 $code'),
               ),
               const Spacer(),
               RoomTap(
@@ -322,9 +323,9 @@ class RoomLobbyPage extends StatelessWidget {
 
   Widget _serviceBlock(BuildContext context, ThemeData theme) {
     final session = RoomScope.of(context).session;
-    final code = session.code;
     // P6：真实局域网地址（未开局域网时为 null/空串）。
-    final String base = session.lanBase ?? '';
+    final cloud = session is CloudHostingSession;
+    final base = RoomInvite.addressOf(session);
     final bool hasLan = base.isNotEmpty;
     return SectionBox(
       key: RoomLobbyKeys.service,
@@ -334,7 +335,7 @@ class RoomLobbyPage extends StatelessWidget {
         mainAxisSize: MainAxisSize.min,
         children: <Widget>[
           Text(
-            hasLan
+            cloud ? '公网中继已连接，可将加入信息发给同伴。' : hasLan
                 ? '同 WiFi 的同伴可在「加入」里手输这个地址（或直接搜到）。'
                 : '未开局域网服务（端口被占或没连 WiFi）：这间房只有你自己能进。',
             key: RoomLobbyKeys.serviceHint,
@@ -363,8 +364,7 @@ class RoomLobbyPage extends StatelessWidget {
                 hint: hasLan ? '复制 $base' : '当前没有局域网地址',
                 enabled: hasLan,
                 minSize: const Size(110, 40),
-                onTap: () =>
-                    _copy(context, base, '已复制服务地址（$base）'),
+                onTap: () => _copyInvite(context, '已复制服务地址', addressOnly: true),
               ),
               RoomTap(
                 key: RoomLobbyKeys.copyJoin,
@@ -372,17 +372,11 @@ class RoomLobbyPage extends StatelessWidget {
                 label: '复制加入信息',
                 hint: '房间号 + 服务地址',
                 minSize: const Size(136, 40),
-                onTap: () => _copy(
-                  context,
-                  hasLan
-                      ? '房间号 $code\n服务地址 $base\n（骰境TRPG）'
-                      : '房间号 $code（骰境TRPG）',
-                  '已复制加入信息',
-                ),
+                onTap: () => _copyInvite(context, '已复制加入信息'),
               ),
               // ★ 同伴连不上时，KP 能当场查出是哪一步断了 —— 否则只能
               //   靠「你把地址发我看看」来回试。
-              RoomTap(
+              if (!cloud) RoomTap(
                 key: RoomLobbyKeys.lanCheck,
                 icon: Icons.troubleshoot,
                 label: '局域网自检',
@@ -1086,6 +1080,17 @@ class RoomLobbyPage extends StatelessWidget {
   }
 
   // ----------------------------------------------------------
+
+  Future<void> _copyInvite(BuildContext context, String notice, {bool addressOnly = false}) async {
+    final session = RoomScope.read(context).session;
+    final invite = await RoomInvite.forHost(session);
+    if (!context.mounted) return;
+    if ((addressOnly && invite.base.isEmpty) || RoomInvite.missingLanAddress(session, invite)) {
+      RoomScope.read(context).controller.notice('没有可用的局域网地址，请检查 Wi-Fi');
+      return;
+    }
+    await _copy(context, addressOnly ? invite.base : invite.text, notice);
+  }
 
   Future<void> _copy(BuildContext context, String text, String notice) async {
     final scope = RoomScope.read(context);

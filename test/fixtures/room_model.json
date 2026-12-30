@@ -14350,9 +14350,10 @@
        "sheet": {
         "name": "甲",
         "status": {
-         "body": "濒死",
+         "body": "重伤",
          "currentHP": 0,
-         "maxHP": 10
+         "maxHP": 10,
+         "dying": true
         }
        }
       }

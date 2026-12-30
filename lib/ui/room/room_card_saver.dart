@@ -39,6 +39,9 @@ RoomCardPatch? roomCardPatchOf(Map<String, Object?> state, String seat) {
   final me = findMe(state, seat);
   if (me == null) return null;
   final sheet = asMap(me['sheet']);
+  if (sheet['unbound'] == true || (sheet['ruleSystemId'] ?? 'coc7') != 'coc7') {
+    return null;
+  }
   final charId = roomText(sheet['charId']).isEmpty
       ? roomText(me['charId'])
       : roomText(sheet['charId']);
@@ -48,13 +51,13 @@ RoomCardPatch? roomCardPatchOf(Map<String, Object?> state, String seat) {
   // 不得写回，否则会把真实角色卡清成 0 血 / 0 精神，且不可逆。
   if (!hasCardVitals(me)) return null;
   final stats = memberStats(me);
+  // 旧版清卡有时仍保留角色 ID，但上限和当前值均为零。
+  if (stats.hp == 0 && stats.hpMax <= 0) return null;
   final st = asMap(sheet['status']);
   final rt = asMap(me['runtime']);
-  bool hasNum(List<Object?> vals) =>
-      vals.any((v) => v is num && v.isFinite);
+  bool hasNum(List<Object?> vals) => vals.any((v) => v is num && v.isFinite);
   final hasMp = hasNum(<Object?>[st['currentMP'], rt['mp'], sheet['mp']]);
-  final hasSan =
-      hasNum(<Object?>[st['currentSAN'], rt['san'], sheet['san']]);
+  final hasSan = hasNum(<Object?>[st['currentSAN'], rt['san'], sheet['san']]);
   final statusPatch = <String, Object?>{
     if (stats.hpMax > 0) 'maxHP': stats.hpMax,
     if (stats.mpMax > 0) 'maxMP': stats.mpMax,
@@ -83,7 +86,12 @@ RoomCardPatch? roomCardPatchOf(Map<String, Object?> state, String seat) {
       if (isListKey('tempStatus')) 'tempStatus': asList(sheet['tempStatus']),
       if (isListKey('items')) 'items': asList(sheet['items']),
       if (isListKey('weapons')) 'weapons': asList(sheet['weapons']),
-      if (st.containsKey('sanLoss')) 'sanLoss': st['sanLoss'],
+      if (sheet['inventoryVersion'] == 2) 'inventoryVersion': 2,
+      if (sheet['hasSanLoss'] == true ||
+          (sheet['sanLoss'] is num && (sheet['sanLoss'] as num) > 0))
+        'sanLoss': sheet['sanLoss']
+      else if (st.containsKey('sanLoss'))
+        'sanLoss': st['sanLoss'],
     },
   );
 }
@@ -106,10 +114,7 @@ class RoomCardSaveOutcome {
 /// ★ 只持会话与控制器；不持 UI 状态、不挂钩子，所以可以安全地放进
 ///   `_RoomShell` 的一个字段里，随页面销毁一起消失。
 class RoomCardSaver {
-  RoomCardSaver({
-    required this.controller,
-    required this.session,
-  });
+  RoomCardSaver({required this.controller, required this.session});
 
   final RoomController controller;
   final RoomSession session;
@@ -145,10 +150,7 @@ class RoomCardSaver {
     }
     final patch = roomCardPatchOf(session.state, session.seat);
     if (patch == null) {
-      return const RoomCardSaveOutcome(
-        ok: false,
-        message: '还没有绑定角色卡，无法保存',
-      );
+      return const RoomCardSaveOutcome(ok: false, message: '还没有绑定角色卡，无法保存');
     }
     _busy = true;
     try {

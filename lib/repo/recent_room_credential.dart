@@ -265,7 +265,7 @@ void saveRecentCredential({
     final list = <Object?>[
       if (rawRooms is List)
         for (final e in rawRooms)
-          if (_codeOf(e) != code) e,
+          if (_codeOf(e).toUpperCase() != code.toUpperCase()) e,
     ];
     list.add(RecentRoomCredential(
       roomCode: code,
@@ -314,17 +314,16 @@ RecentRoomCredential? loadRecentCredential(String roomCode) {
 RecentRoomCredential? loadRecentCredentialFlexible(String code) {
   final String trimmed = code.trim();
   if (trimmed.isEmpty) return null;
-  final List<String> candidates = <String>[
-    trimmed,
-    trimmed.toLowerCase(),
-    trimmed.toUpperCase(),
-  ];
-  final Set<String> seen = <String>{};
-  for (final String candidate in candidates) {
-    if (!seen.add(candidate)) continue;
-    final RecentRoomCredential? hit = loadRecentCredential(candidate);
-    if (hit != null) return hit;
-  }
+  try {
+    final rooms = recentCredentialStore.readAll()['rooms'];
+    if (rooms is List) {
+      for (final raw in rooms.reversed) {
+        if (_codeOf(raw).toUpperCase() == trimmed.toUpperCase()) {
+          return RecentRoomCredential.fromJson(raw);
+        }
+      }
+    }
+  } catch (e) { ignoreError(e); }
   return null;
 }
 
@@ -341,7 +340,7 @@ void clearRecentCredential([String roomCode = '']) {
     if (rooms is! List) return;
     final kept = <Object?>[
       for (final e in rooms)
-        if (_codeOf(e) != code) e,
+        if (_codeOf(e).toUpperCase() != code.toUpperCase()) e,
     ];
     recentCredentialStore.writeAll(<String, Object?>{'rooms': kept});
   } catch (e) { ignoreError(e); }

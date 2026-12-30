@@ -29,6 +29,7 @@
 //   不需要真网络（`testWidgets` 里更不会有真 socket）。
 // ============================================================
 
+import '../domain/room_rule_module.dart';
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
@@ -40,7 +41,7 @@ import '../domain/room_model_client.dart' show RoomClient;
 import '../domain/room_model_host_core.dart' show RoomHost;
 import '../domain/room_model_host_intent.dart' show RoomHostIntent;
 import '../domain/room_ports.dart' show AttachPeerResult;
-import '../domain/room_types.dart' show RoomIntent, RoomRole, SendPlan;
+import '../domain/room_types.dart' show RoomIntent, RoomRole, SendPlan, kHostSeat;
 import 'room_frame.dart';
 import 'http_io.dart' show isTlsHandshakeErrorText, httpFallbackUrl;
 import '../domain/safe.dart';
@@ -78,10 +79,7 @@ class IoCloudHttpTransport implements CloudHttpTransport {
   final Duration timeout;
 
   @override
-  Future<CloudHttpResponse> postJson(
-    Uri url,
-    Map<String, Object?> body,
-  ) async {
+  Future<CloudHttpResponse> postJson(Uri url, Map<String, Object?> body) async {
     final CloudHttpResponse first = await _postOnce(url, body);
     // 2.51.44：https 地址握手失败时同址换 http 再试一次（用户把中继地址
     // 改成了裸 IP 的 http://，设置里可能还留着 https:// 前缀）。
@@ -107,9 +105,7 @@ class IoCloudHttpTransport implements CloudHttpTransport {
   ) async {
     final HttpClient http = HttpClient()..connectionTimeout = timeout;
     try {
-      final HttpClientRequest req = await http
-          .postUrl(url)
-          .timeout(timeout);
+      final HttpClientRequest req = await http.postUrl(url).timeout(timeout);
       req.headers.contentType = ContentType.json;
       req.add(utf8.encode(jsonEncode(body)));
       final HttpClientResponse res = await req.close().timeout(timeout);
@@ -213,7 +209,9 @@ class WsCloudSocket implements CloudSocket {
     if (ws == null) return;
     try {
       await ws.close(WebSocketStatus.normalClosure, 'bye');
-    } catch (e) { ignoreError(e); }
+    } catch (e) {
+      ignoreError(e);
+    }
   }
 }
 
@@ -258,6 +256,9 @@ String cloudRoomCode(String raw) => raw.trim().toLowerCase();
 /// 规范化中继地址：去空格 / 去尾斜杠；空串保持空（= 未配置）。
 String normalizeCloudBase(String raw) {
   var s = raw.trim();
+  if (RegExp(r'^(?:http://)?203\.0\.113\.10(?:/room)?/*$').hasMatch(s)) {
+    return 'http://203.0.113.10/room';
+  }
   while (s.endsWith('/')) {
     s = s.substring(0, s.length - 1);
   }
@@ -319,7 +320,9 @@ String cloudWsUrl(
   if (b.isEmpty) b = '';
   final Uri u = Uri.parse(b);
   // https / wss 都产出 wss；http / ws 产出 ws（wss 不再被误降级）。
-  final String scheme = (u.scheme == 'https' || u.scheme == 'wss') ? 'wss' : 'ws';
+  final String scheme = (u.scheme == 'https' || u.scheme == 'wss')
+      ? 'wss'
+      : 'ws';
   String basePath = u.path;
   while (basePath.endsWith('/')) {
     basePath = basePath.substring(0, basePath.length - 1);
@@ -336,11 +339,7 @@ String cloudWsUrl(
     host: u.host,
     port: u.hasPort ? u.port : null,
     path: '$basePath/ws',
-    queryParameters: <String, String>{
-      'code': code,
-      't': token,
-      'd': d,
-    },
+    queryParameters: <String, String>{'code': code, 't': token, 'd': d},
   ).toString();
 }
 
@@ -422,6 +421,7 @@ class CloudRoomHostLink {
   bool _lastAllowSpectate = true;
 
   /// cid → seat（中继给的投递地址 → 应用层座位）。
+  final _seenActs = <String, Set<String>>{};
   final Map<String, String> _seatOfCid = <String, String>{};
   final Map<String, String> _cidOfSeat = <String, String>{};
 
@@ -439,7 +439,9 @@ class CloudRoomHostLink {
     final String status = jsStr(meta['status'] ?? '');
     final String name = jsStr(meta['name'] ?? '');
     final int members = asList(host.state['members'])
-        .where((Object? m) => jsStr(asMap(m)['role'] ?? '') != RoomRole.spectator)
+        .where(
+          (Object? m) => jsStr(asMap(m)['role'] ?? '') != RoomRole.spectator,
+        )
         .length;
     final String sig = '$status|$name|$members';
     final int now = DateTime.now().millisecondsSinceEpoch;
@@ -492,11 +494,7 @@ class CloudRoomHostLink {
     final String code = jsStr(res.json['code'] ?? '');
     final String token = jsStr(res.json['hostToken'] ?? '');
     if (code.isEmpty || token.isEmpty) {
-      return CloudHostStart(
-        ok: false,
-        base: cleanBase,
-        error: '中继返回的房间信息不完整',
-      );
+      return CloudHostStart(ok: false, base: cleanBase, error: '中继返回的房间信息不完整');
     }
     return CloudHostStart(
       ok: true,
@@ -522,54 +520,61 @@ class CloudRoomHostLink {
     }
     _starting = true;
     try {
-    _lastName = name;
-    _lastKpName = kpName;
-    _lastMaxPlayers = maxPlayers;
-    _lastAllowSpectate = allowSpectate;
-    if (code.isEmpty || hostToken.isEmpty) {
-      final CloudHostStart reg = await registerRoom(
-        base: base,
-        name: name,
-        kpName: kpName,
-        maxPlayers: maxPlayers,
-        allowSpectate: allowSpectate,
-      );
-      if (!reg.ok) return reg;
-      code = reg.code;
-      hostToken = reg.token;
-      _wsBase = reg.wsBase;
-    }
-    final waiter = Completer<CloudHostStart>();
-    _ready = waiter;
-    _socket.onText = _onText;
-    _socket.onClosed = _onClosed;
-    try {
-      await _socket.connect(
-        cloudWsUrl(_wsBase.isEmpty ? base : _wsBase,
+      _lastName = name;
+      _lastKpName = kpName;
+      _lastMaxPlayers = maxPlayers;
+      _lastAllowSpectate = allowSpectate;
+      if (code.isEmpty || hostToken.isEmpty) {
+        final CloudHostStart reg = await registerRoom(
+          base: base,
+          name: name,
+          kpName: kpName,
+          maxPlayers: maxPlayers,
+          allowSpectate: allowSpectate,
+        );
+        if (!reg.ok) return reg;
+        code = reg.code;
+        hostToken = reg.token;
+        _wsBase = reg.wsBase;
+      }
+      final waiter = Completer<CloudHostStart>();
+      _ready = waiter;
+      _socket.onText = _onText;
+      _socket.onClosed = _onClosed;
+      try {
+        await _socket.connect(
+          cloudWsUrl(
+            _wsBase.isEmpty ? base : _wsBase,
             code: code,
             token: hostToken,
-            deviceId: deviceId.isNotEmpty ? deviceId : ensureCloudDeviceId()),
+            deviceId: deviceId.isNotEmpty ? deviceId : ensureCloudDeviceId(),
+          ),
+        );
+      } catch (e) {
+        _ready = null;
+        return CloudHostStart(
+          ok: false,
+          code: code,
+          base: base,
+          error: '连不上中继：$e',
+        );
+      }
+      final CloudHostStart ok = await waiter.future.timeout(
+        const Duration(seconds: 8),
+        onTimeout: () => CloudHostStart(
+          ok: false,
+          code: code,
+          base: base,
+          error: '中继没有回应（房间已登记，但实时通道没连上）',
+        ),
       );
-    } catch (e) {
       _ready = null;
-      return CloudHostStart(ok: false, code: code, base: base, error: '连不上中继：$e');
-    }
-    final CloudHostStart ok = await waiter.future.timeout(
-      const Duration(seconds: 8),
-      onTimeout: () => CloudHostStart(
-        ok: false,
-        code: code,
-        base: base,
-        error: '中继没有回应（房间已登记，但实时通道没连上）',
-      ),
-    );
-    _ready = null;
-    _started = ok.ok;
-    if (ok.ok) _retryAttempt = 0;
-    // ★ 连上之后立刻上报一次房间状态：中继只在收到 `hub.meta` 时才更新
-    //   目录里的 status / last_seen，否则房间会永远显示「招募中」。
-    if (ok.ok) _publishMetaIfChanged(force: true);
-    return ok;
+      _started = ok.ok;
+      if (ok.ok) _retryAttempt = 0;
+      // ★ 连上之后立刻上报一次房间状态：中继只在收到 `hub.meta` 时才更新
+      //   目录里的 status / last_seen，否则房间会永远显示「招募中」。
+      if (ok.ok) _publishMetaIfChanged(force: true);
+      return ok;
     } finally {
       _starting = false;
     }
@@ -583,7 +588,13 @@ class CloudRoomHostLink {
       // ★ 红线：只发 SendPlan.toJson()（已按 vis/to 脱敏）
       final String text = jsonEncode(p.msg.toJson());
       if (p.to == '*') {
-        _send(<String, Object?>{'k': 'hub.broadcast', 'text': text});
+        if(host.isDnd){
+          for(final cid in _seatOfCid.keys.toList()){
+            _send({'k':'hub.send','cid':cid,'text':text});
+          }
+        }else{
+          _send(<String, Object?>{'k': 'hub.broadcast', 'text': text});
+        }
       } else {
         final String? cid = _cidOfSeat[p.to];
         if (cid == null) continue; // 这个座位还没连上中继
@@ -596,17 +607,14 @@ class CloudRoomHostLink {
   void kickPeer(String seat) {
     final String? cid = _cidOfSeat[seat];
     if (cid == null) return;
-    _send(<String, Object?>{
-      'k': 'hub.close',
-      'cid': cid,
-      'text': '你已被房主移出房间',
-    });
+    _send(<String, Object?>{'k': 'hub.close', 'cid': cid, 'text': '你已被房主移出房间'});
   }
 
   Future<void> stop() async {
     if (_disposed) return;
     _disposed = true;
     _started = false;
+    _resetDndPeers();
     _retryTimer?.cancel();
     _retryTimer = null;
     _socket.onText = null;
@@ -629,16 +637,17 @@ class CloudRoomHostLink {
       case 'host.ok':
         final w = _ready;
         if (w != null && !w.isCompleted) {
-          w.complete(CloudHostStart(
-            ok: true,
-            code: code,
-            wsBase: _wsBase,
-            base: base,
-          ));
+          w.complete(
+            CloudHostStart(ok: true, code: code, wsBase: _wsBase, base: base),
+          );
         }
         return;
       case 'peer.open':
-        _onPeerOpen(msg);
+        if(host.isDnd){
+          _challenge(msg);
+        }else{
+          _onPeerOpen(msg);
+        }
         return;
       case 'peer.close':
         _onPeerClose(msg);
@@ -653,9 +662,12 @@ class CloudRoomHostLink {
 
   void _onClosed() {
     _started = false;
+    _resetDndPeers();
     final w = _ready;
     if (w != null && !w.isCompleted) {
-      w.complete(CloudHostStart(ok: false, code: code, base: base, error: '连接被关闭'));
+      w.complete(
+        CloudHostStart(ok: false, code: code, base: base, error: '连接被关闭'),
+      );
     }
     _scheduleReconnect();
   }
@@ -665,55 +677,67 @@ class CloudRoomHostLink {
     if (_disposed || _retryTimer != null || code.isEmpty) return;
     final int attempt = _retryAttempt++;
     const List<int> waits = <int>[1000, 2000, 4000, 8000, 16000, 30000];
-    _retryTimer = Timer(Duration(milliseconds: waits[attempt.clamp(0, waits.length - 1)]), () async {
-      _retryTimer = null;
-      if (_disposed) return;
-      final CloudHostStart r = await start(
-        name: _lastName,
-        kpName: _lastKpName,
-        maxPlayers: _lastMaxPlayers,
-        allowSpectate: _lastAllowSpectate,
-      );
-      if (r.ok) {
-        _retryAttempt = 0;
-        _publishMetaIfChanged(force: true);
-      } else if (!_disposed) {
-        _scheduleReconnect();
+    _retryTimer = Timer(
+      Duration(milliseconds: waits[attempt.clamp(0, waits.length - 1)]),
+      () async {
+        _retryTimer = null;
+        if (_disposed) return;
+        final CloudHostStart r = await start(
+          name: _lastName,
+          kpName: _lastKpName,
+          maxPlayers: _lastMaxPlayers,
+          allowSpectate: _lastAllowSpectate,
+        );
+        if (r.ok) {
+          _retryAttempt = 0;
+          _publishMetaIfChanged(force: true);
+        } else if (!_disposed) {
+          _scheduleReconnect();
+        }
+      },
+    );
+  }
+
+  final _waiting=<String,({String challenge,Map<String,Object?> peer,Timer timer})>{};
+  int _ticket=0;
+  void _resetDndPeers(){
+    for(final pending in _waiting.values){pending.timer.cancel();}
+    _waiting.clear();
+    for(final seat in _cidOfSeat.keys.toList()){host.detachPeer(seat);}
+    _seatOfCid.clear();
+    _cidOfSeat.clear();
+  }
+
+  void _challenge(Map<String,Object?> msg){
+    final cid=jsStr(msg['cid']??'');
+    if(cid.isEmpty)return;
+    final previous=_seatOfCid.remove(cid);
+    if(previous!=null) _cidOfSeat.remove(previous);
+    _waiting.remove(cid)?.timer.cancel();
+    final challenge='${++_ticket}-${host.now()}';
+    final timer=Timer(const Duration(seconds:6),(){
+      if(_waiting.remove(cid)!=null){
+        _send({'k':'hub.close','cid':cid,'text':'请升级至支持 D&D 5E 的版本'});
       }
     });
+    _waiting[cid]=(challenge:challenge,peer:msg,timer:timer);
+    _send({'k':'hub.send','cid':cid,'text':jsonEncode({
+      'k':'dnd.challenge','capability':RoomModule.capability,'challenge':challenge,
+    })});
   }
 
   void _onPeerOpen(Map<String, Object?> msg) {
     final String cid = jsStr(msg['cid'] ?? '');
-    String seat = jsStr(msg['seat'] ?? '');
-    if (cid.isEmpty) return;
-    // ★ P16 P-1(a) 按 cid 稳定复用：同一设备重连（即使中继这次给的
-    //   seat 不同 / 为空，或旧座仍是 online 幽灵）都归一到该 cid 之前的
-    //   旧座，避免「只修局域网、云端仍出现 2 个玩家」。
-    //   先查中继自己的 cid→seat 映射，再查权威端花名册里同 cid 的成员。
-    String bound = _seatOfCid[cid] ?? '';
-    if (bound.isEmpty) {
-      for (final s in host.roster.order) {
-        final m = host.roster.bySeat[s];
-        if (m != null && jsStr(m['cid']) == cid) {
-          bound = s;
-          break;
-        }
-      }
-    }
-    if (bound.isNotEmpty) seat = bound;
-    if (seat.isEmpty) return;
-    // ★ 2.51.8 审计 P2：先 attachPeer，被拒的连接不得写入 cid↔seat 映射
-    //   （旧实现先登记再拒绝，被踢连接仍可按该 seat 路由）。
-    // ★ 「谁在房间里」仍然由权威端（room_model_host_core#attachPeer）说了算，
-    //   中继只是报告「有个连接来了」。rejoin（同座重连）不动 ready 状态。
+    // The relay assigns the stable seat. A cid is valid for one socket only.
+    final seat = jsStr(msg['seat'] ?? '');
+    if (cid.isEmpty || seat.isEmpty || seat == kHostSeat) return;
     final AttachPeerResult added = host.attachPeer(<String, Object?>{
       'seat': seat,
       'cid': cid, // ★ 传 cid：roster 记录 + attachPeer 幂等兜底
       'role': jsStr(msg['role'] ?? RoomRole.player),
       'nickname': jsStr(msg['nickname'] ?? seat),
       'at': 1,
-    });
+    }, relaySeat: true);
     if (added.rejected) {
       // 被踢过的座位 / 无效座位：直接让中继把这条连接关掉，别留个幽灵。
       _send(<String, Object?>{
@@ -725,6 +749,8 @@ class CloudRoomHostLink {
     }
     // attachPeer 可能把 seat 归一到别的旧座（cid 幂等兜底），以返回值为准。
     final String effective = added.seat.isNotEmpty ? added.seat : seat;
+    final previous = _cidOfSeat[effective];
+    if (previous != null && previous != cid) _seatOfCid.remove(previous);
     _seatOfCid[cid] = effective;
     _cidOfSeat[effective] = cid;
     // ★ 先算再发：`onPlans?.call(host.attachPeer(...))` 在 onPlans 为 null 时
@@ -740,31 +766,29 @@ class CloudRoomHostLink {
   }
 
   void _onPeerClose(Map<String, Object?> msg) {
-    final String seat = jsStr(msg['seat'] ?? '');
     final String cid = jsStr(msg['cid'] ?? '');
-    // ★ 重连接管（takeover）时中继先发新连接的 peer.open(newCid)，旧连接随后
-    //   才发 peer.close(oldCid)。若这里无条件按 cid 清映射，就会把**新**的
-    //   _cidOfSeat[seat] 删掉、并把刚回来的座位标成离线（表现为「重连后被踢」）。
-    //   所以只在「关掉的正是这个座位当前在用的 cid」时才摘除。
-    if (cid.isNotEmpty) {
-      final String? s = _seatOfCid.remove(cid);
-      if (s != null) {
-        final String live = _cidOfSeat[s] ?? '';
-        if (live == cid || live.isEmpty) _cidOfSeat.remove(s);
-      }
-    }
-    if (seat.isEmpty) return;
-    final String current = _cidOfSeat[seat] ?? '';
-    if (current.isNotEmpty && current != cid) {
-      // 该座位已经换了新连接（或 cid 未知）：不能把人标成离线。
-      return;
-    }
-    // 中继说这条连接没了：花名册只标记离线（他随时能重连回原座）。
+    _waiting.remove(cid)?.timer.cancel();
+    final seat = _seatOfCid.remove(cid);
+    if (seat == null || _cidOfSeat[seat] != cid) return;
+    _cidOfSeat.remove(seat);
     _emitPlans(host.detachPeer(seat));
   }
 
   void _onPeerMsg(Map<String, Object?> msg) {
     final String cid = jsStr(msg['cid'] ?? '');
+    final pending=_waiting[cid];
+    if(host.isDnd && pending!=null){
+      try{
+        final reply=jsonDecode(jsStr(msg['text']??''));
+        if(reply is Map && reply['k']=='dnd.accept' && reply['challenge']==pending.challenge &&
+            reply['capability']==RoomModule.capability){
+          pending.timer.cancel();
+          _waiting.remove(cid);
+          _onPeerOpen(pending.peer);
+        }
+      }on FormatException{return;}
+      return;
+    }
     final String seat = _seatOfCid[cid] ?? '';
     if (seat.isEmpty) return;
     final String text = jsStr(msg['text'] ?? '');
@@ -782,16 +806,21 @@ class CloudRoomHostLink {
         final d = frame.data ?? const <String, Object?>{};
         final op = jsStr(d['op'] ?? '');
         if (op.isEmpty) return;
-        _emitPlans(host.intent(seat, <String, Object?>{
-          'op': op,
-          'p': asMap(d['p']),
-        }));
+        if (!host.isDnd && (frame.kind == RoomFrameKind.act || op == RoomIntent.act)) {
+          final id = jsStr(d['id'] ?? '');
+          if (id.isNotEmpty) {
+            final seen = _seenActs.putIfAbsent(seat, () => <String>{});
+            if (!seen.add(id)) return;
+            if (seen.length > 512) seen.remove(seen.first);
+          }
+        }
+        _emitPlans(
+          host.intent(seat, <String, Object?>{'op': op, 'p': asMap(d['p'])}),
+        );
         return;
       case RoomFrameKind.sync:
         // ★ 先算（syncFor 是只读纯计算），再交给监听方。
-        _emitPlans(<SendPlan>[
-          SendPlan(seat, host.syncFor(seat)),
-        ]);
+        _emitPlans(<SendPlan>[SendPlan(seat, host.syncFor(seat))]);
         return;
       case RoomFrameKind.bye:
         _emitPlans(host.detachPeer(seat));
@@ -852,17 +881,19 @@ class CloudRoomClient {
     required this.code,
     this.role = RoomRole.player,
     this.nickname = '调查员',
+    this.supportsDnd=false,
     // ★ P20 M5：稳定设备标识（续玩时传凭据里的原值，保证 device_seats 命中
     //   → joinKind='reconnect'、复用原座）。空串时由 ensureCloudDeviceId() 兜底。
     this.deviceId = '',
     CloudSocket? socket,
-  })  : _socket = socket ?? cloudSocketFactory(),
-        client = RoomClient(seat: '', role: role);
+  }) : _socket = socket ?? cloudSocketFactory(),
+       client = RoomClient(seat: '', role: role);
 
   final String base;
   final String code;
   final String role;
   final String nickname;
+  final bool supportsDnd;
   final String deviceId;
   final CloudSocket _socket;
 
@@ -900,18 +931,15 @@ class CloudRoomClient {
     final String did = _effectiveDeviceId;
     final CloudHttpResponse res = await cloudHttp.postJson(
       cloudApiUri(base, '/api/rooms/$code/join'),
-      <String, Object?>{
-        'nickname': nickname,
-        'role': role,
-        'deviceId': did,
-      },
+      <String, Object?>{'nickname': nickname, 'role': role, 'deviceId': did},
     );
     if (_disposed) return const CloudJoinResult(ok: false, error: '已关闭');
     if (!res.ok) {
-      return CloudJoinResult(
-        ok: false,
-        error: _joinError(res),
-      );
+      return CloudJoinResult(ok: false, error: _joinError(res));
+    }
+    final assignedRole = res.json['role'];
+    if ((assignedRole != null && assignedRole != role) || role == RoomRole.kp) {
+      return const CloudJoinResult(ok: false, error: '设备已绑定其他身份，请按原身份加入');
     }
     final String token = jsStr(res.json['mtoken'] ?? '');
     // ★ P20 M5：服务端 joinKind（'reconnect' | 'new'）—— F7 判据。
@@ -951,28 +979,40 @@ class CloudRoomClient {
   }
 
   void sendIntent(String op, Map<String, Object?> p) {
-    _send(jsonEncode(RoomFrame(RoomFrameKind.intent, <String, Object?>{
-      'op': op,
-      'p': p,
-    }).toJson()));
+    _send(
+      jsonEncode(
+        RoomFrame(RoomFrameKind.intent, <String, Object?>{
+          'op': op,
+          'p': p,
+        }).toJson(),
+      ),
+    );
   }
 
   void sendAct(String action, Map<String, Object?> p) {
     final inner = <String, Object?>{...p, 'op': action};
-    _send(jsonEncode(RoomFrame(RoomFrameKind.act, <String, Object?>{
-      'op': RoomIntent.act,
-      // P2-22：同 lan_client，重连重发同 id 时服务端去重。
-      'id': 'c${++_actSeq}-${DateTime.now().microsecondsSinceEpoch}',
-      'p': inner,
-    }).toJson()));
+    _send(
+      jsonEncode(
+        RoomFrame(RoomFrameKind.act, <String, Object?>{
+          'op': RoomIntent.act,
+          // P2-22：同 lan_client，重连重发同 id 时服务端去重。
+          'id': 'c${++_actSeq}-${DateTime.now().microsecondsSinceEpoch}',
+          'p': inner,
+        }).toJson(),
+      ),
+    );
   }
 
   int _actSeq = 0;
 
   void requestSync() {
-    _send(jsonEncode(RoomFrame(RoomFrameKind.sync, <String, Object?>{
-      'lastSeq': client.lastSeq,
-    }).toJson()));
+    _send(
+      jsonEncode(
+        RoomFrame(RoomFrameKind.sync, <String, Object?>{
+          'lastSeq': client.lastSeq,
+        }).toJson(),
+      ),
+    );
   }
 
   Future<void> dispose() async {
@@ -997,9 +1037,26 @@ class CloudRoomClient {
       return;
     }
     final String k = jsStr(msg['k'] ?? '');
+    if(k=='dnd.challenge'){
+      if(supportsDnd && msg['capability']==RoomModule.capability){
+        _socket.send(jsonEncode({'k':'dnd.accept','challenge':msg['challenge'],'capability':RoomModule.capability}));
+      }else{
+        final w=_ready;
+        if(w!=null&&!w.isCompleted) w.complete(const CloudJoinResult(ok:false,error:'请使用支持 D&D 5E 房间的版本'));
+      }
+      return;
+    }
     if (k == 'ready') {
       final String assigned = jsStr(msg['seat'] ?? '');
-      if (assigned.isNotEmpty && assigned != seat) {
+      if (assigned.isEmpty || assigned == kHostSeat || (msg['role'] != null && msg['role'] != role) ||
+          (seat.isNotEmpty && assigned != seat)) {
+        final pending = _ready;
+        if (pending != null && !pending.isCompleted) {
+          pending.complete(const CloudJoinResult(ok: false, error: '重连身份或座位与原记录不符'));
+        }
+        return;
+      }
+      if (assigned != seat) {
         seat = assigned;
         client = RoomClient(seat: seat, role: role);
       }
@@ -1036,17 +1093,20 @@ class CloudRoomClient {
     if (_disposed || _retryTimer != null) return;
     final int attempt = _retryAttempt++;
     const List<int> waits = <int>[1000, 2000, 4000, 8000, 16000, 30000];
-    _retryTimer = Timer(Duration(milliseconds: waits[attempt.clamp(0, waits.length - 1)]), () async {
-      _retryTimer = null;
-      if (_disposed) return;
-      final CloudJoinResult r = await connect();
-      if (r.ok) {
-        _retryAttempt = 0;
-        requestSync();
-      } else if (!_disposed) {
-        _scheduleReconnect();
-      }
-    });
+    _retryTimer = Timer(
+      Duration(milliseconds: waits[attempt.clamp(0, waits.length - 1)]),
+      () async {
+        _retryTimer = null;
+        if (_disposed) return;
+        final CloudJoinResult r = await connect();
+        if (r.ok) {
+          _retryAttempt = 0;
+          requestSync();
+        } else if (!_disposed) {
+          _scheduleReconnect();
+        }
+      },
+    );
   }
 
   void _deliverText(String text) {

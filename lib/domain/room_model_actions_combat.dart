@@ -190,9 +190,12 @@ extension RoomHostActionsCombat on RoomHost {
     final Object? payloadCombat = finalTurn != uiTurn
         ? <String, Object?>{...newCombat, 'turn': finalTurn}
         : rawCombat;
-    pushInto(out, emit(RoomEvt.combat, <String, Object?>{
-      'combat': payloadCombat,
-    }, vis: RoomVis.public));
+    pushInto(
+      out,
+      emit(RoomEvt.combat, <String, Object?>{
+        'combat': payloadCombat,
+      }, vis: RoomVis.public),
+    );
 
     // ③ 移出战斗写一条 PUBLIC 游戏记录（走既有 sys → RoomEvt.log 广播）。
     if (removedIdx.isNotEmpty) {
@@ -260,29 +263,21 @@ extension RoomHostActionsCombat on RoomHost {
     final out = <SendPlan>[];
     var pool = asList(p['actors']);
     final idsRaw = p['actorIds'];
-    final ids = idsRaw is List
-        ? idsRaw.map(jsStr).toList()
-        : null;
+    final ids = idsRaw is List ? idsRaw.map(jsStr).toList() : null;
     if (ids != null && ids.isNotEmpty) {
-      pool = pool
-          .where((a) {
-            final m = asMap(a);
-            return m['kind'] == 'pc' || ids.contains(jsStr(m['id']));
-          })
-          .toList();
+      pool = pool.where((a) {
+        final m = asMap(a);
+        return m['kind'] == 'pc' || ids.contains(jsStr(m['id']));
+      }).toList();
     }
     final pcSeatsRaw = p['pcSeats'];
-    final pcSeats = pcSeatsRaw is List
-        ? pcSeatsRaw.map(jsStr).toList()
-        : null;
+    final pcSeats = pcSeatsRaw is List ? pcSeatsRaw.map(jsStr).toList() : null;
     if (pcSeats != null) {
-      pool = pool
-          .where((a) {
-            final m = asMap(a);
-            if (m['kind'] != 'pc') return true;
-            return pcSeats.contains(jsStr(m['seat']));
-          })
-          .toList();
+      pool = pool.where((a) {
+        final m = asMap(a);
+        if (m['kind'] != 'pc') return true;
+        return pcSeats.contains(jsStr(m['seat']));
+      }).toList();
     }
     // 撕卡角色不能参战。
     final rippedSkipped = <String>[];
@@ -298,8 +293,10 @@ extension RoomHostActionsCombat on RoomHost {
       return true;
     }).toList();
     if (rippedSkipped.isNotEmpty) {
-      pushInto(out, sysTo(kHostSeat,
-          '已跳过已撕卡的角色（死亡/永久疯狂，不能参战）：${rippedSkipped.join('、')}'));
+      pushInto(
+        out,
+        sysTo(kHostSeat, '已跳过已撕卡的角色（死亡/永久疯狂，不能参战）：${rippedSkipped.join('、')}'),
+      );
     }
 
     final brief = <Object?>[];
@@ -309,7 +306,8 @@ extension RoomHostActionsCombat on RoomHost {
         'id': a['id'],
         'name': a['name'],
         'dex': a['dex'],
-        'readyFirearm': jsTruthy(a['readyFirearm']) ||
+        'readyFirearm':
+            jsTruthy(a['readyFirearm']) ||
             jsTruthy(a['ready']) ||
             jsTruthy(a['preparedFirearm']),
         'actionsPerRound': a['actionsPerRound'],
@@ -336,19 +334,18 @@ extension RoomHostActionsCombat on RoomHost {
     for (final oRaw in asList(ordered['order'])) {
       final o = asMap(oRaw);
       final a = byId[jsStr(o['id'])] ?? <String, Object?>{};
-      final fallback =
-          localById[jsStr(o['id'])] ?? const <String, Object?>{};
+      final fallback = localById[jsStr(o['id'])] ?? const <String, Object?>{};
       // 缺键才从候选池同 id 原值补全；有键时取值与旧口径完全一致
       // （A:apply:combat.start 等 oracle 逐字段契约保持不变）。
-      final hp =
-          a['hp'] != null ? raNum(a['hp'], 0) : raNum(fallback['hp'], 0);
+      final hp = a['hp'] != null ? raNum(a['hp'], 0) : raNum(fallback['hp'], 0);
       final hpMax = a['hpMax'] != null
           ? raNum(a['hpMax'], hp)
           : raNum(fallback['hpMax'], hp);
       final armor = a['armor'] ?? fallback['armor'];
-      final actions = raNum(o['totalSlots'],
-          raNum(a['actionsPerRound'], 1) > 1 ? raNum(a['actionsPerRound'], 1) : 1)
-          .toInt();
+      final actions = raNum(
+        o['totalSlots'],
+        raNum(a['actionsPerRound'], 1) > 1 ? raNum(a['actionsPerRound'], 1) : 1,
+      ).toInt();
       if (actions < 1) continue;
       final slotNo = raNum(o['slot'], 1).toInt();
       slots.add(<String, Object?>{
@@ -387,9 +384,11 @@ extension RoomHostActionsCombat on RoomHost {
         //   ⚠️ 放槽顶层，绝不写进下面的 `public` 子袋（那是已裁剪的公开袋）。
         if (a.containsKey('visibleToPlayers') ||
             fallback.containsKey('visibleToPlayers'))
-          'visibleToPlayers': jsTruthy(a.containsKey('visibleToPlayers')
-              ? a['visibleToPlayers']
-              : fallback['visibleToPlayers']),
+          'visibleToPlayers': jsTruthy(
+            a.containsKey('visibleToPlayers')
+                ? a['visibleToPlayers']
+                : fallback['visibleToPlayers'],
+          ),
       });
     }
     final combat = <String, Object?>{
@@ -404,13 +403,19 @@ extension RoomHostActionsCombat on RoomHost {
     asMap(state['meta']).remove('fireRound');
     stampAllPcSlots();
     asMap(state['meta'])['mode'] = RoomMode.combat;
-    pushInto(out, emit(RoomEvt.status, <String, Object?>{
-      'status': asMap(state['meta'])['status'],
-      'mode': RoomMode.combat,
-    }, vis: RoomVis.public));
-    pushInto(out, emit(RoomEvt.combat, <String, Object?>{
-      'combat': roomClone(combat),
-    }, vis: RoomVis.public));
+    pushInto(
+      out,
+      emit(RoomEvt.status, <String, Object?>{
+        'status': asMap(state['meta'])['status'],
+        'mode': RoomMode.combat,
+      }, vis: RoomVis.public),
+    );
+    pushInto(
+      out,
+      emit(RoomEvt.combat, <String, Object?>{
+        'combat': roomClone(combat),
+      }, vis: RoomVis.public),
+    );
     pushInto(out, sys('进入战斗：共 ${slots.length} 个行动槽'));
     return out;
   }
@@ -423,9 +428,12 @@ extension RoomHostActionsCombat on RoomHost {
       actor['id'] = 'x$localSeq';
     }
     final out = <SendPlan>[];
-    pushInto(out, emit(RoomEvt.actor, <String, Object?>{
-      'actor': roomClone(actor),
-    }, vis: RoomVis.public));
+    pushInto(
+      out,
+      emit(RoomEvt.actor, <String, Object?>{
+        'actor': roomClone(actor),
+      }, vis: RoomVis.public),
+    );
     pushInto(out, sys('KP 更新了战斗单位「${actor['name'] ?? ''}」'));
     return out;
   }
@@ -434,8 +442,7 @@ extension RoomHostActionsCombat on RoomHost {
   List<SendPlan> combatEnqueue(Map<String, Object?> p) {
     final out = <SendPlan>[];
     if (state['combat'] is! Map) {
-      pushInto(out, sysTo(kHostSeat,
-          '当前不在战斗中，无法把单位加入战斗（请先开始战斗）'));
+      pushInto(out, sysTo(kHostSeat, '当前不在战斗中，无法把单位加入战斗（请先开始战斗）'));
       return out;
     }
     final c = asMap(state['combat']);
@@ -554,21 +561,35 @@ extension RoomHostActionsCombat on RoomHost {
       added.add(actorName);
     }
     if (added.isEmpty) {
-      pushInto(out, sysTo(kHostSeat, skippedRipped.isNotEmpty
-          ? '「${skippedRipped.join('」「')}」已撕卡（死亡/永久疯狂），不能加入战斗'
-          : '没有可加入战斗的目标（已在队列中的会被跳过）'));
+      pushInto(
+        out,
+        sysTo(
+          kHostSeat,
+          skippedRipped.isNotEmpty
+              ? '「${skippedRipped.join('」「')}」已撕卡（死亡/永久疯狂），不能加入战斗'
+              : '没有可加入战斗的目标（已在队列中的会被跳过）',
+        ),
+      );
       return out;
     }
     if (skippedRipped.isNotEmpty) {
-      pushInto(out, sysTo(kHostSeat,
-          '已跳过已撕卡的角色（死亡/永久疯狂，不能加入战斗）：${skippedRipped.join('、')}'));
+      pushInto(
+        out,
+        sysTo(
+          kHostSeat,
+          '已跳过已撕卡的角色（死亡/永久疯狂，不能加入战斗）：${skippedRipped.join('、')}',
+        ),
+      );
     }
     stampAllPcSlots();
-    pushInto(out, emit(RoomEvt.turnstate, <String, Object?>{
-      'turn': c['turn'],
-      'round': c['round'],
-      'order': order,
-    }, vis: RoomVis.public));
+    pushInto(
+      out,
+      emit(RoomEvt.turnstate, <String, Object?>{
+        'turn': c['turn'],
+        'round': c['round'],
+        'order': order,
+      }, vis: RoomVis.public),
+    );
     pushInto(out, sys('KP 把「${added.join('」「')}」加入了战斗'));
     return out;
   }
@@ -600,44 +621,65 @@ extension RoomHostActionsCombat on RoomHost {
     if (p['state'] != null) pub['state'] = p['state'];
     pub['down'] = raNum(pub['hp'], 0) <= 0;
     // 2.51.8 审计 F-04：同 actorId 的所有行动槽同步同一份 HP。
-    final int syncN = _syncActorSlotsHp(jsStr(slot['actorId'] ?? slot['id']),
-        raNum(pub['hp'], 0), jsTruthy(pub['down']),
-        p['state'] == null ? null : jsStr(p['state']));
-    pushInto(out, emit(RoomEvt.actor, <String, Object?>{
-      'actor': roomClone(slot),
-    }, vis: RoomVis.public));
+    final int syncN = _syncActorSlotsHp(
+      jsStr(slot['actorId'] ?? slot['id']),
+      raNum(pub['hp'], 0),
+      jsTruthy(pub['down']),
+      p['state'] == null ? null : jsStr(p['state']),
+    );
+    pushInto(
+      out,
+      emit(RoomEvt.actor, <String, Object?>{
+        'actor': roomClone(slot),
+      }, vis: RoomVis.public),
+    );
     if (syncN > 1) {
-      pushInto(out, emit(RoomEvt.turnstate, <String, Object?>{
-        'turn': c['turn'],
-        'round': c['round'],
-        'order': order,
-      }, vis: RoomVis.public));
+      pushInto(
+        out,
+        emit(RoomEvt.turnstate, <String, Object?>{
+          'turn': c['turn'],
+          'round': c['round'],
+          'order': order,
+        }, vis: RoomVis.public),
+      );
     }
     if (jsTruthy(slot['seat'])) {
       final victim = roster.get(jsStr(slot['seat']));
       if (victim != null) {
-        out.addAll(applyHpChange(victim, -dmg, '战斗伤害', <String, Object?>{
-          'base': <String, Object?>{
-            'maxHP': raNum(pub['hpMax'], beforeHp > 0 ? beforeHp : 1),
-            'currentHP': beforeHp,
-          },
-        }));
+        out.addAll(
+          applyHpChange(victim, -dmg, '战斗伤害', <String, Object?>{
+            'base': <String, Object?>{
+              'maxHP': raNum(pub['hpMax'], beforeHp > 0 ? beforeHp : 1),
+              'currentHP': beforeHp,
+            },
+          }),
+        );
         final vhp = raMemberStatusValue(victim, 'currentHP');
         if (vhp != null) pub['hp'] = vhp;
         out.addAll(syncBodyToCombatSlot(victim));
       } else {
-        out.addAll(stateApply(jsStr(slot['seat']), <String, Object?>{
-          'status': <String, Object?>{'currentHP': raNum(pub['hp'], 0)},
-        }, <String, Object?>{'reason': '战斗伤害'}));
+        out.addAll(
+          stateApply(
+            jsStr(slot['seat']),
+            <String, Object?>{
+              'status': <String, Object?>{'currentHP': raNum(pub['hp'], 0)},
+            },
+            <String, Object?>{'reason': '战斗伤害'},
+          ),
+        );
       }
     }
-    pushInto(out, emit(RoomEvt.log, <String, Object?>{
-      'seat': kHostSeat,
-      'text': '${jsStr(slot['name'] ?? '')} 受到 ${dmg.toInt()} 点伤害'
-          '${jsTruthy(p['summary']) ? '（${jsStr(p['summary'])}）' : ''}',
-      'at': now(),
-      'kind': 'damage',
-    }, vis: RoomVis.public));
+    pushInto(
+      out,
+      emit(RoomEvt.log, <String, Object?>{
+        'seat': kHostSeat,
+        'text':
+            '${jsStr(slot['name'] ?? '')} 受到 ${dmg.toInt()} 点伤害'
+            '${jsTruthy(p['summary']) ? '（${jsStr(p['summary'])}）' : ''}',
+        'at': now(),
+        'kind': 'damage',
+      }, vis: RoomVis.public),
+    );
     return out;
   }
 
@@ -654,19 +696,18 @@ extension RoomHostActionsCombat on RoomHost {
     final cur = turn >= 0 && turn < order.length
         ? asMap(order[turn])
         : <String, Object?>{};
-    if (seat != kHostSeat &&
-        (cur['seat'] != seat || jsTruthy(cur['done']))) {
-      pushInto(out, sysTo(seat,
-          jsTruthy(cur['done']) ? '你本回合已经行动过了' : '还没轮到你行动'));
+    if (seat != kHostSeat && (cur['seat'] != seat || jsTruthy(cur['done']))) {
+      pushInto(
+        out,
+        sysTo(seat, jsTruthy(cur['done']) ? '你本回合已经行动过了' : '还没轮到你行动'),
+      );
       return out;
     }
     var tSlot = <String, Object?>{};
     for (final sRaw in order) {
       if (asMap(sRaw)['actorId'] == p['targetId']) tSlot = asMap(sRaw);
     }
-    if (seat != kHostSeat &&
-        tSlot.isNotEmpty &&
-        tSlot['kind'] != 'monster') {
+    if (seat != kHostSeat && tSlot.isNotEmpty && tSlot['kind'] != 'monster') {
       pushInto(out, sysTo(seat, '只能攻击怪物/NPC，不能攻击队友'));
       return out;
     }
@@ -692,18 +733,26 @@ extension RoomHostActionsCombat on RoomHost {
         ? roster.get(jsStr(tSlot['seat']))
         : null;
     // 2.51.8 审计 F-01：非 KP 的基准值一律以角色卡为准，客户端 base 只允许 KP 覆盖。
-    final attackValue =
-        skillBaseOf(aMem, p['skill'], isKpAct ? (p['base'] ?? 50) : null);
+    final attackValue = skillBaseOf(
+      aMem,
+      p['skill'],
+      isKpAct ? (p['base'] ?? 50) : null,
+    );
     if (attackValue == null && !isKpAct) {
       // 2026-12-09 审计 P1-6：卡上查不到技能时必须明确拒绝，
       // 不能静默按 50% 结算（旧实现 `?? 50`）。
-      pushInto(out, sysTo(seat, '你的角色卡里查不到「${cleanText(p['skill'], 40)}」，无法攻击'));
+      pushInto(
+        out,
+        sysTo(seat, '你的角色卡里查不到「${cleanText(p['skill'], 40)}」，无法攻击'),
+      );
       return out;
     }
-    final defenseValue = skillBaseOf(
-            tMem,
-            jsTruthy(p['defenseSkill']) ? p['defenseSkill'] : '闪避',
-            isKpAct ? (p['defenseBase'] ?? 25) : null) ??
+    final defenseValue =
+        skillBaseOf(
+          tMem,
+          jsTruthy(p['defenseSkill']) ? p['defenseSkill'] : '闪避',
+          isKpAct ? (p['defenseBase'] ?? 25) : null,
+        ) ??
         25;
     final aPub = asMap(aSlot['public']);
     var aHp = raNum(aPub['hp'], raNum(aSlot['hp'], 0));
@@ -722,8 +771,9 @@ extension RoomHostActionsCombat on RoomHost {
       if (st['maxHP'] != null) tMaxHp = raNum(st['maxHP'], tMaxHp);
     }
     // ---- 2026-12-08 审计 P1-3：非 KP 的伤害式 / DB / 贯穿一律以角色卡武器为准 ----
-    final sheetWeapon =
-        isKpAct ? null : _sheetWeaponOf(aMem, p['skill'], p['weaponName']);
+    final sheetWeapon = isKpAct
+        ? null
+        : _sheetWeaponOf(aMem, p['skill'], p['weaponName']);
     final weaponDmg = sheetWeapon == null
         ? null
         : raWeaponDamageExpr(cleanText(sheetWeapon['damage'], 20), rules);
@@ -768,8 +818,8 @@ extension RoomHostActionsCombat on RoomHost {
             ? cleanText(p['skill'], 30)
             : '格斗',
         'value': raNum(attackValue, 50),
-        'ranged': jsTruthy(p['ranged']) ||
-            jsTruthy(asMap(p['attack'])['ranged']),
+        'ranged':
+            jsTruthy(p['ranged']) || jsTruthy(asMap(p['attack'])['ranged']),
       },
       'defense': <String, Object?>{
         'name': cleanText(p['defenseSkill'], 30).isNotEmpty
@@ -809,11 +859,8 @@ extension RoomHostActionsCombat on RoomHost {
       'attackerMaxHP': aMaxHp,
       'attackerCurrentHP': aHp,
       'attackerMajorWound': jsTruthy(aPub['majorWound']),
-      'attackerArmor': <String, Object?>{
-        'value': raNum(aSlot['armor'], 0),
-      },
-      'ranged': jsTruthy(p['ranged']) ||
-          jsTruthy(asMap(p['attack'])['ranged']),
+      'attackerArmor': <String, Object?>{'value': raNum(aSlot['armor'], 0)},
+      'ranged': jsTruthy(p['ranged']) || jsTruthy(asMap(p['attack'])['ranged']),
       'rng': p['rng'] ?? rng,
     };
     final res = rules?.resolveAttack(args);
@@ -841,10 +888,11 @@ extension RoomHostActionsCombat on RoomHost {
         pub['down'] = raNum(pub['hp'], 0) <= 0;
         // 2.51.8 审计 F-04：同 actorId 的所有行动槽同步同一份 HP。
         final int syncN = _syncActorSlotsHp(
-            jsStr(victim['actorId'] ?? victim['id']),
-            raNum(pub['hp'], 0),
-            jsTruthy(pub['down']),
-            pub['state'] == null ? null : jsStr(pub['state']));
+          jsStr(victim['actorId'] ?? victim['id']),
+          raNum(pub['hp'], 0),
+          jsTruthy(pub['down']),
+          pub['state'] == null ? null : jsStr(pub['state']),
+        );
         final flags = asMap(res['flags']);
         if (res['flags'] is Map && flags['unknown'] != true) {
           if (flags['dead'] == true) {
@@ -857,34 +905,49 @@ extension RoomHostActionsCombat on RoomHost {
             pub['state'] = 'majorWound';
           }
         }
-        pushInto(out, emit(RoomEvt.actor, <String, Object?>{
-          'actor': roomClone(victim),
-        }, vis: RoomVis.public));
+        pushInto(
+          out,
+          emit(RoomEvt.actor, <String, Object?>{
+            'actor': roomClone(victim),
+          }, vis: RoomVis.public),
+        );
         if (syncN > 1) {
-          pushInto(out, emit(RoomEvt.turnstate, <String, Object?>{
-            'turn': c['turn'],
-            'round': c['round'],
-            'order': order,
-          }, vis: RoomVis.public));
+          pushInto(
+            out,
+            emit(RoomEvt.turnstate, <String, Object?>{
+              'turn': c['turn'],
+              'round': c['round'],
+              'order': order,
+            }, vis: RoomVis.public),
+          );
         }
         if (jsTruthy(victim['seat'])) {
           final vMem = roster.get(jsStr(victim['seat']));
           if (vMem != null) {
-            out.addAll(applyHpChange(vMem, -applied, '战斗受伤',
-                <String, Object?>{
-                  'base': <String, Object?>{
-                    'maxHP': raNum(pub['hpMax'],
-                        raNum(victim['hpMax'], before > 0 ? before : 1)),
-                    'currentHP': before,
-                  },
-                }));
+            out.addAll(
+              applyHpChange(vMem, -applied, '战斗受伤', <String, Object?>{
+                'base': <String, Object?>{
+                  'maxHP': raNum(
+                    pub['hpMax'],
+                    raNum(victim['hpMax'], before > 0 ? before : 1),
+                  ),
+                  'currentHP': before,
+                },
+              }),
+            );
             final vHp = raMemberStatusValue(vMem, 'currentHP');
             if (vHp != null) pub['hp'] = vHp;
             out.addAll(syncBodyToCombatSlot(vMem));
           } else {
-            out.addAll(stateApply(jsStr(victim['seat']), <String, Object?>{
-              'status': <String, Object?>{'currentHP': raNum(pub['hp'], 0)},
-            }, <String, Object?>{'reason': '战斗受伤'}));
+            out.addAll(
+              stateApply(
+                jsStr(victim['seat']),
+                <String, Object?>{
+                  'status': <String, Object?>{'currentHP': raNum(pub['hp'], 0)},
+                },
+                <String, Object?>{'reason': '战斗受伤'},
+              ),
+            );
           }
         }
       }
@@ -892,28 +955,41 @@ extension RoomHostActionsCombat on RoomHost {
         'name': cleanText(p['weaponName'], 40).isNotEmpty
             ? cleanText(p['weaponName'], 40)
             : (cleanText(p['skill'], 30).isNotEmpty
-                ? cleanText(p['skill'], 30)
-                : '武器'),
+                  ? cleanText(p['skill'], 30)
+                  : '武器'),
         'malfunction': cleanText(p['malfunction'], 8),
         'perRound': cleanText(p['perRound'], 12),
       };
-      applyMalfunction(out, seat, weapon,
-          raNum(asMap(res['attack'])['value'], 0),
-          jsTruthy(asMap(res['attack'])['critical']), p['malfType']);
-      pushInto(out, emit(RoomEvt.log, <String, Object?>{
-        'seat': seat,
-        'text': '$nick 发起攻击${jsTruthy(res['summary']) ? '：${jsStr(res['summary'])}' : ''}',
-        'at': now(),
-        'kind': 'attack',
-      }, vis: RoomVis.public));
+      applyMalfunction(
+        out,
+        seat,
+        weapon,
+        raNum(asMap(res['attack'])['value'], 0),
+        jsTruthy(asMap(res['attack'])['critical']),
+        p['malfType'],
+      );
+      pushInto(
+        out,
+        emit(RoomEvt.log, <String, Object?>{
+          'seat': seat,
+          'text':
+              '$nick 发起攻击${jsTruthy(res['summary']) ? '：${jsStr(res['summary'])}' : ''}',
+          'at': now(),
+          'kind': 'attack',
+        }, vis: RoomVis.public),
+      );
     } else {
       final r2 = asMap(p['result']);
-      pushInto(out, emit(RoomEvt.log, <String, Object?>{
-        'seat': seat,
-        'text': '$nick 发起攻击${jsTruthy(r2['summary']) ? '：${jsStr(r2['summary'])}' : ''}',
-        'at': now(),
-        'kind': 'attack',
-      }, vis: RoomVis.public));
+      pushInto(
+        out,
+        emit(RoomEvt.log, <String, Object?>{
+          'seat': seat,
+          'text':
+              '$nick 发起攻击${jsTruthy(r2['summary']) ? '：${jsStr(r2['summary'])}' : ''}',
+          'at': now(),
+          'kind': 'attack',
+        }, vis: RoomVis.public),
+      );
     }
     // 2026-12-09 审计 P1-9：攻击结算后标记本回合已行动，防止同一行动槽
     // 无限重复攻击（旧实现只有 nextTurn 才清/推进，done 从未被置 true）。
@@ -932,11 +1008,15 @@ extension RoomHostActionsCombat on RoomHost {
     bool isCritical,
     Object? kpType,
   ) {
-    final r = rules?.malfunctionOf(weapon, rollValue,
-        <String, Object?>{'critical': isCritical});
+    final r = rules?.malfunctionOf(weapon, rollValue, <String, Object?>{
+      'critical': isCritical,
+    });
     if (r == null || r['jammed'] != true) return;
-    final eff = rules?.malfunctionEffect(weapon,
-        cleanText(kpType, 12).isNotEmpty ? cleanText(kpType, 12) : null, rng);
+    final eff = rules?.malfunctionEffect(
+      weapon,
+      cleanText(kpType, 12).isNotEmpty ? cleanText(kpType, 12) : null,
+      rng,
+    );
     if (eff == null) return;
     final mem = roster.get(seat);
     final who = raNick(this, mem, seat);
@@ -957,40 +1037,55 @@ extension RoomHostActionsCombat on RoomHost {
         'by': 'kp',
         'at': now(),
       });
-      out.addAll(stateApply(seat, <String, Object?>{'tempStatus': tsList},
-          <String, Object?>{'reason': '武器故障：${jsStr(eff['label'])}'}));
+      out.addAll(
+        stateApply(
+          seat,
+          <String, Object?>{'tempStatus': tsList},
+          <String, Object?>{'reason': '武器故障：${jsStr(eff['label'])}'},
+        ),
+      );
       if (eff['destroyed'] == true) {
         final ws = List<Object?>.from(asList(sheet['weapons']));
         var marked = false;
         for (var i = 0; i < ws.length; i++) {
-          if (cleanText(asMap(ws[i])['name'], 40) == wname) {
-            ws[i] = <String, Object?>{
-              ...asMap(ws[i]),
-              'broken': true,
-            };
+          if (jsTruthy(weapon['weaponUid'])
+              ? asMap(ws[i])['weaponUid'] == weapon['weaponUid']
+              : cleanText(asMap(ws[i])['name'], 40) == wname) {
+            ws[i] = <String, Object?>{...asMap(ws[i]), 'broken': true};
             marked = true;
+            break;
           }
         }
         if (!marked) {
           ws.add(<String, Object?>{...weapon, 'broken': true});
         }
-        out.addAll(stateApply(seat, <String, Object?>{'weapons': ws},
-            <String, Object?>{'reason': '武器损坏：$wname'}));
+        out.addAll(
+          stateApply(
+            seat,
+            <String, Object?>{'weapons': ws},
+            <String, Object?>{'reason': '武器损坏：$wname'},
+          ),
+        );
         final dmg = raNum(eff['damage'], 0);
         if (dmg > 0) {
-          out.addAll(applyHpChange(mem, -dmg, '$wname 炸膛',
-              <String, Object?>{}));
+          out.addAll(
+            applyHpChange(mem, -dmg, '$wname 炸膛', <String, Object?>{}),
+          );
         }
       }
     }
-    pushInto(out, emit(RoomEvt.log, <String, Object?>{
-      'seat': seat,
-      'kind': 'attack',
-      'text': '$who 的 $wname ${jsStr(eff['label'])}${jsStr(eff['clearText'] ?? '')}'
-          '${eff['destroyed'] == true ? '，武器彻底损坏' : ''}'
-          '${raNum(eff['damage'], 0) > 0 ? '，$who 受 ${raNum(eff['damage'], 0).toInt()} 点伤害' : ''}',
-      'at': now(),
-    }, vis: RoomVis.public));
+    pushInto(
+      out,
+      emit(RoomEvt.log, <String, Object?>{
+        'seat': seat,
+        'kind': 'attack',
+        'text':
+            '$who 的 $wname ${jsStr(eff['label'])}${jsStr(eff['clearText'] ?? '')}'
+            '${eff['destroyed'] == true ? '，武器彻底损坏' : ''}'
+            '${raNum(eff['damage'], 0) > 0 ? '，$who 受 ${raNum(eff['damage'], 0).toInt()} 点伤害' : ''}',
+        'at': now(),
+      }, vis: RoomVis.public),
+    );
   }
 
   /// 战斗结束（旧版 :2965-2972）。
@@ -1004,13 +1099,19 @@ extension RoomHostActionsCombat on RoomHost {
     fireUsed.clear();
     asMap(state['meta']).remove('fireRound');
     asMap(state['meta'])['mode'] = RoomMode.exploration;
-    pushInto(out, emit(RoomEvt.combat, <String, Object?>{
-      'combat': null,
-    }, vis: RoomVis.public));
-    pushInto(out, emit(RoomEvt.status, <String, Object?>{
-      'status': asMap(state['meta'])['status'],
-      'mode': RoomMode.exploration,
-    }, vis: RoomVis.public));
+    pushInto(
+      out,
+      emit(RoomEvt.combat, <String, Object?>{
+        'combat': null,
+      }, vis: RoomVis.public),
+    );
+    pushInto(
+      out,
+      emit(RoomEvt.status, <String, Object?>{
+        'status': asMap(state['meta'])['status'],
+        'mode': RoomMode.exploration,
+      }, vis: RoomVis.public),
+    );
     pushInto(out, sys('战斗结束，回到探索模式'));
     return out;
   }
@@ -1038,35 +1139,37 @@ extension RoomHostActionsCombat on RoomHost {
     final dice = asMap(res['dice']);
     final isCheck =
         checkMeta && res.containsKey('target') && res.containsKey('kind');
-    return _combatPush(emit(RoomEvt.dice, <String, Object?>{
-      'seat': seat,
-      'nickname': nick,
-      'expr': cleanText(p['expr'], 40).isNotEmpty
-          ? cleanText(p['expr'], 40)
-          : '1D100',
-      'rolls': roomClone(asList(res['rolls'])),
-      'detail': jsTruthy(dice['detail'])
-          ? dice['detail']
-          : (res['detail'] ?? ''),
-      'total': res['value'] ?? res['total'],
-      'level': res['levelKey'] ?? res['level'] ?? '',
-      'levelText': res['levelText'] ?? '',
-      'label': cleanText(p['label'], 20),
-      'at': now(),
-      // ---- 检定附加信息（可选键；快捷骰一个都不写）----
-      if (isCheck) 'kind': res['kind'],
-      if (isCheck) 'base': res['base'],
-      if (isCheck) 'target': res['target'],
-      if (isCheck) 'difficulty': res['difficulty'],
-      if (isCheck) 'required': res['required'],
-      if (isCheck) 'critMax': res['critMax'],
-      if (isCheck) 'fumbleMin': res['fumbleMin'],
-      if (res.containsKey('pushed')) 'pushed': res['pushed'],
-      if (jsTruthy(p['noLuck'])) 'noLuck': true,
-      if (res.containsKey('luckSpent')) 'luckSpent': res['luckSpent'],
-      if (res.containsKey('luckFrom')) 'luckFrom': res['luckFrom'],
-      if (res.containsKey('pushFrom')) 'pushFrom': res['pushFrom'],
-    }, vis: RoomVis.public));
+    return _combatPush(
+      emit(RoomEvt.dice, <String, Object?>{
+        'seat': seat,
+        'nickname': nick,
+        'expr': cleanText(p['expr'], 40).isNotEmpty
+            ? cleanText(p['expr'], 40)
+            : '1D100',
+        'rolls': roomClone(asList(res['rolls'])),
+        'detail': jsTruthy(dice['detail'])
+            ? dice['detail']
+            : (res['detail'] ?? ''),
+        'total': res['value'] ?? res['total'],
+        'level': res['levelKey'] ?? res['level'] ?? '',
+        'levelText': res['levelText'] ?? '',
+        'label': cleanText(p['label'], 20),
+        'at': now(),
+        // ---- 检定附加信息（可选键；快捷骰一个都不写）----
+        if (isCheck) 'kind': res['kind'],
+        if (isCheck) 'base': res['base'],
+        if (isCheck) 'target': res['target'],
+        if (isCheck) 'difficulty': res['difficulty'],
+        if (isCheck) 'required': res['required'],
+        if (isCheck) 'critMax': res['critMax'],
+        if (isCheck) 'fumbleMin': res['fumbleMin'],
+        if (res.containsKey('pushed')) 'pushed': res['pushed'],
+        if (jsTruthy(p['noLuck'])) 'noLuck': true,
+        if (res.containsKey('luckSpent')) 'luckSpent': res['luckSpent'],
+        if (res.containsKey('luckFrom')) 'luckFrom': res['luckFrom'],
+        if (res.containsKey('pushFrom')) 'pushFrom': res['pushFrom'],
+      }, vis: RoomVis.public),
+    );
   }
 
   /// 玩家直投骰子（INTENT.DICE direct；旧版 :3016-3091）。
@@ -1263,23 +1366,37 @@ extension RoomHostActionsCombat on RoomHost {
     for (final r in rolls) {
       total += r;
     }
-    final expr = '$count' 'D$sides'
+    final expr =
+        '$count'
+        'D$sides'
         '${bonus != 0 ? (bonus > 0 ? '+$bonus' : '$bonus') : ''}';
     final reason = cleanText(p['reason'], 60);
-    pushInto(out, emit(RoomEvt.private_, <String, Object?>{
-      'title': '暗骰',
-      'kind': 'dark',
-      'text': '🕶 $expr = $total'
-          '${rolls.length > 1 ? '（${rolls.join('、')}）' : ''}'
-          '${reason.isNotEmpty ? '　理由：$reason' : ''}',
-      'at': now(),
-    }, vis: RoomVis.seat, to: kHostSeat));
-    pushInto(out, emit(RoomEvt.log, <String, Object?>{
-      'seat': '',
-      'text': 'KP 暗骰了一次',
-      'at': now(),
-      'kind': 'dark',
-    }, vis: RoomVis.public));
+    pushInto(
+      out,
+      emit(
+        RoomEvt.private_,
+        <String, Object?>{
+          'title': '暗骰',
+          'kind': 'dark',
+          'text':
+              '🕶 $expr = $total'
+              '${rolls.length > 1 ? '（${rolls.join('、')}）' : ''}'
+              '${reason.isNotEmpty ? '　理由：$reason' : ''}',
+          'at': now(),
+        },
+        vis: RoomVis.seat,
+        to: kHostSeat,
+      ),
+    );
+    pushInto(
+      out,
+      emit(RoomEvt.log, <String, Object?>{
+        'seat': '',
+        'text': 'KP 暗骰了一次',
+        'at': now(),
+        'kind': 'dark',
+      }, vis: RoomVis.public),
+    );
     return out;
   }
 
@@ -1302,25 +1419,34 @@ extension RoomHostActionsCombat on RoomHost {
     final base = authBase == null
         ? raClampNumber(pl['base'], 0, 100, 0)
         : raClampNumber(authBase, 0, 100, 0);
-    final res = rules?.check(<String, Object?>{
-      ...ruleOptsOf(asMap(state['meta'])),
-      'kind': 'skill',
-      'base': base,
-      'difficulty': pl['difficulty'] ?? 'REGULAR',
-      'bonus': 0,
-      'penalty': 0,
-      'label': cleanText(pl['skill'], 20),
-    }) ?? <String, Object?>{'value': 1 + (rng() * 100).floor()};
+    final res =
+        rules?.check(<String, Object?>{
+          ...ruleOptsOf(asMap(state['meta'])),
+          'kind': 'skill',
+          'base': base,
+          'difficulty': pl['difficulty'] ?? 'REGULAR',
+          'bonus': 0,
+          'penalty': 0,
+          'label': cleanText(pl['skill'], 20),
+        }) ??
+        <String, Object?>{'value': 1 + (rng() * 100).floor()};
     final plans = <SendPlan>[];
     if (authBase == null && pl['base'] == null) {
-      pushInto(plans, sysTo(seat,
-          '技能「${cleanText(pl['skill'], 20)}」未在角色卡登记（可能是未指定专精的子技能），本次按 0% 结算；请 KP 指定具体子技能'));
+      pushInto(
+        plans,
+        sysTo(
+          seat,
+          '技能「${cleanText(pl['skill'], 20)}」未在角色卡登记（可能是未指定专精的子技能），本次按 0% 结算；请 KP 指定具体子技能',
+        ),
+      );
     }
-    plans.addAll(diceRoll(seat, <String, Object?>{
-      'expr': '1D100',
-      'label': pl['skill'],
-      'result': res,
-    }));
+    plans.addAll(
+      diceRoll(seat, <String, Object?>{
+        'expr': '1D100',
+        'label': pl['skill'],
+        'result': res,
+      }),
+    );
     return plans;
   }
 
@@ -1477,45 +1603,47 @@ extension RoomHostActionsCombat on RoomHost {
     final nick = raNick(this, mem, seat);
 
     // ① 扣幸运点：走唯一写口 stateApply（EVT.STATE，SEAT 单发 + 成员表同步）。
-    out.addAll(stateApply(
-      seat,
-      <String, Object?>{
+    out.addAll(
+      stateApply(seat, <String, Object?>{
         'status': <String, Object?>{'currentLuck': newLuck},
-      },
-      const <String, Object?>{},
-    ));
+      }, const <String, Object?>{}),
+    );
     // ② 结果改写：新增一条 EVT.DICE（骰值/等级都是新值，带 luckSpent 溯源）。
     //    ⚠️ 不能就地改 state.dice —— 那会让回退重放还原不出这条修正。
-    out.addAll(diceRoll(seat, <String, Object?>{
-      'expr': rec['expr'],
-      'label': rec['label'],
-      'result': <String, Object?>{
-        'rolls': rec['rolls'],
-        'value': after,
-        'level': afterLevel,
-        'levelKey': levelKeyOfLevel(afterLevel.toInt()),
-        'levelText': jsStr(r['afterLevelText']),
-        'detail': '',
-        'kind': args['kind'],
-        'base': args['base'],
-        'target': args['target'],
-        'difficulty': args['difficulty'],
-        'required': rec['required'],
-        'critMax': args['critMax'],
-        'fumbleMin': args['fumbleMin'],
-        'luckSpent': spent.toInt(),
-        'luckFrom': before,
-      },
-    }));
+    out.addAll(
+      diceRoll(seat, <String, Object?>{
+        'expr': rec['expr'],
+        'label': rec['label'],
+        'result': <String, Object?>{
+          'rolls': rec['rolls'],
+          'value': after,
+          'level': afterLevel,
+          'levelKey': levelKeyOfLevel(afterLevel.toInt()),
+          'levelText': jsStr(r['afterLevelText']),
+          'detail': '',
+          'kind': args['kind'],
+          'base': args['base'],
+          'target': args['target'],
+          'difficulty': args['difficulty'],
+          'required': rec['required'],
+          'critMax': args['critMax'],
+          'fumbleMin': args['fumbleMin'],
+          'luckSpent': spent.toInt(),
+          'luckFrom': before,
+        },
+      }),
+    );
     // ③ 公共播报：金额 / 原始骰值 / 新骰值 / 新等级，一个都不能少 ——
     //    玩家端只看到两个数字变了会以为「骰子被篡改」。
     final label = cleanText(rec['label'], 20);
     pushInto(
       out,
-      sys('$nick 花 $spent 点幸运'
-          '${label.isEmpty ? '' : '（$label）'}：'
-          '${before.toInt()} → ${after.toInt()}'
-          '（${jsStr(r['afterLevelText'])}，剩 $newLuck 点）'),
+      sys(
+        '$nick 花 $spent 点幸运'
+        '${label.isEmpty ? '' : '（$label）'}：'
+        '${before.toInt()} → ${after.toInt()}'
+        '（${jsStr(r['afterLevelText'])}，剩 $newLuck 点）',
+      ),
     );
     return out;
   }
@@ -1551,8 +1679,10 @@ extension RoomHostActionsCombat on RoomHost {
     if (!jsTruthy(verdict['ok'])) {
       pushInto(
         out,
-        sysTo(seat,
-            jsTruthy(verdict['reason']) ? jsStr(verdict['reason']) : '该检定不能推动'),
+        sysTo(
+          seat,
+          jsTruthy(verdict['reason']) ? jsStr(verdict['reason']) : '该检定不能推动',
+        ),
       );
       return out;
     }
@@ -1580,20 +1710,24 @@ extension RoomHostActionsCombat on RoomHost {
     final pushedPassed = jsTruthy(res['passed']);
     final label = cleanText(rec['label'], 20);
     final nick = raNick(this, mem, seat);
-    out.addAll(diceRoll(seat, <String, Object?>{
-      'expr': rec['expr'],
-      'label': rec['label'],
-      'result': <String, Object?>{
-        ...res,
-        'pushed': true,
-        'pushFrom': rec['total'],
-      },
-    }));
+    out.addAll(
+      diceRoll(seat, <String, Object?>{
+        'expr': rec['expr'],
+        'label': rec['label'],
+        'result': <String, Object?>{
+          ...res,
+          'pushed': true,
+          'pushFrom': rec['total'],
+        },
+      }),
+    );
     pushInto(
       out,
-      sys('$nick 推动了${label.isEmpty ? '这项' : '「$label」'}检定：'
-          '1D100 → ${after.toInt()}，${jsStr(res['levelText'])}'
-          '${pushedPassed ? '' : '（推动失败，后果加重）'}'),
+      sys(
+        '$nick 推动了${label.isEmpty ? '这项' : '「$label」'}检定：'
+        '1D100 → ${after.toInt()}，${jsStr(res['levelText'])}'
+        '${pushedPassed ? '' : '（推动失败，后果加重）'}',
+      ),
     );
     return out;
   }
@@ -1611,12 +1745,15 @@ extension RoomHostActionsCombat on RoomHost {
       list.removeWhere((r) => r['id'] == id);
     }
     pending.removeWhere((x) => x['id'] == id);
-    pushInto(out, emit(RoomEvt.request, <String, Object?>{
-      'self': true,
-      'id': id,
-      'done': true,
-      'at': now(),
-    }, vis: RoomVis.seat, to: seat));
+    pushInto(
+      out,
+      emit(
+        RoomEvt.request,
+        <String, Object?>{'self': true, 'id': id, 'done': true, 'at': now()},
+        vis: RoomVis.seat,
+        to: seat,
+      ),
+    );
     if (verb != null && verb.isNotEmpty) {
       pushInto(out, sys('${raNick(this, roster.get(seat), seat)} $verb'));
     }
@@ -1646,8 +1783,10 @@ extension RoomHostActionsCombat on RoomHost {
     for (final t in targets) {
       final tm = roster.get(t);
       if (raMemberRipped(tm)) {
-        pushInto(out, sysTo(bySeat,
-            '「${raNick(this, tm, t)}」已撕卡（死亡/永久疯狂），已跳过检定请求'));
+        pushInto(
+          out,
+          sysTo(bySeat, '「${raNick(this, tm, t)}」已撕卡（死亡/永久疯狂），已跳过检定请求'),
+        );
         continue;
       }
       final authBase = skillBaseOf(tm, skill, null);
@@ -1665,28 +1804,40 @@ extension RoomHostActionsCombat on RoomHost {
         'at': now(),
       };
       requestsBySeat.putIfAbsent(t, () => <Map<String, Object?>>[]).add(rec);
-      pushInto(out, emit(RoomEvt.request, <String, Object?>{
-        'self': true,
-        'id': id,
-        'op': 'check.request',
-        'payload': rec['payload'],
-        'from': raNick(this, roster.get(bySeat), bySeat),
-        'reason': desc,
-        'at': rec['at'],
-      }, vis: RoomVis.seat, to: t));
+      pushInto(
+        out,
+        emit(
+          RoomEvt.request,
+          <String, Object?>{
+            'self': true,
+            'id': id,
+            'op': 'check.request',
+            'payload': rec['payload'],
+            'from': raNick(this, roster.get(bySeat), bySeat),
+            'reason': desc,
+            'at': rec['at'],
+          },
+          vis: RoomVis.seat,
+          to: t,
+        ),
+      );
     }
     const diffText = <String, String>{
       'REGULAR': '',
       'HARD': '（困难）',
       'EXTREME': '（极难）',
     };
-    pushInto(out, emit(RoomEvt.log, <String, Object?>{
-      'seat': bySeat,
-      'text': 'KP 要求 ${p['seat'] == '*' || !jsTruthy(p['seat']) ? '全体玩家' : raNick(this, roster.get(jsStr(p['seat'])), jsStr(p['seat']))}'
-          '进行「$skill」检定${diffText[difficulty] ?? ''}',
-      'at': now(),
-      'kind': 'check-req',
-    }, vis: RoomVis.public));
+    pushInto(
+      out,
+      emit(RoomEvt.log, <String, Object?>{
+        'seat': bySeat,
+        'text':
+            'KP 要求 ${p['seat'] == '*' || !jsTruthy(p['seat']) ? '全体玩家' : raNick(this, roster.get(jsStr(p['seat'])), jsStr(p['seat']))}'
+            '进行「$skill」检定${diffText[difficulty] ?? ''}',
+        'at': now(),
+        'kind': 'check-req',
+      }, vis: RoomVis.public),
+    );
     pushInto(out, sysTo(bySeat, '已推送检定请求'));
     return out;
   }
@@ -1709,18 +1860,29 @@ extension RoomHostActionsCombat on RoomHost {
           ? jsStr(payload['summary'])
           : '（秘密对抗）';
       final at = jsTruthy(payload['at']) ? payload['at'] : now();
-      pushInto(out, emit(RoomEvt.private_, <String, Object?>{
-        'title': '秘密对抗',
-        'kind': 'opposed',
-        'text': text,
-        'at': at,
-      }, vis: RoomVis.seat, to: kHostSeat));
-      pushInto(out, emit(RoomEvt.log, <String, Object?>{
-        'seat': '',
-        'text': 'KP 秘密进行了一次对抗检定',
-        'at': at,
-        'kind': 'check',
-      }, vis: RoomVis.public));
+      pushInto(
+        out,
+        emit(
+          RoomEvt.private_,
+          <String, Object?>{
+            'title': '秘密对抗',
+            'kind': 'opposed',
+            'text': text,
+            'at': at,
+          },
+          vis: RoomVis.seat,
+          to: kHostSeat,
+        ),
+      );
+      pushInto(
+        out,
+        emit(RoomEvt.log, <String, Object?>{
+          'seat': '',
+          'text': 'KP 秘密进行了一次对抗检定',
+          'at': at,
+          'kind': 'check',
+        }, vis: RoomVis.public),
+      );
     } else {
       pushInto(out, emit(RoomEvt.check, payload, vis: RoomVis.public));
     }
@@ -1740,12 +1902,15 @@ extension RoomHostActionsCombat on RoomHost {
     if (toSeat.isNotEmpty && toSeat != bySeat) {
       pushInto(out, sysTo(toSeat, txt));
     }
-    pushInto(out, emit(RoomEvt.log, <String, Object?>{
-      'seat': '',
-      'text': '$kRaOpposedPrefix（未结算）$txt',
-      'at': now(),
-      'kind': 'check',
-    }, vis: RoomVis.public));
+    pushInto(
+      out,
+      emit(RoomEvt.log, <String, Object?>{
+        'seat': '',
+        'text': '$kRaOpposedPrefix（未结算）$txt',
+        'at': now(),
+        'kind': 'check',
+      }, vis: RoomVis.public),
+    );
   }
 
   /// 解析对抗的一方（玩家走权威人物卡，怪物走 KP 手输值；旧版 :5956-5992）。
@@ -1761,10 +1926,7 @@ extension RoomHostActionsCombat on RoomHost {
       side = 'monster';
     }
     if (side.isEmpty) {
-      return <String, Object?>{
-        'ok': false,
-        'reason': '未指定对抗方类型（玩家 / 怪物）',
-      };
+      return <String, Object?>{'ok': false, 'reason': '未指定对抗方类型（玩家 / 怪物）'};
     }
     final skill = cleanText(spec['skill'], 30).isNotEmpty
         ? cleanText(spec['skill'], 30)
@@ -1794,16 +1956,14 @@ extension RoomHostActionsCombat on RoomHost {
         };
       }
       if (skill.isEmpty) {
-        return <String, Object?>{
-          'ok': false,
-          'reason': '请指定该玩家要对抗的技能/属性',
-        };
+        return <String, Object?>{'ok': false, 'reason': '请指定该玩家要对抗的技能/属性'};
       }
       final v = skillBaseOf(mem, skill, null);
       if (v == null) {
         return <String, Object?>{
           'ok': false,
-          'reason': '在「${raNick(this, mem, seat)}」人物卡里查不到「$skill」——请核对技能名，或改用 KP 手输值',
+          'reason':
+              '在「${raNick(this, mem, seat)}」人物卡里查不到「$skill」——请核对技能名，或改用 KP 手输值',
         };
       }
       return <String, Object?>{
@@ -1895,12 +2055,7 @@ extension RoomHostActionsCombat on RoomHost {
           'roll': 51,
         };
       case 0: // 失败
-        return <String, Object?>{
-          'ok': true,
-          'level': 0,
-          'base': 1,
-          'roll': 2,
-        };
+        return <String, Object?>{'ok': true, 'level': 0, 'base': 1, 'roll': 2};
       case -1: // 大失败
         return <String, Object?>{
           'ok': true,
@@ -1937,14 +2092,15 @@ extension RoomHostActionsCombat on RoomHost {
         ? cleanText(p['skill'], 30)
         : '对抗';
     final num base = skillBaseOf(mem, skill, null) ?? 50;
-    final chk = rules?.check(<String, Object?>{
-      ...ruleOptsOf(asMap(state['meta'])),
-      'base': base,
-      'difficulty': 'REGULAR',
-      'kind': 'skill',
-      'label': skill,
-      'rng': rng,
-    }) ??
+    final chk =
+        rules?.check(<String, Object?>{
+          ...ruleOptsOf(asMap(state['meta'])),
+          'base': base,
+          'difficulty': 'REGULAR',
+          'kind': 'skill',
+          'label': skill,
+          'rng': rng,
+        }) ??
         <String, Object?>{
           'value': 1 + (rng() * 100).floor(),
           'level': 0,
@@ -1955,9 +2111,7 @@ extension RoomHostActionsCombat on RoomHost {
     final levelMap = rules?.levelMap ?? <String, int>{};
     final lvlWord = level == levelMap['CRITICAL']
         ? '大成功'
-        : (level == levelMap['FUMBLE']
-            ? '大失败'
-            : (level >= 2 ? '成功' : '失败'));
+        : (level == levelMap['FUMBLE'] ? '大失败' : (level >= 2 ? '成功' : '失败'));
 
     final targetSeat = cleanText(p['targetSeat'], 64);
     var targetName = '全体';
@@ -1973,7 +2127,8 @@ extension RoomHostActionsCombat on RoomHost {
     // 守方数值：沿用 KP-4「defender.value 为 1–100 整数」的判定口径。
     final defSpec = asMap(p['defender']);
     final defVal = raFinite(defSpec['value']);
-    final bool defValid = defVal != null &&
+    final bool defValid =
+        defVal != null &&
         defVal >= 1 &&
         defVal <= 100 &&
         defVal == defVal.roundToDouble();
@@ -1989,7 +2144,8 @@ extension RoomHostActionsCombat on RoomHost {
     if (opposed) {
       final num defBase = defVal;
       // 与玩家同口径再跑一次 rules.check（同难度 / 同类型 / 同 rng 源）。
-      final defChk = rules?.check(<String, Object?>{
+      final defChk =
+          rules?.check(<String, Object?>{
             ...ruleOptsOf(asMap(state['meta'])),
             'base': defBase,
             'difficulty': 'REGULAR',
@@ -2019,21 +2175,26 @@ extension RoomHostActionsCombat on RoomHost {
       } else {
         winner = '平局';
       }
-      verdictText = ' → 对抗结果：$winner'
+      verdictText =
+          ' → 对抗结果：$winner'
           '（成功等级 ${level.toInt()} : ${defLevel.toInt()}，'
           '掷 ${jsStr(chk['value'] ?? '')} : ${jsStr(defChk['value'] ?? '')}）';
     }
 
     // ★ 仍只 emit 这一条 PUBLIC kind:'check' log，两端 reduce 出同一条记录；
     //   不新增 RoomEvt 成员、不额外发包。
-    pushInto(out, emit(RoomEvt.log, <String, Object?>{
-      'seat': seat,
-      'text': '玩家主动对抗「$skill」→「$targetName」$defText：'
-          '$nick $lvlWord（掷 ${jsStr(chk['value'] ?? '')}，技能值 ${base.toInt()}）'
-          '$verdictText',
-      'at': now(),
-      'kind': 'check',
-    }, vis: RoomVis.public));
+    pushInto(
+      out,
+      emit(RoomEvt.log, <String, Object?>{
+        'seat': seat,
+        'text':
+            '玩家主动对抗「$skill」→「$targetName」$defText：'
+            '$nick $lvlWord（掷 ${jsStr(chk['value'] ?? '')}，技能值 ${base.toInt()}）'
+            '$verdictText',
+        'at': now(),
+        'kind': 'check',
+      }, vis: RoomVis.public),
+    );
     return out;
   }
 
@@ -2097,19 +2258,24 @@ extension RoomHostActionsCombat on RoomHost {
       'penalty': raNum(p['bPenalty'], 0),
       'label': b['name'],
     });
-    final verdict = rules!.opposedFull(aRes, bRes,
-        <String, Object?>{'rng': p['rng'] ?? rng});
+    final verdict = rules!.opposedFull(aRes, bRes, <String, Object?>{
+      'rng': p['rng'] ?? rng,
+    });
     final rounds = asList(verdict['rounds']);
     String summary;
     if (jsTruthy(verdict['winner'])) {
-      final winner = verdict['winner'] == 'a' ? jsStr(a['name']) : jsStr(b['name']);
-      summary = '$kRaOpposedPrefix${jsStr(a['name'])}（${jsStr(aRes['levelText'])}，'
+      final winner = verdict['winner'] == 'a'
+          ? jsStr(a['name'])
+          : jsStr(b['name']);
+      summary =
+          '$kRaOpposedPrefix${jsStr(a['name'])}（${jsStr(aRes['levelText'])}，'
           '掷 ${jsStr(aRes['value'])}） vs ${jsStr(b['name'])}'
           '（${jsStr(bRes['levelText'])}，掷 ${jsStr(bRes['value'])}） → '
           '$winner 胜（${jsStr(verdict['reason'])}）'
           '${raBuildOpposedRerollLines(rounds, jsStr(a['name']), jsStr(b['name']), verdict['fallback'] == true)}';
     } else {
-      summary = '$kRaOpposedPrefix${jsStr(a['name'])} vs ${jsStr(b['name'])}（未能裁定）';
+      summary =
+          '$kRaOpposedPrefix${jsStr(a['name'])} vs ${jsStr(b['name'])}（未能裁定）';
     }
     localSeq += 1;
     final payload = <String, Object?>{
@@ -2209,14 +2375,17 @@ extension RoomHostActionsCombat on RoomHost {
               !(fv >= 1 && fv <= 100 && fv == fv.roundToDouble())) {
             return <String, Object?>{
               'ok': false,
-              'name': '${cleanText(slot['name'], 40).isNotEmpty ? cleanText(slot['name'], 40) : '未知单位'}·$name',
-              'reason': '「${cleanText(slot['name'], 40).isNotEmpty ? cleanText(slot['name'], 40) : '未知单位'}」的对抗值需为 1–100 的整数（怪物无人物卡，请 KP 手输）',
+              'name':
+                  '${cleanText(slot['name'], 40).isNotEmpty ? cleanText(slot['name'], 40) : '未知单位'}·$name',
+              'reason':
+                  '「${cleanText(slot['name'], 40).isNotEmpty ? cleanText(slot['name'], 40) : '未知单位'}」的对抗值需为 1–100 的整数（怪物无人物卡，请 KP 手输）',
             };
           }
           if (fv != null && fv >= 1 && fv <= 100 && fv == fv.roundToDouble()) {
             return <String, Object?>{
               'ok': true,
-              'name': '${cleanText(slot['name'], 40).isNotEmpty ? cleanText(slot['name'], 40) : '未知单位'}·$name',
+              'name':
+                  '${cleanText(slot['name'], 40).isNotEmpty ? cleanText(slot['name'], 40) : '未知单位'}·$name',
               'value': fv,
             };
           }
@@ -2224,13 +2393,16 @@ extension RoomHostActionsCombat on RoomHost {
           //   不能静默按 0 结算（否则对抗必败/必胜且无法察觉）。
           return <String, Object?>{
             'ok': false,
-            'name': '${cleanText(slot['name'], 40).isNotEmpty ? cleanText(slot['name'], 40) : '未知单位'}·$name',
-            'reason': '「${cleanText(slot['name'], 40).isNotEmpty ? cleanText(slot['name'], 40) : '未知单位'}」未登记技能「$name」，请 KP 补值',
+            'name':
+                '${cleanText(slot['name'], 40).isNotEmpty ? cleanText(slot['name'], 40) : '未知单位'}·$name',
+            'reason':
+                '「${cleanText(slot['name'], 40).isNotEmpty ? cleanText(slot['name'], 40) : '未知单位'}」未登记技能「$name」，请 KP 补值',
           };
         }
         return <String, Object?>{
           'ok': true,
-          'name': '${cleanText(slot['name'], 40).isNotEmpty ? cleanText(slot['name'], 40) : '未知单位'}·$name',
+          'name':
+              '${cleanText(slot['name'], 40).isNotEmpty ? cleanText(slot['name'], 40) : '未知单位'}·$name',
           'value': raNum(val, raNum(fallback, 0)),
         };
       }
@@ -2321,7 +2493,10 @@ extension RoomHostActionsCombat on RoomHost {
 
   /// 非 KP 攻击：从角色卡武器列表找出本次所用武器（按武器名，其次技能名）。
   Map<String, Object?>? _sheetWeaponOf(
-      Map<String, Object?>? mem, Object? skill, Object? weaponName) {
+    Map<String, Object?>? mem,
+    Object? skill,
+    Object? weaponName,
+  ) {
     final sheet = mem == null ? null : mem['sheet'];
     if (sheet is! Map) return null;
     final wname = cleanText(weaponName, 40);
@@ -2426,10 +2601,20 @@ extension RoomHostActionsCombat on RoomHost {
   }
 
   /// 在人物卡武器清单里按名匹配（旧版 :6399-6405）。
-  Map<String, Object?>? matchSheetWeapon(Map<String, Object?>? mem, Object? name) {
+  Map<String, Object?>? matchSheetWeapon(
+    Map<String, Object?>? mem,
+    Object? name, [
+    Object? uid,
+  ]) {
     final list = mem != null && mem['sheet'] is Map
         ? asList(asMap(mem['sheet'])['weapons'])
         : <Object?>[];
+    if (jsTruthy(uid)) {
+      for (final item in list.map(asMap)) {
+        if (item['weaponUid'] == uid) return item;
+      }
+      return null;
+    }
     final q = cleanText(name, 40);
     if (q.isEmpty) return list.isEmpty ? null : asMap(list.first);
     for (final wRaw in list) {
@@ -2457,8 +2642,14 @@ extension RoomHostActionsCombat on RoomHost {
     if (!(amount > 0)) return out;
     final m = roster.get(seat);
     if (m == null) return out;
-    out.addAll(applyHpChange(m, -amount,
-        reason.isNotEmpty ? reason : '对抗伤害', <String, Object?>{}));
+    out.addAll(
+      applyHpChange(
+        m,
+        -amount,
+        reason.isNotEmpty ? reason : '对抗伤害',
+        <String, Object?>{},
+      ),
+    );
     if (state['combat'] is Map) {
       final c = asMap(state['combat']);
       final order = asList(c['order']);
@@ -2477,18 +2668,24 @@ extension RoomHostActionsCombat on RoomHost {
         }
         if (hpNow != null) pub['hp'] = hpNow > 0 ? hpNow : 0;
         order[i] = slot;
-        pushInto(out, emit(RoomEvt.actor, <String, Object?>{
-          'actor': roomClone(slot),
-        }, vis: RoomVis.public));
+        pushInto(
+          out,
+          emit(RoomEvt.actor, <String, Object?>{
+            'actor': roomClone(slot),
+          }, vis: RoomVis.public),
+        );
         synced = true;
       }
       if (synced) {
         out.addAll(syncBodyToCombatSlot(m));
-        pushInto(out, emit(RoomEvt.turnstate, <String, Object?>{
-          'turn': c['turn'],
-          'round': c['round'],
-          'order': order,
-        }, vis: RoomVis.public));
+        pushInto(
+          out,
+          emit(RoomEvt.turnstate, <String, Object?>{
+            'turn': c['turn'],
+            'round': c['round'],
+            'order': order,
+          }, vis: RoomVis.public),
+        );
       }
     }
     return out;
@@ -2500,8 +2697,13 @@ extension RoomHostActionsCombat on RoomHost {
     if (!(amount > 0)) return out;
     final slot = findCombatSlot(actorId);
     if (slot == null) {
-      pushInto(out, sysTo(kHostSeat,
-          '对抗伤害：找不到目标战斗单位「${cleanText(actorId, 40).isNotEmpty ? cleanText(actorId, 40) : '（未指定）'}」，怪物未扣血 —— 请在战斗列表核对目标'));
+      pushInto(
+        out,
+        sysTo(
+          kHostSeat,
+          '对抗伤害：找不到目标战斗单位「${cleanText(actorId, 40).isNotEmpty ? cleanText(actorId, 40) : '（未指定）'}」，怪物未扣血 —— 请在战斗列表核对目标',
+        ),
+      );
       return out;
     }
     if (slot['public'] is! Map) slot['public'] = <String, Object?>{};
@@ -2515,19 +2717,28 @@ extension RoomHostActionsCombat on RoomHost {
       pub['state'] = 'dead';
     }
     // 2.51.8 审计 F-04：同 actorId 的所有行动槽同步同一份 HP。
-    final int syncN = _syncActorSlotsHp(jsStr(slot['actorId'] ?? slot['id']),
-        raNum(pub['hp'], 0), jsTruthy(pub['down']),
-        pub['state'] == null ? null : jsStr(pub['state']));
-    pushInto(out, emit(RoomEvt.actor, <String, Object?>{
-      'actor': roomClone(slot),
-    }, vis: RoomVis.public));
+    final int syncN = _syncActorSlotsHp(
+      jsStr(slot['actorId'] ?? slot['id']),
+      raNum(pub['hp'], 0),
+      jsTruthy(pub['down']),
+      pub['state'] == null ? null : jsStr(pub['state']),
+    );
+    pushInto(
+      out,
+      emit(RoomEvt.actor, <String, Object?>{
+        'actor': roomClone(slot),
+      }, vis: RoomVis.public),
+    );
     if (syncN > 1 && state['combat'] is Map) {
       final c = asMap(state['combat']);
-      pushInto(out, emit(RoomEvt.turnstate, <String, Object?>{
-        'turn': c['turn'],
-        'round': c['round'],
-        'order': asList(c['order']),
-      }, vis: RoomVis.public));
+      pushInto(
+        out,
+        emit(RoomEvt.turnstate, <String, Object?>{
+          'turn': c['turn'],
+          'round': c['round'],
+          'order': asList(c['order']),
+        }, vis: RoomVis.public),
+      );
     }
     return out;
   }
@@ -2541,14 +2752,14 @@ extension RoomHostActionsCombat on RoomHost {
     bool pierce,
   ) {
     res['noDefense'] = true;
-    final alreadyHit = res['outcome'] == 'hit' ||
-        res['outcome'] == 'attacker_wins';
+    final alreadyHit =
+        res['outcome'] == 'hit' || res['outcome'] == 'attacker_wins';
     if (!alreadyHit) {
       final attack = asMap(res['attack']);
       final main = rules?.rollExpr(expr, rng);
       if (main != null && main['ok'] == true) {
-        final dbRoll = rules?.rollDamageBonus(db, rng) ??
-            <String, Object?>{'total': 0};
+        final dbRoll =
+            rules?.rollDamageBonus(db, rng) ?? <String, Object?>{'total': 0};
         var raw = raNum(main['total'], 0) + raNum(dbRoll['total'], 0);
         var impale = false;
         final level = raNum(attack['level'], 0);
@@ -2593,18 +2804,17 @@ extension RoomHostActionsCombat on RoomHost {
     final rounds = asList(cmp['rounds']);
     final aLevelText = jsStr(asMap(res['attack'])['levelText'] ?? '');
     final dLevelText = jsStr(asMap(res['defense'])['levelText'] ?? '');
-    final noDefense = jsTruthy(res['noDefense']) ||
-        jsTruthy(defender['noDefense']);
+    final noDefense =
+        jsTruthy(res['noDefense']) || jsTruthy(defender['noDefense']);
     // ★ KP-3：防守方等级由 KP 判定（没有真实掷骰）—— 展示层必须写「KP 判定」，
     //   不能把内部代表骰值当成真骰值播给玩家。
     final declaredLevel = defender['declaredLevel'];
     final declared = declaredLevel != null;
     final reactionText = noDefense
         ? '无法反抗'
-        : (reaction == 'counter'
-            ? '反击'
-            : (reaction == 'dodge' ? '闪避' : '不防御'));
-    var s = '$kRaOpposedPrefix${jsStr(attacker['name'])} 发起对抗'
+        : (reaction == 'counter' ? '反击' : (reaction == 'dodge' ? '闪避' : '不防御'));
+    var s =
+        '$kRaOpposedPrefix${jsStr(attacker['name'])} 发起对抗'
         '（${jsStr(attacker['skill'])} ${jsStr(attacker['value'])}） vs '
         '${jsStr(defender['name'])}（$reactionText'
         '${noDefense || declared ? '' : ' ${jsStr(defender['value'])}'}）';
@@ -2622,22 +2832,27 @@ extension RoomHostActionsCombat on RoomHost {
         : (cmp['winner'] == 'b' ? jsStr(defender['name']) : '未分');
     if (res['outcome'] == 'miss') {
       s += '\n→ 落空 / 被躲开：未造成伤害';
-    } else if (res['outcome'] == 'attacker_wins' ||
-        res['outcome'] == 'hit') {
+    } else if (res['outcome'] == 'attacker_wins' || res['outcome'] == 'hit') {
       s += '\n→ $winnerName 胜${noDefense ? '（对方无法反抗，自动命中）' : ''}';
     } else if (res['outcome'] == 'defender_wins') {
       s += '\n→ $winnerName 胜（反击命中）';
     }
-    s += raBuildOpposedRerollLines(rounds, jsStr(attacker['name']),
-        jsStr(defender['name']), cmp['fallback'] == true);
+    s += raBuildOpposedRerollLines(
+      rounds,
+      jsStr(attacker['name']),
+      jsStr(defender['name']),
+      cmp['fallback'] == true,
+    );
     if (dmg != null) {
       if (dmg['by'] == 'a') {
-        s += '\n命中：伤害 ${jsStr(dmg['expr'] ?? '0')}+${jsStr(dmg['db'] ?? '0')}'
+        s +=
+            '\n命中：伤害 ${jsStr(dmg['expr'] ?? '0')}+${jsStr(dmg['db'] ?? '0')}'
             '=${jsStr(dmg['raw'])}，护甲 ${jsStr(dmg['armor'])}，'
             '实扣 ${jsStr(dmg['applied'])}'
             '${dmg['impale'] == true ? '（贯穿：取最大值并追加伤害骰）' : ''}';
       } else {
-        s += '\n反击命中：由 ${jsStr(defender['name'])} 造成 '
+        s +=
+            '\n反击命中：由 ${jsStr(defender['name'])} 造成 '
             '${jsStr(dmg['applied'])} 点伤害（伤害骰 ${jsStr(dmg['raw'])}，'
             '护甲 ${jsStr(dmg['armor'])}）';
       }
@@ -2647,9 +2862,10 @@ extension RoomHostActionsCombat on RoomHost {
     return <String, Object?>{
       'id': 'o$localSeq',
       'kind': 'opposed',
-      'targets': <Object?>[attacker['seat'], defender['seat']]
-          .where((x) => x != null && x != '')
-          .toList(),
+      'targets': <Object?>[
+        attacker['seat'],
+        defender['seat'],
+      ].where((x) => x != null && x != '').toList(),
       'skill': '${jsStr(attacker['skill'])} vs ${jsStr(defender['skill'])}',
       'difficulty': asMap(res['attack'])['difficulty'] ?? 'REGULAR',
       'a': <String, Object?>{
@@ -2692,14 +2908,22 @@ extension RoomHostActionsCombat on RoomHost {
     }
     final toSeat = jsStr(st['by']);
     state['opposed'] = null;
-    pushInto(out, emit(RoomEvt.opposed, <String, Object?>{
-      'id': st['id'],
-      'by': st['by'],
-      'phase': 'rejected',
-      'targetId': st['targetId'],
-      'targetName': st['targetName'],
-      'at': now(),
-    }, vis: RoomVis.seat, to: toSeat));
+    pushInto(
+      out,
+      emit(
+        RoomEvt.opposed,
+        <String, Object?>{
+          'id': st['id'],
+          'by': st['by'],
+          'phase': 'rejected',
+          'targetId': st['targetId'],
+          'targetName': st['targetName'],
+          'at': now(),
+        },
+        vis: RoomVis.seat,
+        to: toSeat,
+      ),
+    );
     pushInto(out, sysTo(bySeat, '已拒绝该对抗申请'));
     pushInto(out, sysTo(toSeat, '你的对抗申请被 KP 拒绝'));
     return out;
@@ -2726,7 +2950,9 @@ extension RoomHostActionsCombat on RoomHost {
         return out;
       }
       final reqWeapon = asMap(st['weapon']);
-      weapon = matchSheetWeapon(am, reqWeapon['name']) ?? reqWeapon;
+      weapon =
+          matchSheetWeapon(am, reqWeapon['name'], reqWeapon['weaponUid']) ??
+          reqWeapon;
       db = am['sheet'] is Map
           ? jsStr(asMap(am['sheet'])['db'] ?? '0')
           : jsStr(st['db'] ?? '0');
@@ -2738,8 +2964,12 @@ extension RoomHostActionsCombat on RoomHost {
           : reqSkill;
       final aval = skillBaseOf(am, av, null);
       if (aval == null) {
-        opposedFail(out, bySeat, jsStr(st['by']),
-            '在发起者人物卡里查不到「$av」，无法结算（请核对武器技能）');
+        opposedFail(
+          out,
+          bySeat,
+          jsStr(st['by']),
+          '在发起者人物卡里查不到「$av」，无法结算（请核对武器技能）',
+        );
         state['opposed'] = null;
         return out;
       }
@@ -2764,9 +2994,7 @@ extension RoomHostActionsCombat on RoomHost {
       weapon = asMap(p['weapon']);
       db = cleanText(weapon['db'], 10).isNotEmpty
           ? cleanText(weapon['db'], 10)
-          : (cleanText(p['db'], 10).isNotEmpty
-              ? cleanText(p['db'], 10)
-              : '0');
+          : (cleanText(p['db'], 10).isNotEmpty ? cleanText(p['db'], 10) : '0');
     }
     final reaction = raNormReaction(asMap(p['defender'])['reaction']);
     final noDefense = jsTruthy(p['noDefense']);
@@ -2774,7 +3002,9 @@ extension RoomHostActionsCombat on RoomHost {
     //   **检定等级**，取代原来的 1–100 对抗值输入。只在「防守方不是玩家」
     //   且 `defender.level` 合法时启用；缺键 / 非法值 → 走原路径，行为不变
     //   （向后兼容：老载荷、oracle、既有测试全部不受影响）。
-    final declaredSpec = opposedDeclaredLevelSpec(asMap(p['defender'])['level']);
+    final declaredSpec = opposedDeclaredLevelSpec(
+      asMap(p['defender'])['level'],
+    );
     // ★ KP-4（P0）：怪物 / NPC 防守方「有合法 value 就优先用数值」。
     //   改前只要载荷带合法 level 就恒 declared，`:2246` / `:2302` 会把
     //   declaredSpec['base']（成功四档 100 / 失败档 1）写进 defender.value，
@@ -2784,11 +3014,9 @@ extension RoomHostActionsCombat on RoomHost {
     //   defSpec['side'] == 'pc' 玩家路径、通用对抗全部逐字不动。
     final defSpec = asMap(p['defender']);
     final v = raFinite(defSpec['value']);
-    final hasValue =
-        v != null && v >= 1 && v <= 100 && v == v.roundToDouble();
-    final declared = !hasValue &&
-        declaredSpec['ok'] == true &&
-        defSpec['side'] != 'pc';
+    final hasValue = v != null && v >= 1 && v <= 100 && v == v.roundToDouble();
+    final declared =
+        !hasValue && declaredSpec['ok'] == true && defSpec['side'] != 'pc';
     Map<String, Object?> defender;
     if (fromRequest) {
       final slot = findCombatSlot(st['targetId']);
@@ -2796,8 +3024,7 @@ extension RoomHostActionsCombat on RoomHost {
           ? jsStr(st['targetName'])
           : jsStr(slot?['name'] ?? '目标');
       if (slot == null) {
-        opposedFail(out, bySeat, jsStr(st['by']),
-            '目标「$dname」不在战斗中，无法结算');
+        opposedFail(out, bySeat, jsStr(st['by']), '目标「$dname」不在战斗中，无法结算');
         state['opposed'] = null;
         return out;
       }
@@ -2805,8 +3032,7 @@ extension RoomHostActionsCombat on RoomHost {
       if (jsTruthy(pub['down']) ||
           pub['state'] == 'dead' ||
           (raFinite(pub['hp']) != null && raNum(pub['hp'], 1) <= 0)) {
-        opposedFail(out, bySeat, jsStr(st['by']),
-            '目标「$dname」已死亡/离场，无法结算');
+        opposedFail(out, bySeat, jsStr(st['by']), '目标「$dname」已死亡/离场，无法结算');
         state['opposed'] = null;
         return out;
       }
@@ -2836,10 +3062,17 @@ extension RoomHostActionsCombat on RoomHost {
         };
       } else {
         final dval = raFinite(asMap(p['defender'])['value']);
-        if (dval == null || !(dval >= 1 && dval <= 100) ||
+        if (dval == null ||
+            !(dval >= 1 && dval <= 100) ||
             dval != dval.roundToDouble()) {
-          pushInto(out, sysTo(bySeat, '请为「$dname」输入 1–100 的对抗值，'
-              '或直接选择反击 / 闪避的检定等级'));
+          pushInto(
+            out,
+            sysTo(
+              bySeat,
+              '请为「$dname」输入 1–100 的对抗值，'
+              '或直接选择反击 / 闪避的检定等级',
+            ),
+          );
           return out;
         }
         defender = <String, Object?>{
@@ -2922,16 +3155,19 @@ extension RoomHostActionsCombat on RoomHost {
     Map<String, Object?>? counterDmg;
     if (reaction == 'counter') {
       final rawDmg = asMap(p['defender'])['damage'];
-      final expr = (rawDmg is Map
-              ? cleanText(asMap(rawDmg)['expr'], 40)
-              : cleanText(rawDmg, 40))
-          .trim();
+      final expr =
+          (rawDmg is Map
+                  ? cleanText(asMap(rawDmg)['expr'], 40)
+                  : cleanText(rawDmg, 40))
+              .trim();
       // 老 APP 该字段默认 '1D3'，空值沿用同一默认，避免反击变成 0 伤害。
       final useExpr = expr.isNotEmpty ? expr : (declared ? '1D3' : '');
       if (useExpr.isNotEmpty) {
         if (rules == null || rules!.parseExpr(useExpr)['ok'] != true) {
-          pushInto(out, sysTo(bySeat,
-              '反击伤害骰式无法解析「$useExpr」（支持 2D6+D4+1 这类加减组合）'));
+          pushInto(
+            out,
+            sysTo(bySeat, '反击伤害骰式无法解析「$useExpr」（支持 2D6+D4+1 这类加减组合）'),
+          );
           return out;
         }
         // 2026-12-09 审计 P1-4：反击伤害必须叠防守方自己的 DB（旧实现恒 0）。
@@ -2961,11 +3197,13 @@ extension RoomHostActionsCombat on RoomHost {
     // ★ 2.51.8 审计 P2 F-08：玩家发起的攻击必须用服务端目标槽的护甲，
     //   不能信客户端载荷（旧实现 st 里没有 armor，怪物护甲恒 0）。
     final armorValue = fromRequest
-        ? raNum(asMap(findCombatSlot(st['targetId']))['armor'],
-            raNum(st['armor'], 0))
+        ? raNum(
+            asMap(findCombatSlot(st['targetId']))['armor'],
+            raNum(st['armor'], 0),
+          )
         : (raNum(asMap(p['armor'])['value'], 0) > 0
-            ? raNum(asMap(p['armor'])['value'], 0)
-            : 0);
+              ? raNum(asMap(p['armor'])['value'], 0)
+              : 0);
     final perRoundStr = cleanText(weapon['perRound'], 12);
     final burstMax = rules?.burstMaxOf(perRoundStr) ?? 1;
     final shotsReq = fromRequest ? raNum(st['shots'], 0) : raNum(p['shots'], 0);
@@ -2979,8 +3217,12 @@ extension RoomHostActionsCombat on RoomHost {
       // 2026-12-08 审计 P1-8：连发总发数不能超过每轮射速（跨请求已用也要算）。
       final remain = burstMax - priorShots;
       if (remain <= 0) {
-        opposedFail(out, bySeat, jsStr(st['by']),
-            '本回合射速已用完（$priorShots/$burstMax 发）');
+        opposedFail(
+          out,
+          bySeat,
+          jsStr(st['by']),
+          '本回合射速已用完（$priorShots/$burstMax 发）',
+        );
         state['opposed'] = null;
         return out;
       }
@@ -2996,11 +3238,12 @@ extension RoomHostActionsCombat on RoomHost {
       if (lastRound != null && roundNow - lastRound < roundsPerShotVal) {
         final waitRounds = roundsPerShotVal - (roundNow - lastRound);
         opposedFail(
-            out,
-            bySeat,
-            jsStr(st['by']),
-            '$perRoundStr 射速武器每 $roundsPerShotVal 回合只能射击一次'
-                '（上次第 $lastRound 回合开火，还需等 $waitRounds 回合）');
+          out,
+          bySeat,
+          jsStr(st['by']),
+          '$perRoundStr 射速武器每 $roundsPerShotVal 回合只能射击一次'
+          '（上次第 $lastRound 回合开火，还需等 $waitRounds 回合）',
+        );
         state['opposed'] = null;
         return out;
       }
@@ -3018,7 +3261,8 @@ extension RoomHostActionsCombat on RoomHost {
     // ★ 2.51.8 审计 F-14：不在循环前预写 fireUsed（提前 return 会白耗连射次数），
     //   只在真正发射后按 firedCount 累计。
     final monsters = aliveMonsters();
-    final canDefer = fromRequest && !noDefense && shots == 1 && monsters.length >= 2;
+    final canDefer =
+        fromRequest && !noDefense && shots == 1 && monsters.length >= 2;
     final seatOfAttacker = jsStr(attacker['seat'] ?? st['by'] ?? '');
     var firedCount = 0;
     var stopReason = '';
@@ -3031,37 +3275,37 @@ extension RoomHostActionsCombat on RoomHost {
           ? (shotIdx - 1 + priorShots).clamp(0, kRaModCap).toInt()
           : 0;
       // 2026-12-09 审计 P1-7：携带双方 HP / 护甲 / 重伤标记，
-    // 规则层才能正确判定死亡、重伤并让反击伤害打到攻击方身上。
-    Map<String, Object?> sideStats(Map<String, Object?> s) {
-      final seatOf = cleanText(s['seat'], 64);
-      final actorId = cleanText(s['actorId'], 64);
-      if (s['side'] == 'pc' && seatOf.isNotEmpty) {
-        final mm = roster.get(seatOf);
-        final sheet = asMap(mm?['sheet']);
-        final stt = asMap(sheet['status']);
-        final maxHp = raNum(stt['maxHP'], raNum(sheet['maxHP'], 1));
-        final hp = raNum(stt['currentHP'], raNum(stt['hp'], maxHp));
+      // 规则层才能正确判定死亡、重伤并让反击伤害打到攻击方身上。
+      Map<String, Object?> sideStats(Map<String, Object?> s) {
+        final seatOf = cleanText(s['seat'], 64);
+        final actorId = cleanText(s['actorId'], 64);
+        if (s['side'] == 'pc' && seatOf.isNotEmpty) {
+          final mm = roster.get(seatOf);
+          final sheet = asMap(mm?['sheet']);
+          final stt = asMap(sheet['status']);
+          final maxHp = raNum(stt['maxHP'], raNum(sheet['maxHP'], 1));
+          final hp = raNum(stt['currentHP'], raNum(stt['hp'], maxHp));
+          return <String, Object?>{
+            'maxHP': maxHp,
+            'currentHP': hp,
+            'majorWound': stt['body'] == '重伤' || jsTruthy(stt['dying']) || jsTruthy(stt['majorWound']),
+            'armor': _sheetArmorValue(sheet),
+          };
+        }
+        final slot = findCombatSlot(actorId);
+        final pub = asMap(slot?['public']);
+        final maxHp = raNum(pub['hpMax'], raNum(slot?['hpMax'], 0));
         return <String, Object?>{
           'maxHP': maxHp,
-          'currentHP': hp,
-          'majorWound': jsTruthy(stt['majorWound']),
-          'armor': _sheetArmorValue(sheet),
+          'currentHP': raNum(pub['hp'], raNum(slot?['hp'], 0)),
+          'majorWound': jsTruthy(pub['majorWound']),
+          'armor': raNum(slot?['armor'], 0),
         };
       }
-      final slot = findCombatSlot(actorId);
-      final pub = asMap(slot?['public']);
-      final maxHp = raNum(pub['hpMax'], raNum(slot?['hpMax'], 0));
-      return <String, Object?>{
-        'maxHP': maxHp,
-        'currentHP': raNum(pub['hp'], raNum(slot?['hp'], 0)),
-        'majorWound': jsTruthy(pub['majorWound']),
-        'armor': raNum(slot?['armor'], 0),
-      };
-    }
 
-    final aStats = sideStats(attacker);
-    final dStats = sideStats(defender);
-    final args = <String, Object?>{
+      final aStats = sideStats(attacker);
+      final dStats = sideStats(defender);
+      final args = <String, Object?>{
         ...ruleOptsOf(asMap(state['meta'])),
         'attack': <String, Object?>{
           'name': attacker['skill'],
@@ -3078,8 +3322,8 @@ extension RoomHostActionsCombat on RoomHost {
           'mode': noDefense
               ? 'none'
               : (reaction == 'counter'
-                  ? 'fightback'
-                  : (reaction == 'dodge' ? 'dodge' : 'none')),
+                    ? 'fightback'
+                    : (reaction == 'dodge' ? 'dodge' : 'none')),
           // 反击伤害式：规则层 `_resolveAttack` 已有「反击优先用防守方伤害式」
           // （`room_rules_combat.dart:223-229`），这里只负责把 KP 输入的骰式送进去。
           'damage': ?counterDmg,
@@ -3120,9 +3364,14 @@ extension RoomHostActionsCombat on RoomHost {
         pushInto(out, sysTo(bySeat, '规则服务无法结算攻击对抗'));
         return out;
       }
-      applyMalfunction(out, seatOfAttacker, weapon,
-          raNum(asMap(res['attack'])['value'], 0),
-          jsTruthy(asMap(res['attack'])['critical']), p['malfType']);
+      applyMalfunction(
+        out,
+        seatOfAttacker,
+        weapon,
+        raNum(asMap(res['attack'])['value'], 0),
+        jsTruthy(asMap(res['attack'])['critical']),
+        p['malfType'],
+      );
       if (noDefense) {
         // ★ P0-3（按 CoC7 规则书）：不防御 / 无法反抗**不再强制命中**。
         //   防御方放弃闪避/反击时，攻击方仍须正常投攻击骰；失败就是落空。
@@ -3160,15 +3409,17 @@ extension RoomHostActionsCombat on RoomHost {
         };
         if (defenderWins) {
           if (attacker['side'] == 'pc' && jsTruthy(attacker['seat'])) {
-            out.addAll(opposedDamagePlayer(
-                jsStr(attacker['seat']), applied, '对抗反击'));
+            out.addAll(
+              opposedDamagePlayer(jsStr(attacker['seat']), applied, '对抗反击'),
+            );
           } else if (jsTruthy(attacker['actorId'])) {
             out.addAll(opposedDamageMonster(attacker['actorId'], applied));
           }
         } else {
           if (defender['side'] == 'pc' && jsTruthy(defender['seat'])) {
-            out.addAll(opposedDamagePlayer(
-                jsStr(defender['seat']), applied, '武器对抗'));
+            out.addAll(
+              opposedDamagePlayer(jsStr(defender['seat']), applied, '武器对抗'),
+            );
           } else if (jsTruthy(defender['actorId'])) {
             out.addAll(opposedDamageMonster(defender['actorId'], applied));
           }
@@ -3185,8 +3436,14 @@ extension RoomHostActionsCombat on RoomHost {
         }
         emitOpposedCheck(
           out,
-          opposedCheckPayload(res, attacker, defender, reaction, dmg,
-              shotNoteThis),
+          opposedCheckPayload(
+            res,
+            attacker,
+            defender,
+            reaction,
+            dmg,
+            shotNoteThis,
+          ),
           jsTruthy(p['secret']),
         );
       }
@@ -3224,24 +3481,40 @@ extension RoomHostActionsCombat on RoomHost {
     if (canDefer && lastAttackerWins && lastRes != null) {
       emitOpposedCheck(
         out,
-        opposedCheckPayload(lastRes, attacker, defender, reaction, null,
-            '待选择伤害目标${shotNote.isNotEmpty ? '　·　$shotNote' : ''}'),
+        opposedCheckPayload(
+          lastRes,
+          attacker,
+          defender,
+          reaction,
+          null,
+          '待选择伤害目标${shotNote.isNotEmpty ? '　·　$shotNote' : ''}',
+        ),
         jsTruthy(p['secret']),
       );
-      pushInto(out, emit(RoomEvt.opposed, <String, Object?>{
-        'id': st['id'],
-        'by': st['by'],
-        'phase': 'await_target',
-        'targetId': st['targetId'],
-        'targetName': st['targetName'],
-        'monsters': monsters
-            .map((s) => <String, Object?>{
-                  'id': s['actorId'] ?? s['id'],
-                  'name': s['name'],
-                })
-            .toList(),
-        'at': now(),
-      }, vis: RoomVis.seat, to: jsStr(st['by'])));
+      pushInto(
+        out,
+        emit(
+          RoomEvt.opposed,
+          <String, Object?>{
+            'id': st['id'],
+            'by': st['by'],
+            'phase': 'await_target',
+            'targetId': st['targetId'],
+            'targetName': st['targetName'],
+            'monsters': monsters
+                .map(
+                  (s) => <String, Object?>{
+                    'id': s['actorId'] ?? s['id'],
+                    'name': s['name'],
+                  },
+                )
+                .toList(),
+            'at': now(),
+          },
+          vis: RoomVis.seat,
+          to: jsStr(st['by']),
+        ),
+      );
       state['opposed'] = <String, Object?>{
         ...st,
         'phase': 'await_target',
@@ -3255,10 +3528,12 @@ extension RoomHostActionsCombat on RoomHost {
         'dmgRaw': asMap(lastRes['damage'])['raw'],
         'dmgImpale': asMap(lastRes['damage'])['impale'],
         'monsters': monsters
-            .map((s) => <String, Object?>{
-                  'id': s['actorId'] ?? s['id'],
-                  'name': s['name'],
-                })
+            .map(
+              (s) => <String, Object?>{
+                'id': s['actorId'] ?? s['id'],
+                'name': s['name'],
+              },
+            )
             .toList(),
         'win': <String, Object?>{
           'a': <String, Object?>{
@@ -3290,10 +3565,13 @@ extension RoomHostActionsCombat on RoomHost {
       return out;
     }
     if (stopReason.isNotEmpty && burstMax > 1) {
-      pushInto(out, emit(RoomEvt.log, <String, Object?>{
-        'text': '$kRaOpposedPrefix$stopReason（共打出 $firedCount/$shots 发）',
-        'at': now(),
-      }, vis: RoomVis.public));
+      pushInto(
+        out,
+        emit(RoomEvt.log, <String, Object?>{
+          'text': '$kRaOpposedPrefix$stopReason（共打出 $firedCount/$shots 发）',
+          'at': now(),
+        }, vis: RoomVis.public),
+      );
     }
     if (fromRequest) state['opposed'] = null;
     return out;
@@ -3347,15 +3625,26 @@ extension RoomHostActionsCombat on RoomHost {
       return out;
     }
     final reqWeapon = asMap(p['weapon']);
-    final weapon = matchSheetWeapon(mem, reqWeapon['name']);
+    final weapon = matchSheetWeapon(
+      mem,
+      reqWeapon['name'],
+      reqWeapon['weaponUid'],
+    );
     if (weapon == null) {
-      pushInto(out, sysTo(seat,
-          '你的角色卡里没有这把武器「${cleanText(reqWeapon['name'], 40)}」，无法发起对抗'));
+      pushInto(
+        out,
+        sysTo(seat, '你的角色卡里没有这把武器「${cleanText(reqWeapon['name'], 40)}」，无法发起对抗'),
+      );
       return out;
     }
     if (jsTruthy(weapon['broken'])) {
-      pushInto(out, sysTo(seat,
-          '「${cleanText(weapon['name'], 40)}」已损坏，不能用于对抗（请先在车卡里更换或修复）'));
+      pushInto(
+        out,
+        sysTo(
+          seat,
+          '「${cleanText(weapon['name'], 40)}」已损坏，不能用于对抗（请先在车卡里更换或修复）',
+        ),
+      );
       return out;
     }
     final dmgExpr = raWeaponDamageExpr(weapon['damage'], rules);
@@ -3375,8 +3664,7 @@ extension RoomHostActionsCombat on RoomHost {
     if (burstMax == 2) {
       final reqShots = raNum(p['shots'], 0).toInt();
       if (reqShots != 1 && reqShots != 2) {
-        pushInto(out, sysTo(seat,
-            '该武器每轮最多发射 2 发，发起前请先选择「打 1 发 / 打 2 发」'));
+        pushInto(out, sysTo(seat, '该武器每轮最多发射 2 发，发起前请先选择「打 1 发 / 打 2 发」'));
         return out;
       }
       shots = reqShots;
@@ -3397,15 +3685,19 @@ extension RoomHostActionsCombat on RoomHost {
       final lastRound = lastRaw is num ? lastRaw.toInt() : null;
       if (lastRound != null && roundNow - lastRound < roundsPerShotReq) {
         final waitRounds = roundsPerShotReq - (roundNow - lastRound);
-        pushInto(out, sysTo(seat,
-            '该武器每 $roundsPerShotReq 回合只能射击一次（上次第 $lastRound 回合开火，还需等 $waitRounds 回合）'));
+        pushInto(
+          out,
+          sysTo(
+            seat,
+            '该武器每 $roundsPerShotReq 回合只能射击一次（上次第 $lastRound 回合开火，还需等 $waitRounds 回合）',
+          ),
+        );
         return out;
       }
     }
     final monsters = aliveMonsters();
     if (monsters.isEmpty) {
-      pushInto(out, sysTo(seat,
-          '没有可选的怪物（请让 KP 先设置怪物并进入战斗）'));
+      pushInto(out, sysTo(seat, '没有可选的怪物（请让 KP 先设置怪物并进入战斗）'));
       return out;
     }
     final tid = cleanText(p['targetId'], 64);
@@ -3442,23 +3734,32 @@ extension RoomHostActionsCombat on RoomHost {
       'at': now(),
     };
     state['opposed'] = st;
-    pushInto(out, emit(RoomEvt.opposed, <String, Object?>{
-      'id': st['id'],
-      'by': seat,
-      'byName': st['byName'],
-      'phase': 'await_kp',
-      'weapon': st['weapon'],
-      'db': st['db'],
-      'shots': st['shots'],
-      'burstMax': st['burstMax'],
-      'targetId': st['targetId'],
-      'targetName': st['targetName'],
-      'note': st['note'],
-      'at': st['at'],
-    }, vis: RoomVis.seat, to: kHostSeat));
+    pushInto(
+      out,
+      emit(
+        RoomEvt.opposed,
+        <String, Object?>{
+          'id': st['id'],
+          'by': seat,
+          'byName': st['byName'],
+          'phase': 'await_kp',
+          'weapon': st['weapon'],
+          'db': st['db'],
+          'shots': st['shots'],
+          'burstMax': st['burstMax'],
+          'targetId': st['targetId'],
+          'targetName': st['targetName'],
+          'note': st['note'],
+          'at': st['at'],
+        },
+        vis: RoomVis.seat,
+        to: kHostSeat,
+      ),
+    );
     var fireInfo = '';
     if (burstMax > 1) {
-      final prior = fireUsed['$seat\u0000${cleanText(weapon['name'], 40)}'] ?? 0;
+      final prior =
+          fireUsed['$seat\u0000${cleanText(weapon['name'], 40)}'] ?? 0;
       final pen = ((shots > 1 ? 1 : 0) + prior) < kRaModCap
           ? (shots > 1 ? 1 : 0) + prior
           : kRaModCap;
@@ -3491,7 +3792,9 @@ extension RoomHostActionsCombat on RoomHost {
     }
     var expr = jsStr(st['dmgExpr']);
     if (expr.isEmpty) {
-      expr = jsStr(raWeaponDamageExpr(asMap(st['weapon'])['damage'], rules)['expr']);
+      expr = jsStr(
+        raWeaponDamageExpr(asMap(st['weapon'])['damage'], rules)['expr'],
+      );
     }
     // 2026-12-09 审计 P2-5：延迟选目标时要用**所选怪物槽**的护甲。
     final armor = raNum(slot['armor'], raNum(st['armor'], 0));
@@ -3512,8 +3815,15 @@ extension RoomHostActionsCombat on RoomHost {
       var dbTotal = raNum(dbRoll?['total'], 0);
       if (st['dbHalf'] == true) dbTotal = dbTotal ~/ 2;
       raw = raNum(res['total'], 0) + dbTotal;
-      if (st['pierce'] == true && aLevel != null && (aLevel == 4 || aLevel == 5)) {
-        final imp = rules?.impaleDamage(expr, st['db'], rng, st['dbHalf'] == true);
+      if (st['pierce'] == true &&
+          aLevel != null &&
+          (aLevel == 4 || aLevel == 5)) {
+        final imp = rules?.impaleDamage(
+          expr,
+          st['db'],
+          rng,
+          st['dbHalf'] == true,
+        );
         if (imp != null && imp['ok'] == true) {
           raw = raNum(imp['raw'], raw);
           impale = true;
@@ -3572,19 +3882,28 @@ extension RoomHostActionsCombat on RoomHost {
       'rounds': asList(win['rounds']),
       'fallback': win['fallback'] == true,
       'damage': dmg,
-      'summary': '$kRaOpposedPrefix${jsStr(attacker['name'])} 用「'
+      'summary':
+          '$kRaOpposedPrefix${jsStr(attacker['name'])} 用「'
           '${jsStr(asMap(st['weapon'])['name'] ?? '武器')}」攻击 '
           '${jsStr(defender['name'])} → 命中：伤害 $expr+${jsStr(st['db'] ?? '0')}'
           '=${raw.toInt()}，护甲 ${armor.toInt()}，实扣 ${applied.toInt()}'
           '${impale ? '（贯穿：取最大值并追加伤害骰）' : ''}',
       'at': now(),
     }, st['secret'] == true);
-    pushInto(out, emit(RoomEvt.opposed, <String, Object?>{
-      'id': st['id'],
-      'by': seat,
-      'phase': 'resolved',
-      'at': now(),
-    }, vis: RoomVis.seat, to: seat));
+    pushInto(
+      out,
+      emit(
+        RoomEvt.opposed,
+        <String, Object?>{
+          'id': st['id'],
+          'by': seat,
+          'phase': 'resolved',
+          'at': now(),
+        },
+        vis: RoomVis.seat,
+        to: seat,
+      ),
+    );
     state['opposed'] = null;
     return out;
   }
@@ -3642,10 +3961,12 @@ extension RoomHostActionsCombat on RoomHost {
       }
       final m = roster.get(seat);
       if (m == null || !(raMemberRipped(m) || raMemberInBout(m))) break;
-      out.addAll(sceneCheckStep(kHostSeat, <String, Object?>{
-        'stepId': step['id'],
-        'seat': seat,
-      }));
+      out.addAll(
+        sceneCheckStep(kHostSeat, <String, Object?>{
+          'stepId': step['id'],
+          'seat': seat,
+        }),
+      );
     }
     return out;
   }
@@ -3697,17 +4018,18 @@ extension RoomHostActionsCombat on RoomHost {
       for (final m in players) {
         final seat = jsStr(m['seat']);
         final num base = skillBaseOf(m, step['skill'], null) ?? 50;
-        final chk = rules?.check(<String, Object?>{
-          ...metaOpts,
-          'base': base,
-          'difficulty': diff,
-          // 2026-12-09 审计 P2-2：单步分支会带奖惩骰，全体分支此前漏传。
-          'bonus': raNum(step['bonus'], 0),
-          'penalty': raNum(step['penalty'], 0),
-          'kind': 'skill',
-          'label': '${jsStr(step['skill'] ?? '自动检定')}（系统自动）',
-          'rng': rng,
-        }) ??
+        final chk =
+            rules?.check(<String, Object?>{
+              ...metaOpts,
+              'base': base,
+              'difficulty': diff,
+              // 2026-12-09 审计 P2-2：单步分支会带奖惩骰，全体分支此前漏传。
+              'bonus': raNum(step['bonus'], 0),
+              'penalty': raNum(step['penalty'], 0),
+              'kind': 'skill',
+              'label': '${jsStr(step['skill'] ?? '自动检定')}（系统自动）',
+              'rng': rng,
+            }) ??
             <String, Object?>{
               'value': 1 + (rng() * 100).floor(),
               'level': 0,
@@ -3733,8 +4055,14 @@ extension RoomHostActionsCombat on RoomHost {
             dmg = raNum(damageExpr, 0) > 0 ? raNum(damageExpr, 0) : 0;
           }
           if (dmg > 0) {
-            out.addAll(applyHpChange(m, -dmg,
-                '场景检定「${jsStr(step['title'])}」失败', <String, Object?>{}));
+            out.addAll(
+              applyHpChange(
+                m,
+                -dmg,
+                '场景检定「${jsStr(step['title'])}」失败',
+                <String, Object?>{},
+              ),
+            );
           }
         }
         results.add(<String, Object?>{
@@ -3749,12 +4077,11 @@ extension RoomHostActionsCombat on RoomHost {
         });
         final lvlWord = level == levelMap['CRITICAL']
             ? '大成功'
-            : (level == levelMap['FUMBLE']
-                ? '大失败'
-                : (ok ? '成功' : '失败'));
+            : (level == levelMap['FUMBLE'] ? '大失败' : (ok ? '成功' : '失败'));
         logs.add(<String, Object?>{
           'seat': seat,
-          'text': '场景检定「${jsStr(step['title'])}」：$nick '
+          'text':
+              '场景检定「${jsStr(step['title'])}」：$nick '
               '$lvlWord${note.isNotEmpty ? '（$note）' : ''}'
               '（掷 ${jsStr(chk['value'] ?? '')}）',
           'at': now(),
@@ -3808,14 +4135,22 @@ extension RoomHostActionsCombat on RoomHost {
       'at': now(),
     };
     pushInto(out, emit(RoomEvt.sceneCheck, nextSc, vis: RoomVis.public));
-    pushInto(out, sysTo(bySeat.isEmpty ? kHostSeat : bySeat,
-        '「$who」已撕卡（死亡/永久疯狂），已跳过场景检定「${jsStr(step['title'])}」'));
-    pushInto(out, emit(RoomEvt.log, <String, Object?>{
-      'seat': '',
-      'text': '场景检定「${jsStr(step['title'])}」：$who 已撕卡，跳过该步',
-      'at': now(),
-      'kind': 'warn',
-    }, vis: RoomVis.public));
+    pushInto(
+      out,
+      sysTo(
+        bySeat.isEmpty ? kHostSeat : bySeat,
+        '「$who」已撕卡（死亡/永久疯狂），已跳过场景检定「${jsStr(step['title'])}」',
+      ),
+    );
+    pushInto(
+      out,
+      emit(RoomEvt.log, <String, Object?>{
+        'seat': '',
+        'text': '场景检定「${jsStr(step['title'])}」：$who 已撕卡，跳过该步',
+        'at': now(),
+        'kind': 'warn',
+      }, vis: RoomVis.public),
+    );
     out.addAll(autoAdvanceSceneCheck());
     return out;
   }
@@ -3857,29 +4192,37 @@ extension RoomHostActionsCombat on RoomHost {
         final diff = jsTruthy(step['difficulty'])
             ? step['difficulty']
             : 'regular';
-        final autoChk = rules?.check(<String, Object?>{
-          ...ruleOptsOf(asMap(state['meta'])),
-          'base': autoBase,
-          'difficulty': diff,
-          // S-7：场景检定步骤自带的奖惩骰此前被丢弃，这里补传入。
-          'bonus': raNum(step['bonus'], 0) <= 0 ? 0 : raNum(step['bonus'], 0).toInt(),
-          'penalty':
-              raNum(step['penalty'], 0) <= 0 ? 0 : raNum(step['penalty'], 0).toInt(),
-          'kind': 'skill',
-          'label': '${jsStr(step['skill'] ?? '自动检定')}（系统自动）',
-          'rng': rng,
-        }) ?? <String, Object?>{
-          'value': 1 + (rng() * 100).floor(),
-          'level': 0,
-          'levelText': '',
-          'base': autoBase,
-        };
+        final autoChk =
+            rules?.check(<String, Object?>{
+              ...ruleOptsOf(asMap(state['meta'])),
+              'base': autoBase,
+              'difficulty': diff,
+              // S-7：场景检定步骤自带的奖惩骰此前被丢弃，这里补传入。
+              'bonus': raNum(step['bonus'], 0) <= 0
+                  ? 0
+                  : raNum(step['bonus'], 0).toInt(),
+              'penalty': raNum(step['penalty'], 0) <= 0
+                  ? 0
+                  : raNum(step['penalty'], 0).toInt(),
+              'kind': 'skill',
+              'label': '${jsStr(step['skill'] ?? '自动检定')}（系统自动）',
+              'rng': rng,
+            }) ??
+            <String, Object?>{
+              'value': 1 + (rng() * 100).floor(),
+              'level': 0,
+              'levelText': '',
+              'base': autoBase,
+            };
         level = raNum(autoChk['level'], 0);
-        out.addAll(diceRoll(seatPre, <String, Object?>{
-          'expr': '1D100',
-          'label': '场景检定自动判定（${jsStr(step['skill'] ?? '')}，对 ${autoBase.toInt()}，疯狂/撕卡状态由系统随机）',
-          'result': autoChk,
-        }));
+        out.addAll(
+          diceRoll(seatPre, <String, Object?>{
+            'expr': '1D100',
+            'label':
+                '场景检定自动判定（${jsStr(step['skill'] ?? '')}，对 ${autoBase.toInt()}，疯狂/撕卡状态由系统随机）',
+            'result': autoChk,
+          }),
+        );
       } else {
         // ★ 2.51.8 审计 P2 F-13：非疯狂/非撕卡的普通目标必须显式给等级，
         //   不能默认「常规成功」不掷骰通过。
@@ -3919,8 +4262,14 @@ extension RoomHostActionsCombat on RoomHost {
       if (dmg > 0) {
         final m = roster.get(seat);
         if (m != null) {
-          out.addAll(applyHpChange(m, -dmg,
-              '场景检定「${jsStr(step['title'])}」失败', <String, Object?>{}));
+          out.addAll(
+            applyHpChange(
+              m,
+              -dmg,
+              '场景检定「${jsStr(step['title'])}」失败',
+              <String, Object?>{},
+            ),
+          );
         }
       }
     }
@@ -3944,18 +4293,20 @@ extension RoomHostActionsCombat on RoomHost {
     final levelMap = rules?.levelMap ?? <String, int>{};
     final lvlWord = level == levelMap['CRITICAL']
         ? '大成功'
-        : (level == levelMap['FUMBLE']
-            ? '大失败'
-            : (ok ? '成功' : '失败'));
-    pushInto(out, emit(RoomEvt.log, <String, Object?>{
-      'seat': bySeat,
-      'text': '场景检定「${jsStr(step['title'])}」：'
-          '${seat.isNotEmpty ? '${raNick(this, roster.get(seat), seat)} ' : ''}'
-          '$lvlWord${note.isNotEmpty ? '（$note）' : ''}'
-          '${raNum(result['damage'], 0) > 0 ? '，受到 ${raNum(result['damage'], 0).toInt()} 点伤害' : ''}',
-      'at': now(),
-      'kind': 'check',
-    }, vis: RoomVis.public));
+        : (level == levelMap['FUMBLE'] ? '大失败' : (ok ? '成功' : '失败'));
+    pushInto(
+      out,
+      emit(RoomEvt.log, <String, Object?>{
+        'seat': bySeat,
+        'text':
+            '场景检定「${jsStr(step['title'])}」：'
+            '${seat.isNotEmpty ? '${raNick(this, roster.get(seat), seat)} ' : ''}'
+            '$lvlWord${note.isNotEmpty ? '（$note）' : ''}'
+            '${raNum(result['damage'], 0) > 0 ? '，受到 ${raNum(result['damage'], 0).toInt()} 点伤害' : ''}',
+        'at': now(),
+        'kind': 'check',
+      }, vis: RoomVis.public),
+    );
     out.addAll(autoAdvanceSceneCheck());
     return out;
   }

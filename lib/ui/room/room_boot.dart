@@ -15,17 +15,19 @@
 import 'dart:convert' show jsonEncode;
 
 import '../../domain/js_compat.dart' show JsRng, asMap, jsNum, nowRng;
+import '../../domain/room_legacy_migrate.dart' show migrateLegacySave;
 import '../../domain/room_madness_coc.dart' show CocMadness;
 import '../../domain/room_model_client.dart' show RoomClient;
 import '../../domain/room_model_host_core.dart' show RoomHost, RoomHostOptions;
 import '../../domain/room_model_save.dart' show RoomHostSave;
 import '../../domain/room_ports.dart' show RoomCardSink, RoomSaveStore;
+import '../../domain/room_rule_module.dart';
 import '../../domain/room_rules.dart' show CocRules;
 import '../../domain/room_types.dart' show RoomRole, kHostSeat;
 import '../../repo/room_notes_store.dart' show MemoryNotesStorage, RoomNotesStore;
 import '../../repo/room_save_store.dart'
     show InMemoryRoomSaveStore, RoomSaveStoreMutable;
-import '../../repo/recent_room_credential.dart' show saveRecentCredential;
+import '../../repo/recent_room_credential.dart' show RecentRoomCredential, saveRecentCredential;
 import 'room_controller.dart';
 import 'room_net_factory.dart' show RoomNetFactory;
 import 'room_session_local.dart';
@@ -140,7 +142,19 @@ class RoomBoot {
 /// · `role == kp`（默认）：你就是 KP，直接拿权威态；
 /// · `role == player`：你是「加入者」——P5 没有网络，所以在本机建一份
 ///   同房间号的**预览会话**（真的会进花名册、真的能收事件，只是没有远端）。
+RoomHost _assembleRoom(Map<String,Object?> meta, RoomSaveStore store, {Map<String,Object?>? initialSave}) {
+ final dnd=RoomModule.identify(meta)==RoomModule.dnd;
+ final host=RoomHost(RoomHostOptions(meta:meta,saveStore:store,
+  rules:dnd?null:const CocRules(),madness:dnd?null:const CocMadness()));
+ if(initialSave!=null)host.adoptSave(initialSave);
+ return host;
+}
+
 Future<RoomBoot> bootLocalRoom({
+  bool practice=false,
+  String rules = RoomModule.coc,
+  bool allowSpectate=true,
+  int maxPlayers=6,
   required String code,
   required String name,
   required String nickname,
@@ -150,23 +164,20 @@ Future<RoomBoot> bootLocalRoom({
   RoomCardSink? cardSink,
 }) async {
   final store = saveStore ?? roomSaveSlots;
-  final host = RoomHost(RoomHostOptions(
-    meta: <String, Object?>{
+  final host = _assembleRoom(RoomModule.create(rules, <String, Object?>{
       'code': code,
       'name': name,
       'kpName': nickname,
-      'maxPlayers': 6,
+      'maxPlayers': maxPlayers,
       // 新建房间：大成功默认上限 5（01-05 都算大成功）。
       // ⚠️ 只在这里显式给值：`emptyRoomState` 的缺省 1 是旧版逐字节契约
       //    （test/fixtures/room_actions.json 等 259 条用例都按 1 固定），不能动。
       'critThreshold': 5,
-      'allowSpectate': true,
-    },
-    // 规则用生产实现；疯狂表经本文件的端口适配（P4 只留了端口）。
-    rules: const CocRules(),
-    madness: const CocMadness(),
-    saveStore: store,
-  ));
+      'allowSpectate': allowSpectate,
+    }),store);
+  if(practice && host.isDnd && role == RoomRole.kp) {
+    asMap(host.state['dnd'])['practice'] = true;
+  }
   final hub = RoomLoopbackHub(host);
 
   // 权威侧把手：KP 视角永远存在（本机自带一个「KP 那台设备」）。
@@ -219,6 +230,10 @@ Future<RoomBoot> bootLocalRoom({
 /// ★ 服务起不来**不算失败**（端口被占 / 没连 WiFi）：单机照常开团，
 ///   只是调用方要在横幅里如实说「只有你自己能进」。
 Future<RoomBoot> bootHostedRoom({
+  String rules = RoomModule.coc,
+  bool allowSpectate=true,
+  int maxPlayers=6,
+  Map<String,Object?>? initialSave,
   required String code,
   required String name,
   required String nickname,
@@ -228,19 +243,14 @@ Future<RoomBoot> bootHostedRoom({
   int discoverPort = kRoomDiscoverPort,
 }) async {
   final store = saveStore ?? roomSaveSlots;
-  final host = RoomHost(RoomHostOptions(
-    meta: <String, Object?>{
+  final host = _assembleRoom(initialSave==null ? RoomModule.create(rules, <String, Object?>{
       'code': code,
       'name': name,
       'kpName': nickname,
-      'maxPlayers': 6,
+      'maxPlayers': maxPlayers,
       'critThreshold': 5,
-      'allowSpectate': true,
-    },
-    rules: const CocRules(),
-    madness: const CocMadness(),
-    saveStore: store,
-  ));
+      'allowSpectate': allowSpectate,
+    }) : asMap(initialSave['meta']),store,initialSave:initialSave);
   final hub = RoomLoopbackHub(host);
 
   final out = await RoomNetFactory.host(
@@ -315,6 +325,8 @@ class CloudBootResult {
 /// ⚠️ 服务端（云端 `/room`）已部署且只做「鉴权 + 转发 + 目录」，不持有游戏状态；
 ///    应用层载荷一律是 `SendPlan.toJson()`（红线：绝不用 LogRecord.toWireJson）。
 Future<CloudBootResult> bootCloudRoom({
+  String rules = RoomModule.coc,
+  bool allowSpectate=true,
   required String base,
   required String name,
   required String nickname,
@@ -325,29 +337,26 @@ Future<CloudBootResult> bootCloudRoom({
 }) async {
   final store = saveStore ?? roomSaveSlots;
   // ① 先在中继上登记，拿到房间号（房间号是中继分配的）
+  if(rules!=RoomModule.coc&&rules!=RoomModule.dnd)throw const FormatException('未知房规');
   final CloudHostStart reg = await CloudRoomHostLink.registerRoom(
     base: base,
     name: name,
     kpName: nickname,
     maxPlayers: maxPlayers,
+    allowSpectate: allowSpectate,
   );
   if (!reg.ok) {
     return CloudBootResult(error: reg.error.isEmpty ? '中继登记失败' : reg.error);
   }
   // ② 用中继给的房间号建权威端（meta 里从此就是真房号，不需要事后改）
-  final host = RoomHost(RoomHostOptions(
-    meta: <String, Object?>{
+  final host = _assembleRoom(RoomModule.create(rules, <String, Object?>{
       'code': reg.code,
       'name': name,
       'kpName': nickname,
       'maxPlayers': maxPlayers,
       'critThreshold': 5,
-      'allowSpectate': true,
-    },
-    rules: const CocRules(),
-    madness: const CocMadness(),
-    saveStore: store,
-  ));
+      'allowSpectate': allowSpectate,
+    }),store);
   final hub = RoomLoopbackHub(host);
   final link = CloudRoomHostLink(
     base: base,
@@ -431,46 +440,40 @@ Future<CloudBootResult> bootCloudRoom({
 /// 若存档 / 未来版本在 meta 里带了 role / seat / viewerSeat，或 members
 /// 里标了 self，则优先按它恢复，为「原玩家续玩看到自己的卡」留落点。
 /// ⚠️ 恢复出非 KP 视角时，进度灌回依赖联网重连（见交付报告 §P-1b 阻塞）。
-({String role, String seat}) resumeViewFromSave(Map<String, Object?> save) {
-  final Map meta = save['meta'] is Map
-      ? save['meta']! as Map
-      : const <String, Object?>{};
-  String role = roomText(meta['role']);
-  String seat = roomText(meta['seat']);
-  if (seat.isEmpty) seat = roomText(meta['viewerSeat']);
-  if (role != RoomRole.kp &&
-      role != RoomRole.player &&
-      role != RoomRole.spectator) {
-    role = '';
+({String role, String seat}) resumeViewFromSave(Map<String, Object?> save,
+    {RecentRoomCredential? credential}) {
+  final meta = asMap(save['meta']);
+  final members = save['members'] is List ? (save['members'] as List).map(asMap) : const <Map<String,Object?>>[];
+  bool memberRole(Object? r) => r == RoomRole.player || r == RoomRole.spectator;
+  bool memberSeat(String s) => s.isNotEmpty && s != kHostSeat;
+  final tagged = members.where((m) => m['self'] == true && memberSeat(roomText(m['seat']))).firstOrNull;
+  final personal = save['personal'] == true || save['kind'] == 'playerView' ||
+      memberSeat(roomText(save['forSeat']));
+  final code = roomText(meta['code'] ?? save['code']).toUpperCase();
+  final cred = credential?.roomCode.trim().toUpperCase() == code && code.isNotEmpty ? credential : null;
+  // A complete DM archive and an explicitly marked host archive own their
+  // own identity. A personal snapshot can never become a host archive.
+  if (!personal && (save['kind'] == 'host' || (meta['role'] == RoomRole.kp &&
+      !memberSeat(roomText(meta['seat'])) && tagged == null &&
+      !(memberRole(cred?.role) && cred!.hostToken.isEmpty)))) {
+    return (role: RoomRole.kp, seat: kHostSeat);
   }
-  final List members = save['members'] is List
-      ? save['members']! as List
-      : const <Object?>[];
-  if (role.isEmpty || seat.isEmpty) {
-    for (final Object? mRaw in members) {
-      final Map m = mRaw is Map ? mRaw : const <String, Object?>{};
-      if (m['self'] != true) continue;
-      if (role.isEmpty) {
-        final String r = roomText(m['role']);
-        if (r == RoomRole.kp ||
-            r == RoomRole.player ||
-            r == RoomRole.spectator) {
-          role = r;
-        }
-      }
-      if (seat.isEmpty) seat = roomText(m['seat']);
-      break;
-    }
-  }
-  if (role.isEmpty) role = RoomRole.kp;
-  if (seat.isEmpty) seat = role == RoomRole.kp ? kHostSeat : 'p1';
-  return (role: role, seat: seat);
+  final privateSeats = asMap(save['privateBySeat']).keys.where(memberSeat);
+  final seat = [roomText(save['forSeat']), roomText(meta['seat']),
+    roomText(meta['viewerSeat']), roomText(tagged?['seat']),
+    if (personal && privateSeats.length == 1) privateSeats.first, if (memberRole(cred?.role)) cred!.seat]
+      .firstWhere(memberSeat, orElse: () => '');
+  final own = members.where((m) => m['seat'] == seat).firstOrNull;
+  final role = [own?['role'], meta['role'], tagged?['role'], cred?.role].where(memberRole).firstOrNull;
+  if (!personal && seat.isEmpty && role == null) return (role: RoomRole.kp, seat: kHostSeat);
+  if (seat.isEmpty) throw const FormatException('个人档缺少座位，请通过原设备或房间号重新加入');
+  return (role: role == RoomRole.spectator || (role == null && seat.startsWith('sp'))
+      ? RoomRole.spectator : RoomRole.player, seat: seat);
 }
 
-/// 续玩：装配一个空房间后把存档灌进去（K4 顺序由 `openSave` 保证）。
-/// 返回 `(boot, 迁移条数)`；迁移条数 > 0 时调用方负责给一次性提示。
 Future<(RoomBoot, int)> resumeLocalRoom(
   Map<String, Object?> save, {
+  RecentRoomCredential? credential,
   RoomSaveStore? saveStore,
   RoomCardSink? cardSink,
 }) async {
@@ -480,8 +483,9 @@ Future<(RoomBoot, int)> resumeLocalRoom(
   final kpName = roomText(meta['kpName']);
   // ★ P16 P-1(b) ①：显式把从存档恢复的 role / seat 传给 bootLocalRoom，
   //   别再依赖默认的 role=kp / seat=host。
-  final view = resumeViewFromSave(save);
+  final view = resumeViewFromSave(save, credential: credential);
   final boot = await bootLocalRoom(
+    rules:RoomModule.hostSave(save),
     code: code.isEmpty ? 'RESUME' : code,
     name: name,
     nickname: kpName,
@@ -490,10 +494,15 @@ Future<(RoomBoot, int)> resumeLocalRoom(
     saveStore: saveStore,
     cardSink: cardSink,
   );
-  final result = await boot.controller.openSave(save);
+  final snapshot = view.role == RoomRole.kp ? save : <String, Object?>{
+    ...save, 'meta': {...meta, 'seat': view.seat, 'role': view.role},
+  };
+  try {
+    final result = await boot.controller.openSave(snapshot);
+    return (boot, result.migrated);
+  } catch (_) { boot.dispose(); rethrow; }
   // `adoptSave` 会把存档里的 meta（房间号 / 房名 / KP 名）整体恢复，
   // 所以上面那份占位 meta 只是「载入前的空壳」，不需要事后改名。
-  return (boot, result.migrated);
 }
 
 // ------------------------------------------------------------
@@ -530,12 +539,8 @@ Future<CloudBootResult> resumeCloudRoom({
   // 保证 RoomHost.meta.code 与 WS/HTTP 路径的 code 是同一个值。
   final Map<String, Object?> meta = <String, Object?>{...asMap(save['meta'])};
   meta['code'] = normalizedCode;
-  final host = RoomHost(RoomHostOptions(
-    meta: meta,
-    rules: const CocRules(),
-    madness: const CocMadness(),
-    saveStore: store,
-  ));
+  final initial = _hostSnapshot(save, normalizedCode);
+  final host = _assembleRoom(meta, store, initialSave: initial);
   final hub = RoomLoopbackHub(host);
   final link = CloudRoomHostLink(
     base: cleanBase,
@@ -621,21 +626,32 @@ Future<RoomBoot> resumeLanHostedRoom(
 }) async {
   final Map<String, Object?> meta = asMap(save['meta']);
   final String code = normalizeRoomCode(roomText(meta['code']));
+  final rule=RoomModule.hostSave(save);
+  if (resumeViewFromSave(save).role != RoomRole.kp) throw const FormatException('个人档不能用于开房');
   final boot = await bootHostedRoom(
+    rules:rule,
+    initialSave:_hostSnapshot(save, code.isEmpty ? 'RESUME' : code),
     code: code.isEmpty ? 'RESUME' : code,
     name: roomText(meta['name']),
     nickname: roomText(meta['kpName']),
     saveStore: saveStore,
     cardSink: cardSink,
   );
-  // `openSave` → `importSave` → `host.adoptSave(save)`：灌回进度，
-  // 花名册 members[].cid 原样恢复（含 P19 视角标记 meta.role/seat）。
-  try {
-    await boot.controller.openSave(save);
-  } catch (e) {
-    // ★ 2.51.8 审计 P2-6：openSave 异常时已启动的 LAN 服务必须释放。
-    boot.dispose();
-    rethrow;
-  }
   return boot;
 }
+
+Map<String, Object?> _hostSnapshot(Map<String, Object?> save, String code) {
+  RoomModule.hostSave(save);
+  if (resumeViewFromSave(save).role != RoomRole.kp) {
+    throw const FormatException('个人档不能用于开房');
+  }
+  final original = normalizeRoomCode(roomText(asMap(save['meta'])['code']));
+  if (original.isNotEmpty && original != normalizeRoomCode(code)) {
+    throw const FormatException('续团房号不符');
+  }
+  final initial = migrateLegacySave(save).save;
+  initial['code'] = code;
+  asMap(initial['meta'])['code'] = code;
+  return initial;
+}
+

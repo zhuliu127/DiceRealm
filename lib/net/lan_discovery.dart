@@ -19,13 +19,32 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'multicast_lock.dart' show MulticastLock;
-import 'room_frame.dart' show kRoomDiscoverPort, kRoomFrameVersion, kRoomServicePort;
+import 'room_frame.dart'
+    show kRoomDiscoverPort, kRoomFrameVersion, kRoomServicePort;
 import '../domain/safe.dart';
 
 /// 一条房间摘要（广播出去 / 被发现的形状）。
 ///
 /// 字段对齐旧版 `RoomLan.asRoomEntry()`，多一个 `base`（用来拼「加入」地址）
 /// 和 `wifi`（是不是真的连了 WiFi）。
+bool usableLanIp(String ip) {
+  final addr = InternetAddress.tryParse(ip);
+  if (addr == null || addr.type != InternetAddressType.IPv4) return false;
+  final v = addr.rawAddress;
+  return v[0] == 10 || (v[0] == 192 && v[1] == 168) ||
+      (v[0] == 172 && v[1] >= 16 && v[1] <= 31);
+}
+
+// A Wi-Fi client may also have private addresses on cellular and VPN.
+int lanInterfacePriority(String name, String ip) {
+  if (!usableLanIp(ip)) return 0;
+  final n = name.toLowerCase();
+  if (RegExp(r'^(rmnet|ccmni|pdp|wwan|v4-|clat|tun|tap|wg|utun|ppp|ipsec|vpn|p2p|dummy|lo\d*$|veth|docker|virbr|tailscale|r_rmnet|mobile)').hasMatch(n)) return 0;
+  if (RegExp(r'^(ap\d|swlan|softap|wlan_ap|bridge|br-|eth)').hasMatch(n)) return 200;
+  if (RegExp(r'^(wlan|wifi|wi-fi|wl[a-z]|en0$)').hasMatch(n)) return 300;
+  return 100;
+}
+
 class RoomAnnounce {
   const RoomAnnounce({
     required this.code,
@@ -71,12 +90,28 @@ class RoomAnnounce {
   /// 本机收到这条摘要的时刻（只在本机用，不序列化）。
   final DateTime? updatedAt;
 
-  RoomAnnounce touched([DateTime? now, String sourceBaseOverride = '']) =>
+  List<String> get joinBases {
+    final out = <String>{};
+    for (final raw in [sourceBase, base, ...alts]) {
+      final u = Uri.tryParse(raw.trim());
+      if (u == null || u.scheme != 'http' || !usableLanIp(u.host) ||
+          u.userInfo.isNotEmpty || u.hasQuery || u.hasFragment ||
+          (u.path.isNotEmpty && u.path != '/')) { continue; }
+      final port = u.hasPort ? u.port : kRoomServicePort;
+      if (port >= 1 && port <= 65535) out.add('http://${u.host}:$port');
+      if (out.length == 6) break;
+    }
+    return out.toList(growable: false);
+  }
+
+  RoomAnnounce touched([DateTime? now, String sourceBaseOverride = '', List<String>? previous]) =>
       RoomAnnounce(
         code: code,
         base: base,
-        alts: alts,
-        sourceBase: sourceBaseOverride.isNotEmpty ? sourceBaseOverride : sourceBase,
+        alts: previous == null ? alts : {...previous, ...alts}.take(6).toList(),
+        sourceBase: sourceBaseOverride.isNotEmpty
+            ? sourceBaseOverride
+            : sourceBase,
         name: name,
         kpName: kpName,
         needPwd: needPwd,
@@ -89,19 +124,19 @@ class RoomAnnounce {
       );
 
   Map<String, Object?> toJson() => <String, Object?>{
-        'v': kRoomFrameVersion,
-        'code': code,
-        'base': base,
-        'alts': alts,
-        'name': name,
-        'kp': kpName,
-        'needPwd': needPwd,
-        'players': players,
-        'spectators': spectators,
-        'maxPlayers': maxPlayers,
-        'status': status,
-        'wifi': wifi,
-      };
+    'v': kRoomFrameVersion,
+    'code': code,
+    'base': base,
+    'alts': alts,
+    'name': name,
+    'kp': kpName,
+    'needPwd': needPwd,
+    'players': players,
+    'spectators': spectators,
+    'maxPlayers': maxPlayers,
+    'status': status,
+    'wifi': wifi,
+  };
 
   static RoomAnnounce? parse(Object? raw) {
     try {
@@ -115,7 +150,10 @@ class RoomAnnounce {
         code: code,
         base: base,
         alts: <String>[
-          for (final Object? x in (obj['alts'] is List ? obj['alts']! as List : const <Object?>[]))
+          for (final Object? x
+              in (obj['alts'] is List
+                  ? obj['alts']! as List
+                  : const <Object?>[]))
             if (x is String && x.trim().isNotEmpty) x.trim(),
         ],
         name: '${obj['name'] ?? ''}',
@@ -133,7 +171,8 @@ class RoomAnnounce {
     }
   }
 
-  static int _int(Object? v, [int fallback = 0]) => v is num ? v.toInt() : fallback;
+  static int _int(Object? v, [int fallback = 0]) =>
+      v is num ? v.toInt() : fallback;
 }
 
 /// 广播器：服务端定期把自己的摘要发到 4210。
@@ -182,7 +221,7 @@ class LanBroadcaster {
     return false;
   }
 
-  /// 启动心跳广播。[snapshot] 每次被调用时取当前房间状态 —— 
+  /// 启动心跳广播。[snapshot] 每次被调用时取当前房间状态 ——
   /// 不要缓存它，否则人数变化广播不出去。
   Future<bool> start(
     RoomAnnounce Function() snapshot, {
@@ -210,10 +249,12 @@ class LanBroadcaster {
         );
         for (final i in ifaces) {
           for (final a in i.addresses) {
-            if (_usableLanAddr(a.address)) addrs.add(a.address);
+            if (lanInterfacePriority(i.name, a.address) > 0) addrs.add(a.address);
           }
         }
-      } catch (e) { ignoreError(e); }
+      } catch (e) {
+        ignoreError(e);
+      }
       for (final a in addrs) {
         try {
           final s = await RawDatagramSocket.bind(InternetAddress(a), 0);
@@ -302,12 +343,18 @@ class LanBroadcaster {
     _timer = null;
     final socks = List<RawDatagramSocket>.of(_socks);
     _socks.clear();
-    try { _probeSock?.close(); } catch (e) { ignoreError(e); }
+    try {
+      _probeSock?.close();
+    } catch (e) {
+      ignoreError(e);
+    }
     _probeSock = null;
     for (final s in socks) {
       try {
         s.close();
-      } catch (e) { ignoreError(e); }
+      } catch (e) {
+        ignoreError(e);
+      }
     }
     // 与 start() 的 acquire 严格配对（引用计数保护扫描器那一层）。
     if (socks.isNotEmpty) await MulticastLock.release();
@@ -365,11 +412,15 @@ class LanDiscoverer {
         // it beats whatever base the host advertised (may be a VPN/loopback).
         final String src = dg.address.address;
         final Uri? au = Uri.tryParse(a.base);
-        final int aport = (au != null && au.hasPort) ? au.port : kRoomServicePort;
-        final String observed =
-            (src.isEmpty || src == '0.0.0.0') ? '' : 'http://$src:$aport';
+        final int aport = (au != null && au.hasPort)
+            ? au.port
+            : kRoomServicePort;
+        final String observed = (src.isEmpty || src == '0.0.0.0')
+            ? ''
+            : 'http://$src:$aport';
         // 同 code 覆盖（人数会变）；没有 code 时用地址兜底去重。
-        found[a.code.isEmpty ? a.base : a.code] = a.touched(null, observed);
+        final old = found[a.code];
+        found[a.code] = a.touched(null, observed, old?.joinBases);
         if (!done.isCompleted && found.length >= 32) done.complete();
       });
 
@@ -381,10 +432,14 @@ class LanDiscoverer {
       // 无论怎么退出都要配平：留一层锁不释放会让系统持续耗电。
       try {
         await sub?.cancel();
-      } catch (e) { ignoreError(e); }
+      } catch (e) {
+        ignoreError(e);
+      }
       try {
         sock.close();
-      } catch (e) { ignoreError(e); }
+      } catch (e) {
+        ignoreError(e);
+      }
       await MulticastLock.release();
     }
 
@@ -454,7 +509,7 @@ class LanDiscoverer {
         );
         for (final NetworkInterface i in ifaces) {
           for (final InternetAddress a in i.addresses) {
-            if (!LanBroadcaster._usableLanAddr(a.address)) continue;
+            if (lanInterfacePriority(i.name, a.address) == 0) continue;
             final List<String> parts = a.address.split('.');
             if (parts.length == 4) {
               targets.add(
@@ -466,16 +521,35 @@ class LanDiscoverer {
       } catch (e) {
         ignoreError(e);
       }
-      final List<int> payload =
-          utf8.encode(jsonEncode(<String, Object?>{'probe': want}));
-      for (final InternetAddress target in targets) {
-        try {
-          s.send(payload, target, listenPort);
-        } catch (e) {
-          ignoreError(e);
+      final List<int> payload = utf8.encode(
+        jsonEncode(<String, Object?>{'probe': want}),
+      );
+      // 连续向多个网卡发包时，非阻塞套接字可能返回 0（尚未发出）。
+      // 给发送缓冲区留出时间，重试未发出的地址，仍遵守原探测时限。
+      final elapsed = Stopwatch()..start();
+      Future<void> sendProbe(Duration until) async {
+        for (final target in targets) {
+          try {
+            for (var attempt = 0; attempt < 4; attempt++) {
+              if (elapsed.elapsed >= until) return;
+              if (s.send(payload, target, listenPort) > 0) break;
+              await Future<void>.delayed(const Duration(milliseconds: 2));
+            }
+          } catch (e) {
+            ignoreError(e);
+          }
         }
+        final remaining = until - elapsed.elapsed;
+        if (remaining > Duration.zero) await Future<void>.delayed(remaining);
       }
-      await Future<void>.delayed(timeout);
+
+      await sendProbe(timeout ~/ 2);
+      if (found.isEmpty) {
+        await sendProbe(timeout);
+      } else {
+        final remaining = timeout - elapsed.elapsed;
+        if (remaining > Duration.zero) await Future<void>.delayed(remaining);
+      }
     } finally {
       try {
         s.close();
@@ -486,6 +560,7 @@ class LanDiscoverer {
     }
     return found;
   }
+
   /// 由**本机所在网段**推测「热点主机」地址，返回 `http://x.y.z.1:port` 列表。
   ///
   /// 场景（用户反馈）：朋友的手机开热点，所有人连同一个热点加入房间失败，
@@ -533,6 +608,7 @@ class LanDiscoverer {
       if (RegExp(r'^172\.(1[6-9]|2\d|3[01])\.').hasMatch(h)) return 1;
       return 2;
     }
+
     cands.sort((String x, String y) => rank(x).compareTo(rank(y)));
     return cands.take(3).toList(growable: false);
   }

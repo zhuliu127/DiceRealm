@@ -77,7 +77,14 @@ class LanRoomHost {
 
   /// 是否拿到了真正的局域网地址。
   /// `false` ⇒ 这间房只有自己能进，界面必须在建房前提示。
-  bool get wifi => _last?.wifi ?? false;
+  bool get wifi => running && !base.startsWith('http://127.');
+
+  Future<String> refreshBase() async {
+    final s = _server;
+    if (s == null || !s.running) return '';
+    await s.resolveIp(refresh: true);
+    return wifi ? base : '';
+  }
 
   int get peerCount => _server?.peerCount ?? 0;
 

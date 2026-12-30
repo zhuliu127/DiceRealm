@@ -133,7 +133,11 @@ Character recalc(Character character) {
     // 首次有效初始化：HP/MP 取满值，SAN 初始值 = POW（规则书：意志=初始理智）
     st['currentHP'] = d['maxHP'];
     st['currentMP'] = d['maxMP'];
-    st['currentSAN'] = d['san'];
+    st['currentSAN'] = clamp(
+      jsTruthy(st['_sanTouched']) ? st['currentSAN'] : d['san'],
+      0,
+      effMaxSan,
+    );
     st['currentLuck'] = jsNum(a['luck']);
     st['_inited'] = true;
   } else if (!ready) {
@@ -154,13 +158,19 @@ Character recalc(Character character) {
     if (!jsTruthy(st['_hpTouched']) && oldMaxHP > 0) {
       final int dh = jsNum(d['maxHP']) - oldMaxHP;
       if (dh > 0 && jsNum(st['currentHP']) > 0) {
-        st['currentHP'] = jsMin(<int>[jsNum(st['currentHP']) + dh, jsNum(d['maxHP'])]);
+        st['currentHP'] = jsMin(<int>[
+          jsNum(st['currentHP']) + dh,
+          jsNum(d['maxHP']),
+        ]);
       }
     }
     if (!jsTruthy(st['_mpTouched']) && oldMaxMP > 0) {
       final int dm = jsNum(d['maxMP']) - oldMaxMP;
       if (dm > 0 && jsNum(st['currentMP']) > 0) {
-        st['currentMP'] = jsMin(<int>[jsNum(st['currentMP']) + dm, jsNum(d['maxMP'])]);
+        st['currentMP'] = jsMin(<int>[
+          jsNum(st['currentMP']) + dm,
+          jsNum(d['maxMP']),
+        ]);
       }
     }
     if (!jsTruthy(st['_sanTouched'])) {
@@ -175,8 +185,12 @@ Character recalc(Character character) {
     st['currentLuck'] = clamp(jsNum(a['luck']), 0, 99);
   }
   // 属性后填的情况：补一次初始化（未手动改动过才补）
-  if (ready && jsNum(st['currentHP']) == 0 && !jsTruthy(st['_hpTouched'])) st['currentHP'] = d['maxHP'];
-  if (ready && jsNum(st['currentMP']) == 0 && !jsTruthy(st['_mpTouched'])) st['currentMP'] = d['maxMP'];
+  if (ready && jsNum(st['currentHP']) == 0 && !jsTruthy(st['_hpTouched'])) {
+    st['currentHP'] = d['maxHP'];
+  }
+  if (ready && jsNum(st['currentMP']) == 0 && !jsTruthy(st['_mpTouched'])) {
+    st['currentMP'] = d['maxMP'];
+  }
   if (ready && jsNum(st['currentSAN']) == 0 && !jsTruthy(st['_sanTouched'])) {
     st['currentSAN'] = jsMin(<int>[jsNum(d['san']), effMaxSan]);
   }

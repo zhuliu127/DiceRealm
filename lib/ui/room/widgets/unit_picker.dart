@@ -208,11 +208,7 @@ Future<RoomUnitOption?> showUnitPicker(
     }
   }
 
-  if (scope != null) {
-    merge(scope.local.pendingActors);
-    final hostRead = scope.session.hostRead;
-    if (hostRead != null) merge(hostRead.localActors);
-  }
+  if (scope != null) merge(scope.candidateActors);
 
   final items = <RoomUnitOption>[
     for (final o in options)

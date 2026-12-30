@@ -14,6 +14,7 @@ import 'package:dice_realm/ui/random_create_page.dart';
 import 'package:dice_realm/ui/roster_page.dart';
 import 'package:dice_realm/ui/widgets.dart' show SectionCard;
 import 'package:flutter/material.dart';
+import 'package:dice_realm/domain/room_rule_module.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'support/app_harness.dart';
@@ -30,10 +31,10 @@ Future<SettingsRepo> _configuredSettings() async {
 
 void main() {
   group('D&D 5e 入口解锁校验', () {
-    testWidgets('AI车卡 / 一键出卡 / 按流程车卡 已解锁 DND5E；跑团房间保持锁定', (tester) async {
+    testWidgets('AI车卡 / 一键出卡 / 按流程车卡 已解锁 DND5E；房间遵循独立测试开关', (tester) async {
       await pumpApp(tester, settings: await _configuredSettings());
 
-      // 1) 跑团房间：dnd5e 保持不可选
+      // 1) 房间入口与车卡入口分别控制
       await tapKey(tester, 'fab_room');
       expect(find.byType(RulePickPage), findsOneWidget);
       final InkWell roomDnd = tester.widget<InkWell>(
@@ -42,7 +43,7 @@ void main() {
           matching: find.byType(InkWell),
         ),
       );
-      expect(roomDnd.onTap, isNull, reason: '跑团房间暂未支持 DND5E，保持锁定');
+      expect(roomDnd.onTap, RoomModule.enabled ? isNotNull : isNull);
 
       // 回首页 → 一键出卡
       await tester.pageBack();
@@ -194,6 +195,8 @@ void main() {
 
       // 第 5 步：背景与技能（士兵）
       await tapKey(tester, 'dnd_bg_soldier');
+      await scrollTo(tester, 'bg_replace_arcana');
+      await tapKey(tester,'bg_replace_arcana');
       await scrollTo(tester, 'dnd_fill_personality');
       await tapKey(tester, 'dnd_fill_personality');
       await tapKey(tester, 'btn_next');

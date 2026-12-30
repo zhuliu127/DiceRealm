@@ -16,7 +16,7 @@ publish_to: 'none' # Remove this line if you wish to publish to pub.dev
 # https://developer.apple.com/library/archive/documentation/General/Reference/InfoPlistKeyReference/Articles/CoreFoundationKeys.html
 # In Windows, build-name is used as the major, minor, and patch parts
 # of the product and file versions while build-number is used as the build suffix.
-version: 3.0.6+179
+version: 3.0.13+186
 
 environment:
   sdk: ^3.13.7
@@ -42,6 +42,8 @@ dependencies:
   #   saveFileName / SAVE_FILE_CODE 等十余处）⇒ `assembleRelease` 必然失败（已实测）。
   #   13.3.3 是 v2.41.0 出包时的实际版本；要升级请先确认上游修掉那段 Kotlin。
   file_picker: 13.3.3
+  archive: 4.0.9
+  cryptography: 2.9.0
   audioplayers: ^6.8.1
 
 # ★ P20/v2.42.0 出包实测：file_picker 上游把 android_file_picker 顶到 2.2.0，
@@ -51,6 +53,11 @@ dependencies:
 dependency_overrides:
   android_file_picker: 2.1.5
   file_picker_platform_interface: 4.2.0
+  # Flutter 注册表会同时编译这些平台包，必须匹配 4.2 接口。
+  file_picker_darwin: 2.5.2
+  file_picker_linux: 2.0.5
+  file_picker_web: 4.2.2
+  windows_file_picker: 2.0.2
   # jni 系列会编进 `libdartjni.so`。2.1.x→2.2.x 那批连带升级没有验证过，
   # 钉回 v2.41.0 的版本，保证三 ABI 产物与上一包可比。
   jni: 1.1.2

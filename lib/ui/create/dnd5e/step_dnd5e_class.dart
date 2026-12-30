@@ -24,19 +24,20 @@ class StepDnd5eClass extends StatelessWidget {
   Map<String, Object?> get _d => dnd5eData(draft);
 
   void _selectClass(Dnd5eClassDef cls) {
+    if (_d['classId'] == cls.id) return;
+    _d['bgReplacementSkills'] = <String>[];
     _d['classId'] = cls.id;
-    _d['subclassId'] =
-        (cls.subclassLevel == 1 && cls.subclasses.isNotEmpty)
-            ? cls.subclasses.first.id
-            : '';
+    _d['subclassId'] = (cls.subclassLevel == 1 && cls.subclasses.isNotEmpty)
+        ? cls.subclasses.first.id
+        : '';
     _d['fightingStyle'] =
-        dnd5eHasFightingStyleAt(cls, dnd5eLevelOf(draft)) && cls.fightingStyleChoices.isNotEmpty
+        dnd5eHasFightingStyleAt(cls, dnd5eLevelOf(draft)) &&
+            cls.fightingStyleChoices.isNotEmpty
         ? cls.fightingStyleChoices.first
         : '';
     _d['classSkillPicks'] = <String>[];
     _d['expertiseSkills'] = <String>[];
-    _d['cantrips'] = <String>[];
-    _d['spells'] = <String>[];
+    // 保留旧法术，交由战斗页列出冲突、逐个移除。
     recalcDnd5e(draft);
     onChanged();
   }
@@ -59,7 +60,11 @@ class StepDnd5eClass extends StatelessWidget {
       children: <Widget>[
         Text(
           '职业是 D&D 角色的核心：它决定了生命骰大小、豁免熟练、战斗与施法能力、以及本职技能熟练项。',
-          style: TextStyle(fontSize: 12.5, color: Palette.textMute, height: 1.6),
+          style: TextStyle(
+            fontSize: 12.5,
+            color: Palette.textMute,
+            height: 1.6,
+          ),
         ),
         const SizedBox(height: 12),
         for (final c in dnd5eClasses) ...<Widget>[
@@ -74,7 +79,8 @@ class StepDnd5eClass extends StatelessWidget {
           const SizedBox(height: 8),
           SectionCard(
             title: '${cls.name}（${cls.enName}）职业特性与熟练',
-            subtitle: '生命骰 1d${cls.hitDie} · 主属性 ${cls.primaryAbilities.map(dnd5eAbilityName).join(' / ')}',
+            subtitle:
+                '生命骰 1d${cls.hitDie} · 主属性 ${cls.primaryAbilities.map(dnd5eAbilityName).join(' / ')}',
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: <Widget>[
@@ -88,14 +94,15 @@ class StepDnd5eClass extends StatelessWidget {
                       ? '无'
                       : cls.armorProficiencies.join('、'),
                 ),
-                KeyValueRow(
-                  '武器熟练',
-                  cls.weaponProficiencies.join('、'),
-                ),
+                KeyValueRow('武器熟练', cls.weaponProficiencies.join('、')),
                 if (cls.spellcastingAbility.isNotEmpty)
                   KeyValueRow(
                     '施法关键属性',
-                    '${dnd5eAbilityName(cls.spellcastingAbility)}（${cls.casterType == 'pact' ? '契约魔法' : cls.casterType == 'half' ? '半施法者，2级解锁' : '全施法者'}）',
+                    '${dnd5eAbilityName(cls.spellcastingAbility)}（${cls.casterType == 'pact'
+                        ? '契约魔法'
+                        : cls.casterType == 'half'
+                        ? '半施法者，2级解锁'
+                        : '全施法者'}）',
                   ),
                 const SizedBox(height: 10),
                 if (cls.subclasses.isNotEmpty) ...<Widget>[
@@ -126,8 +133,10 @@ class StepDnd5eClass extends StatelessWidget {
                 if (dnd5eHasFightingStyleAt(cls, lv)) ...<Widget>[
                   FieldLabel('选择战斗风格', required: true),
                   DropdownButtonFormField<String>(
-                    initialValue: cls.fightingStyleChoices.contains(
-                            jsStr(_d['fightingStyle']))
+                    initialValue:
+                        cls.fightingStyleChoices.contains(
+                          jsStr(_d['fightingStyle']),
+                        )
                         ? jsStr(_d['fightingStyle'])
                         : cls.fightingStyleChoices.first,
                     isExpanded: true,
@@ -170,7 +179,9 @@ class StepDnd5eClass extends StatelessWidget {
                                 : '${sk.name}(${dnd5eAbilityAbbr(sk.ability)})',
                           ),
                           selected: classPicks.contains(sk.id),
-                          onSelected: raceSkills.contains(sk.id)
+                          onSelected:
+                              raceSkills.contains(sk.id) &&
+                                  !classPicks.contains(sk.id)
                               ? null
                               : (sel) {
                                   final next = List<String>.from(classPicks);
@@ -183,6 +194,7 @@ class StepDnd5eClass extends StatelessWidget {
                                     next.remove(sk.id);
                                   }
                                   _d['classSkillPicks'] = next;
+                                  _d['bgReplacementSkills'] = <String>[];
                                   recalcDnd5e(draft);
                                   onChanged();
                                 },
@@ -277,7 +289,10 @@ class _ClassCard extends StatelessWidget {
                         const SizedBox(width: 6),
                         Text(
                           cls.enName,
-                          style: TextStyle(fontSize: 11, color: Palette.textMute),
+                          style: TextStyle(
+                            fontSize: 11,
+                            color: Palette.textMute,
+                          ),
                         ),
                       ],
                     ),

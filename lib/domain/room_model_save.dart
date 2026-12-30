@@ -22,6 +22,7 @@
 // ============================================================
 
 import 'dart:convert';
+import 'room_rule_module.dart';
 
 import 'js_compat.dart';
 import 'room_model_actions_room.dart' show raSanitizeSceneSteps;
@@ -108,6 +109,10 @@ extension RoomHostSave on RoomHost {
     }
     return <String, Object?>{
       'v': 2,
+      if(isDnd)...{
+        'kind':'host','sessionId':meta['sessionId'],'dndSchema':RoomModule.schema,
+        'dnd':roomClone(state['dnd']),
+      },
       'code': jsTruthy(meta['code']) ? meta['code'] : '',
       'rules': jsTruthy(meta['rules']) ? meta['rules'] : 'coc7',
       'savedAt': now(),
@@ -141,21 +146,28 @@ extension RoomHostSave on RoomHost {
   ///   不做全量重洗），并统一 `online=false` 等重连；
   /// · log 清空并把水位设回 save.seq；快照重置为单条；pending / rewind 清空。
   RoomHost adoptSave(Map<String, Object?> save) {
+    if(RoomModule.hostSave(save)!=moduleId) throw const FormatException('存档与当前房规不同');
     final meta = asMap(save['meta']);
+    saveBranch++;
     state = emptyRoomState(meta);
     // ★ 2.51.12 审计 P2-10：老存档 meta 缺键时用默认值补齐，避免 UI 读到 null。
     state['meta'] = <String, Object?>{
       ...asMap(state['meta']),
       ...asMap(roomClone(meta)),
     };
+    if(isDnd){
+      state['dnd']=roomClone(save['dnd']);
+      asMap(state['meta']).removeWhere((k,_)=>const {'critThreshold','fumbleThreshold','hpWeek','psychoRound'}.contains(k));
+    }
     state['members'] = _cl(save['members']);
     state['chats'] = _cl(save['chats']);
     state['logs'] = _cl(save['logs']);
     state['dice'] = _cl(save['dice']);
     state['scene'] = save['scene'] == null ? null : roomClone(save['scene']);
     state['combat'] = save['combat'] == null ? null : roomClone(save['combat']);
-    state['sceneCheck'] =
-        save['sceneCheck'] == null ? null : roomClone(save['sceneCheck']);
+    state['sceneCheck'] = save['sceneCheck'] == null
+        ? null
+        : roomClone(save['sceneCheck']);
     state['seq'] = jsNum(save['seq']);
 
     roster = RoomRoster();
@@ -173,10 +185,14 @@ extension RoomHostSave on RoomHost {
       roster.bySeat[seat] = rec;
       if (!roster.order.contains(seat)) roster.order.add(seat);
     }
+    state['members'] = members();
     roundStarts
       ..clear()
       ..addAll(_cl(save['roundStarts']).map(asMap).toList());
     privateBySeat
+      ..clear()
+      ..addAll(_seatLists(save['privateBySeat']));
+    importedPrivates
       ..clear()
       ..addAll(_seatLists(save['privateBySeat']));
     requestsBySeat
@@ -262,12 +278,18 @@ extension RoomHostSave on RoomHost {
     }
     // 权威端守卫：不信任客户端过滤，按上报摘要再判一次撕卡。
     final repSheet = asMap(p['sheet']);
+    if ((repSheet['ruleSystemId'] ?? 'coc7') != 'coc7' ||
+        (p['ruleSystemId'] ?? 'coc7') != 'coc7') {
+      pushInto(out, sysTo(seat, '本房间仅接受 CoC 7 版角色卡'));
+      return out;
+    }
+    final incoming = cleanText(p['id'], 64);
     final repStatus = asMap(repSheet['status']);
     final repMental = repSheet['mental'] is List
         ? asList(repSheet['mental']).map(jsStr).toList()
         : (repSheet['mental'] != null
-            ? <String>[jsStr(repSheet['mental'])]
-            : <String>[]);
+              ? <String>[jsStr(repSheet['mental'])]
+              : <String>[]);
     if (repStatus['body'] == '死亡' || repMental.contains('永久疯狂')) {
       pushInto(out, sysTo(seat, '该角色已撕卡（死亡/永久疯狂），不能进入房间'));
       return out;
@@ -281,48 +303,64 @@ extension RoomHostSave on RoomHost {
       final authMental = authSheet['mental'] is List
           ? asList(authSheet['mental']).map(jsStr).toList()
           : (authSheet['mental'] != null
-              ? <String>[jsStr(authSheet['mental'])]
-              : <String>[]);
+                ? <String>[jsStr(authSheet['mental'])]
+                : <String>[]);
       if (authStatus['body'] == '死亡' || authMental.contains('永久疯狂')) {
         pushInto(out, sysTo(seat, '该角色已撕卡（死亡/永久疯狂），不能进入房间'));
         return out;
       }
     }
 
+    if (mem != null && incoming.isEmpty && p.containsKey('id')) {
+      mem['charId'] = null;
+      mem['ready'] = false;
+      mem.remove('runtime');
+      mem['sheet'] = <String, Object?>{
+        'name': mem['charName'],
+        'unbound': true,
+        'bindingToken': cleanText(p['bindingToken'], 64),
+      };
+      return syncMembers();
+    }
+
     if (mem != null) {
       final name = cleanText(p['name'], 40);
-      final prevCharId = jsStr(mem['charId']);
-      if (name.isNotEmpty) mem['charName'] = name;
-      if (jsTruthy(p['id'])) mem['charId'] = p['id'];
-
+      final previous = cleanText(mem['charId'], 64);
+      final sameCard = previous.isNotEmpty && previous == incoming;
       final prevSheet = asMap(mem['sheet']);
-      final prevTs = prevSheet['tempStatus'] is List
-          ? roomClone(prevSheet['tempStatus'])
-          : <Object?>[];
-      final prevItems = prevSheet['items'] is List
-          ? roomClone(prevSheet['items'])
-          : <Object?>[];
+      if (!sameCard) {
+        mem['ready'] = false;
+        mem.remove('runtime');
+      }
+      if (name.isNotEmpty) mem['charName'] = name;
+      mem['charId'] = incoming.isEmpty ? null : incoming;
       final nextSheet = sanitizeSheet(p, mem);
-      nextSheet['tempStatus'] = prevTs;
-      nextSheet['items'] = prevItems;
-      // 2026-12-09 审计 P1-11：角色卡上报只允许改静态资料，
-      // 当前 HP / SAN / 精神状态 / 疯狂症状必须保留权威值，否则玩家
-      // 重连或再次 shareSheet 就能把伤害与疯狂洗掉。
-      // 首次绑卡时 prevStatus 还是空壳（无 currentHP），不能拿它覆盖上报值；
-      // 只有权威侧已有真实 HP 数据时才保留。
-      final prevStatus = prevSheet['status'];
-      // 只有「同一张卡再次上报」才保留权威数值：换卡/首次绑卡必须接受新卡的满值。
-      final sameCard = prevCharId.isNotEmpty && prevCharId == jsStr(p['id']);
-      if (sameCard && prevStatus is Map && prevStatus['currentHP'] is num) {
-        nextSheet['status'] = roomClone(prevStatus);
+      nextSheet['charId'] = mem['charId'];
+      if (p['bindingToken'] != null) {
+        nextSheet['bindingToken'] = cleanText(p['bindingToken'], 64);
       }
-      final prevMental = prevSheet['mental'];
-      if (prevMental is List && prevMental.isNotEmpty) {
-        nextSheet['mental'] = roomClone(prevMental);
-      }
-      final prevMadness = prevSheet['madness'];
-      if (prevMadness is List && prevMadness.isNotEmpty) {
-        nextSheet['madness'] = roomClone(prevMadness);
+      if (sameCard) {
+        if (asMap(prevSheet['status'])['currentHP'] is num) {
+          nextSheet['status'] = roomClone(prevSheet['status']);
+        }
+        for (final key in [
+          'items',
+          'mental',
+          'madness',
+          'tempStatus',
+          'sanLoss',
+          'hasSanLoss',
+          'inventoryVersion',
+        ]) {
+          if (prevSheet.containsKey(key)) {
+            nextSheet[key] = roomClone(prevSheet[key]);
+          }
+        }
+        final old = asList(prevSheet['weapons']);
+        for (final w in asList(nextSheet['weapons']).map(asMap)) {
+          final match = roomWeaponMatch(old, w);
+          if (match != null && match['broken'] == true) w['broken'] = true;
+        }
       }
       mem['sheet'] = nextSheet;
 
@@ -366,6 +404,9 @@ Map<String, Object?>? parseSave(Object? payload) {
 RoomHost? restoreHost(Object? saveOrPayload, [RoomHostOptions? opts]) {
   final save = parseSave(saveOrPayload);
   if (save == null) return null;
+  try {
+    RoomModule.hostSave(save);
+  } on FormatException {return null;}
   final o = opts;
   // 旧版 `new Host(Object.assign({meta: save.meta || {}}, opts))`：
   // meta 以存档为准，其余依赖注入参数由 opts 覆盖。
@@ -376,8 +417,8 @@ RoomHost? restoreHost(Object? saveOrPayload, [RoomHostOptions? opts]) {
     snapshotLimit: o?.snapshotLimit ?? 20,
     now: o?.now,
     rng: o?.rng,
-    rules: o?.rules,
-    madness: o?.madness,
+    rules: save['rules']==RoomModule.dnd?null:o?.rules,
+    madness: save['rules']==RoomModule.dnd?null:o?.madness,
     saveStore: o?.saveStore,
   );
   return RoomHost(hostOpts)..adoptSave(save);
@@ -415,15 +456,11 @@ CardWriteResult resolveRoomCardPatch(
     final Object? curId = current == null ? null : current['id'];
     final byCurrent =
         (current != null && curId is String && curId.isNotEmpty && curId == cid)
-            ? current
-            : null;
+        ? current
+        : null;
     final found = byId ?? byCurrent;
     if (found == null) {
-      return CardWriteResult(
-        ok: false,
-        reason: 'card_not_found',
-        cardId: cid,
-      );
+      return CardWriteResult(ok: false, reason: 'card_not_found', cardId: cid);
     }
     card = found;
     source = 'characters';
@@ -435,6 +472,9 @@ CardWriteResult resolveRoomCardPatch(
     source = 'current';
   }
 
+  if ((card['ruleSystemId'] ?? 'coc7') != 'coc7') {
+    return CardWriteResult(ok: false, reason: 'rule_mismatch', cardId: cid);
+  }
   final statusRaw = card['status'];
   final st = statusRaw is Map
       ? statusRaw.cast<String, Object?>()
@@ -453,6 +493,7 @@ CardWriteResult resolveRoomCardPatch(
     final v = pst[k];
     if (v != null) st[k] = v;
   }
+  if (pst['currentSAN'] is num) st['_sanTouched'] = true;
   if (pst['body'] != null) st['body'] = pst['body'];
   if (pst['dying'] != null) st['dying'] = jsTruthy(pst['dying']);
   if (pst['unconscious'] != null) {
@@ -460,7 +501,45 @@ CardWriteResult resolveRoomCardPatch(
   }
   for (final k in <String>['madness', 'tempStatus', 'items', 'weapons']) {
     final v = patch.patch[k];
-    if (v is List) card[k] = roomClone(v);
+    if (v is! List) continue;
+    final old = asList(card[k]);
+    if (k == 'weapons' && old.isNotEmpty) {
+      for (final row in old.map(asMap)) {
+        final update = roomWeaponMatch(v, row);
+        if (update != null && update['broken'] is bool) {
+          row['broken'] = update['broken'];
+        }
+      }
+      continue;
+    }
+    if (k == 'items' && old.isNotEmpty) {
+      if (patch.patch['inventoryVersion'] != 2 && v.isEmpty) continue;
+      final remaining = old.take(60).map(asMap).toList();
+      final merged = <Object?>[];
+      for (final i in v.map(asMap)) {
+        final at = remaining.indexWhere(
+          (o) => jsTruthy(i['id']) && jsTruthy(o['id'])
+              ? i['id'] == o['id']
+              : cleanText(o['name'], 40) == i['name'],
+        );
+        if (at < 0) {
+          merged.add(roomClone(i));
+          continue;
+        }
+        final original = remaining.removeAt(at);
+        merged.add({
+          ...original,
+          'qty': i['qty'] ?? original['qty'],
+          if (i['note'] != null && i['note'] != cleanText(original['note'], 80))
+            'note': i['note'],
+        });
+      }
+      // 未进摘要的尾部条目不属于房间的删除范围。
+      if (old.length > 60) merged.addAll(old.skip(60));
+      card[k] = merged;
+      continue;
+    }
+    card[k] = roomClone(v);
   }
   final mental = patch.patch['mental'];
   if (mental is List) st['mental'] = roomClone(mental);
@@ -491,3 +570,21 @@ Map<String, Object?> sanitizeSheet(Object? p, [Map<String, Object?>? mem]) =>
 /// 场景检定步骤数组白名单（旧版 `sanitizeSceneSteps`，:7449-7467）。
 List<Map<String, Object?>> sanitizeSceneSteps(Object? p) =>
     raSanitizeSceneSteps(p);
+
+Map<String, Object?>? roomWeaponMatch(
+  List<Object?> list,
+  Map<String, Object?> w,
+) {
+  final rows = list.map(asMap);
+  final id = w['weaponUid'];
+  if (jsTruthy(id)) {
+    for (final r in rows) {
+      if (r['weaponUid'] == id) return r;
+    }
+    if (rows.any((r) => jsTruthy(r['weaponUid']))) return null;
+  }
+  final found = rows
+      .where((r) => cleanText(r['name'], 40) == cleanText(w['name'], 40))
+      .toList();
+  return found.length == 1 ? found.first : null;
+}

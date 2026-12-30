@@ -5,13 +5,11 @@
 // 选中一张 → `INTENT.CHAR { id, name, sheet }`，`sheet` 由
 // `card_sheet_payload.dart` 搬运键名后交 domain 白名单产出（口径唯一）。
 //
-// ★ 房间里没有「解绑」这个动作：权威端只有 `char.share`（整体覆盖）。
-//   所以「清空」= 用一张**空白房卡**覆盖，数值归零；名字与临时状态由
-//   权威端保留。按钮与提示照实写，不做成「解绑」的错觉。
+// 清空时解除原卡写回关联，用主机回送的提交标识确认。
 // ★ 只画、只发 intent：零权威端引用、零规则调用。
 // ============================================================
 
-import 'dart:async' show unawaited;
+import 'dart:async' show Completer, TimeoutException, unawaited;
 
 import 'package:flutter/material.dart';
 
@@ -22,8 +20,7 @@ import '../../../repo/repo_scope.dart' show RepoScope;
 import '../room_scope.dart' show RoomScope;
 import '../view/room_view.dart' show findMe;
 import '../widgets/room_panel_kit.dart' show AvatarDot, RoomTap;
-import 'card_sheet_payload.dart'
-    show cardDisplayName, cardToRoomSheetForReport;
+import 'card_sheet_payload.dart' show cardDisplayName, cardToRoomSheetForReport;
 import 'room_sheet.dart' show showRoomSheet;
 import '../room_text.dart';
 
@@ -46,10 +43,10 @@ class BindCharSheetKeys {
 
 /// 打开「绑定角色卡」弹层。
 Future<void> openBindCharSheet(BuildContext context) => showRoomSheet<void>(
-      context: context,
-      title: '角色卡',
-      body: (BuildContext _) => const BindCharSheet(),
-    );
+  context: context,
+  title: '角色卡',
+  body: (BuildContext _) => const BindCharSheet(),
+);
 
 /// 绑卡弹层主体。
 class BindCharSheet extends StatefulWidget {
@@ -80,7 +77,9 @@ class _BindCharSheetState extends State<BindCharSheet> {
     final repo = RepoScope.of(context);
     final scope = RoomScope.of(context);
     final theme = Theme.of(context);
-    final cards = repo.alive;
+    final cards = repo.alive
+        .where((c) => (c.raw['ruleSystemId'] ?? 'coc7') == 'coc7')
+        .toList();
     final me = findMe(scope.session.state, scope.session.seat);
     final boundId = roomText(asMap(me?['sheet'])['charId']);
     final boundName = roomText(asMap(me?['sheet'])['name']);
@@ -91,7 +90,7 @@ class _BindCharSheetState extends State<BindCharSheet> {
       mainAxisSize: MainAxisSize.min,
       children: <Widget>[
         Text(
-          '选择一张本机角色卡带进房间（车卡本身不会被修改）',
+          '选择 CoC 7 版角色卡。保存进度会更新名册中的角色状态与物品。',
           key: BindCharSheetKeys.hint,
           style: theme.textTheme.bodySmall,
         ),
@@ -101,8 +100,9 @@ class _BindCharSheetState extends State<BindCharSheet> {
               ? '当前：未绑定'
               : '当前：${boundName.isEmpty ? boundId : boundName}',
           key: BindCharSheetKeys.current,
-          style: theme.textTheme.bodySmall
-              ?.copyWith(color: theme.colorScheme.secondary),
+          style: theme.textTheme.bodySmall?.copyWith(
+            color: theme.colorScheme.secondary,
+          ),
         ),
         const Divider(height: 16),
         if (cards.isEmpty)
@@ -117,8 +117,9 @@ class _BindCharSheetState extends State<BindCharSheet> {
         Text(
           '房间内没有单独的「解绑」动作：清空 = 用空白房卡覆盖，'
           '数值归零，名字与 KP 发的临时状态由权威端保留。',
-          style: theme.textTheme.bodySmall
-              ?.copyWith(color: theme.disabledColor),
+          style: theme.textTheme.bodySmall?.copyWith(
+            color: theme.disabledColor,
+          ),
         ),
         const SizedBox(height: 6),
         Align(
@@ -153,9 +154,11 @@ class _BindCharSheetState extends State<BindCharSheet> {
               crossAxisAlignment: CrossAxisAlignment.start,
               mainAxisSize: MainAxisSize.min,
               children: <Widget>[
-                Text(name,
-                    style: theme.textTheme.bodyMedium,
-                    overflow: TextOverflow.ellipsis),
+                Text(
+                  name,
+                  style: theme.textTheme.bodyMedium,
+                  overflow: TextOverflow.ellipsis,
+                ),
                 Text(_vitalsOf(card), style: const TextStyle(fontSize: 11)),
               ],
             ),
@@ -186,49 +189,49 @@ class _BindCharSheetState extends State<BindCharSheet> {
   ///
   /// 顺序对齐老 APP `reportSheet`：**生成完缩略图才发** —— 否则广播出去的
   /// sheet 里头像还是一条本机相对路径，远端照样只能看到首字圆点。
-  Future<void> _pick(RoomScope scope, Character card) async {
+  Future<void> _submit(RoomScope scope, Character? card) async {
     if (_busy) return;
     _busy = true;
+    final session = scope.session;
+    final token = DateTime.now().microsecondsSinceEpoch.toString();
+    final ack = Completer<void>();
+    void check() {
+      final me = findMe(session.state, session.seat);
+      if (!ack.isCompleted && asMap(me?['sheet'])['bindingToken'] == token) {
+        ack.complete();
+      }
+    }
+
+    session.addListener(check);
     try {
-      final sheet = await cardToRoomSheetForReport(card);
+      final sheet = await cardToRoomSheetForReport(
+        card ?? Character(<String, Object?>{'characterName': ''}),
+      );
       if (!mounted) return;
-      final bool ok = await scope.controller.sendIntent(RoomIntent.char, <String, Object?>{
-        'id': card.id,
-        'name': card.characterName,
+      final ok = await scope.controller.sendIntent(RoomIntent.char, {
+        'id': card?.id ?? '',
+        'name': card?.characterName ?? '',
         'sheet': sheet,
+        'bindingToken': token,
       });
-      if (!mounted || !ok) return;
-      scope.local.showNotice('已绑定「${cardDisplayName(card)}」');
+      if (!ok || !mounted) return;
+      check();
+      if (!ack.isCompleted) scope.local.showNotice('已提交，等待主持人端确认');
+      await ack.future.timeout(const Duration(seconds: 6));
+      if (!mounted) return;
+      scope.local.showNotice(
+        card == null ? '已清空房卡数值' : '已绑定「${cardDisplayName(card)}」',
+      );
       Navigator.of(context).maybePop();
+    } on TimeoutException {
+      if (mounted) scope.local.showNotice('尚未收到确认，请核对当前绑定或主持人提示');
     } finally {
+      session.removeListener(check);
       _busy = false;
     }
   }
 
-  /// 清空 = 用空白房卡覆盖（不是解绑）。空白卡没有头像 → 载荷里不带 avatar 键。
-  ///
-  /// ★ 卡名必须显式落成 `''`，不能留缺键：`Character` 的 `characterName` 走
-  ///   `jsStr`（JS `String(v)` 语义），而空 map 取到的是 null → 字符串 `null`
-  ///   四个字母，广播出去就是一张名叫「null」的卡。空串仍会被
-  ///   `raSanitizeSheet` 回落到权威端保留的 `mem.charName`，所以「清空数值但
-  ///   保留卡名」的语义不变。
-  Future<void> _clear(RoomScope scope) async {
-    if (_busy) return;
-    _busy = true;
-    try {
-      final sheet = await cardToRoomSheetForReport(
-          Character(<String, Object?>{'characterName': ''}));
-      if (!mounted) return;
-      final bool ok = await scope.controller.sendIntent(RoomIntent.char, <String, Object?>{
-        'id': '',
-        'name': '',
-        'sheet': sheet,
-      });
-      if (!mounted || !ok) return;
-      scope.local.showNotice('已清空房卡数值');
-      Navigator.of(context).maybePop();
-    } finally {
-      _busy = false;
-    }
-  }
+  Future<void> _pick(RoomScope scope, Character card) => _submit(scope, card);
+
+  Future<void> _clear(RoomScope scope) => _submit(scope, null);
 }

@@ -18,6 +18,7 @@ import '../../domain/js_compat.dart' show asMap, jsNum;
 import '../../domain/room_model_save.dart' show parseSave;
 import '../../domain/room_ports.dart' show RoomSaveStore;
 import '../../domain/room_types.dart' show RoomRole;
+import '../../net/lan_discovery.dart' show LanDiscoverer;
 import '../../net/cloud_room.dart' show cloudRoomCode;
 import '../../net/cloud_room_backup.dart'
     show
@@ -25,7 +26,6 @@ import '../../net/cloud_room_backup.dart'
         BackupWriteResult,
         CloudBackupService,
         CloudRoomResumeResult,
-        clearActiveCloudBackup,
         resumeErrorText;
 import '../../repo/recent_room_credential.dart'
     show
@@ -37,6 +37,7 @@ import 'room_boot.dart'
         CloudBootResult,
         RoomBoot,
         normalizeRoomCode,
+        resumeViewFromSave,
         resumeCloudRoom,
         resumeLanHostedRoom;
 import 'room_net_factory.dart'
@@ -139,6 +140,18 @@ class RoomResumeService {
     ResumeMode mode, {
     Future<bool> Function(int cloudSeq, int localSeq)? confirmCloudNewer,
   }) async {
+    if (mode != ResumeMode.offline) {
+      final view = resumeViewFromSave(save, credential: cred);
+      final isHost = view.role == RoomRole.kp;
+      if (normalizeRoomCode(cred.roomCode) != normalizeRoomCode(_codeOf(save)) ||
+          (cred.role.isNotEmpty && cred.role != view.role) ||
+          (cred.seat.isNotEmpty && cred.seat != view.seat) ||
+          (!isHost && cred.hostToken.isNotEmpty) ||
+          (isHost && mode == ResumeMode.cloud && cred.hostToken.isEmpty)) {
+        return const ResumeRunResult(ok:false, errorKey:'identity_mismatch',
+            errorText:'原座位与本机连接记录不符。可离线查看或按原身份重新加入。');
+      }
+    }
     switch (mode) {
       case ResumeMode.offline:
         return ResumeRunResult.offlineChoice();
@@ -152,23 +165,6 @@ class RoomResumeService {
   // ----------------------------------------------------------
   // 云端：KP / 玩家
   // ----------------------------------------------------------
-  /// ★ 2.51.8 审计 P2-6：openSave 抛错时要先释放已建立的 cloud WS/boot。
-  Future<bool> _openSaveOrDispose(
-    RoomBoot boot,
-    Map<String, Object?> save,
-  ) async {
-    try {
-      await boot.controller.openSave(save);
-      return true;
-    } catch (_) {
-      // ★ 2.51.8 审计 P2-7：仅云端续玩路径清运行时备份上下文（不能放进
-      //   RoomBoot.dispose，否则本机房间 boot 会误清别的云端房上下文）。
-      clearActiveCloudBackup();
-      boot.dispose();
-      return false;
-    }
-  }
-
   Future<ResumeRunResult> _runCloud(
     Map<String, Object?> save,
     RecentRoomCredential cred, {
@@ -186,111 +182,65 @@ class RoomResumeService {
         return ResumeRunResult.failure(resumed.errorKey, code);
       }
       // ② 原 code + 原 hostToken + WS t=hostToken（不登记新房）。
-      final CloudBootResult boot = await resumeCloudRoom(
-        save: save,
-        base: cred.base,
-        code: code,
-        hostToken: cred.hostToken,
-        deviceId: cred.deviceId,
-        saveStore: store,
-      );
+      // 在接受玩家连接之前选定并载入快照，避免覆盖重连后的在线状态。
+      final BackupFetchResult fetched = await backup.fetch(cred.base, code, cred.hostToken);
+      final localSeq = jsNum(save['seq']);
+      final cloudSeq = fetched.ok ? fetched.seq : 0;
+      final newer = fetched.ok && cloudSeq > localSeq;
+      final adopt = newer && confirmCloudNewer != null &&
+          await confirmCloudNewer(cloudSeq, localSeq);
+      final selected = adopt ? parseSave(fetched.payload) : save;
+      if (selected == null || cloudRoomCode(_codeOf(selected)) != code ||
+          (selected['rules'] ?? 'coc7') != (save['rules'] ?? 'coc7') ||
+          selected['sessionId'] != save['sessionId'] || selected['personal'] == true) {
+        return ResumeRunResult.failure('parse_failed', code);
+      }
+      final CloudBootResult boot;
+      try {
+        boot = await resumeCloudRoom(
+          save: selected,
+          base: cred.base,
+          code: code,
+          hostToken: cred.hostToken,
+          deviceId: cred.deviceId,
+          saveStore: store,
+        );
+      } on FormatException {
+        return ResumeRunResult.failure('parse_failed', code);
+      }
       if (!boot.ok || boot.boot == null) {
         return ResumeRunResult.failure('network', code);
       }
-      // ③ 拉云端全量档比 seq（K3/K4/K5）。
-      final BackupFetchResult fetched =
-          await backup.fetch(cred.base, code, cred.hostToken);
-      final int localSeq = jsNum(save['seq']);
-      final int cloudSeq = fetched.ok ? fetched.seq : 0;
-      final RoomBoot roomBoot = boot.boot!;
-
-      if (fetched.ok && cloudSeq > localSeq) {
-        // K4：必须 KP 显式确认才 adoptSave；未确认不静默覆盖、不伪造成功、
-        //     不偷偷抬 seq，且按 F6 口径如实提示「本次未备份到云端」。
-        bool adopt = false;
-        if (confirmCloudNewer != null) {
-          adopt = await confirmCloudNewer(cloudSeq, localSeq);
-        }
-        if (adopt) {
-          final Map<String, Object?>? cloudSave = parseSave(fetched.payload);
-          if (cloudSave == null) {
-            if (!await _openSaveOrDispose(roomBoot, save)) {
-              return ResumeRunResult.failure('parse_failed', code);
-            }
-            // 解析失败也要收尾：否则已建立的云端 WS + activeCloudBackupContext 会泄漏。
-            clearActiveCloudBackup();
-            roomBoot.dispose();
-            return ResumeRunResult.failure('parse_failed', code);
-          }
-          if (!await _openSaveOrDispose(roomBoot, cloudSave)) {
-            return ResumeRunResult.failure('parse_failed', code);
-          }
-        } else {
-          // 保留本机：后续上传会因 stale 被拒，不伪造成功。
-          if (!await _openSaveOrDispose(roomBoot, save)) {
-            return ResumeRunResult.failure('parse_failed', code);
-          }
-          _refreshCredential(cred, code, 'cloud');
-          return ResumeRunResult(
-            ok: true,
-            boot: roomBoot,
-            banner: '已连回房间 $code · 身份：KP · '
-                '云端已有第 $cloudSeq 版进度，本次未备份到云端',
-          );
-        }
-      } else {
-        // K1/K3：以本机为准。
-        if (!await _openSaveOrDispose(roomBoot, save)) {
-          return ResumeRunResult.failure('parse_failed', code);
-        }
-        // K5：本机更优 → 立即补一次上传把云端追平
-        // （stale 是正常结果，不弹错、不重试风暴）。
-        // ⚠️ 云端还没有备份（fetched.ok == false）时更必须上传 —— 旧条件把
-        //    fetched.ok 也串进判断，导致「云端没备份」这一最该补传的情况反而跳过。
-        BackupWriteResult? writeResult;
-        if (localSeq > cloudSeq) {
-          writeResult = await backup.upload(
-            cred.base,
-            code,
-            cred.hostToken,
-            localSeq,
-            jsonEncode(save),
-          );
-        }
-        _refreshCredential(cred, code, 'cloud');
-        // 横幅只说真话：上传/拉取失败时不能宣称「进度：云端第 N 版」。
-        final bool cloudKnown = fetched.ok;
-        final bool uploadOk = writeResult == null || writeResult.ok;
-        final String banner = (!cloudKnown || !uploadOk)
-            ? '已连回房间 $code · 身份：KP · 本机进度未备份到云端（第 $localSeq 版）'
-            : '已连回房间 $code · 身份：KP · 进度：云端第 '
-                '${cloudSeq > localSeq ? cloudSeq : localSeq} 版';
-        return ResumeRunResult(ok: true, boot: roomBoot, banner: banner);
+      BackupWriteResult? writeResult;
+      if (localSeq > cloudSeq && (fetched.ok || fetched.errorKey == 'no_backup')) {
+        writeResult = await backup.upload(
+          cred.base, code, cred.hostToken, localSeq, jsonEncode(save),
+        );
       }
       _refreshCredential(cred, code, 'cloud');
+      final role = selected['kind'] == 'host' && selected.containsKey('dnd') ? 'DM' : 'KP';
+      final progress = newer && !adopt
+          ? '云端已有第 $cloudSeq 版进度，本次未备份到云端'
+          : !(writeResult?.ok ?? fetched.ok)
+              ? '本机进度未备份到云端（第 $localSeq 版）'
+              : '进度：云端第 ${cloudSeq > localSeq ? cloudSeq : localSeq} 版';
       return ResumeRunResult(
-        ok: true,
-        boot: roomBoot,
-        banner: '已连回房间 $code · 身份：KP · 进度：云端第 '
-            '${cloudSeq > localSeq ? cloudSeq : localSeq} 版',
+        ok: true, boot: boot.boot, banner: '已连回房间 $code · 身份：$role · $progress',
       );
     }
 
-    // ===== 云端玩家 =====
-    // 带原 deviceId 走 /join → get_device_seat 命中 → joinKind='reconnect'、
-    // 复用原 seat/role，豁免满员/已开局。玩家**不上传、不下载**云端全量档。
     final CloudJoinOutcome out = await RoomNetFactory.joinCloud(
       base: cred.base,
       code: code,
       deviceId: cred.deviceId,
       // ★ 2.51.8 审计 P2-9：续玩必须恢复原昵称/角色，否则重连后变成匿名 player。
-      nickname: cred.nickname,
-      role: cred.role,
+      nickname: cred.nickname.isEmpty ? '调查员' : cred.nickname,
+      expectedSeat: resumeViewFromSave(save, credential: cred).seat,
+      role: resumeViewFromSave(save, credential: cred).role,
     );
     if (!out.ok || out.session == null) {
       return ResumeRunResult.failure(_joinErrorKey(out.error), code);
     }
-    _refreshCredential(cred, code, 'cloud');
     return ResumeRunResult(
       ok: true,
       cloudJoin: out,
@@ -309,37 +259,42 @@ class RoomResumeService {
   ) async {
     // LAN 房号保持大写归一不变（normalizeRoomCode 原语义）。
     final String code = normalizeRoomCode(_codeOf(save));
-    if (_isKp(save, cred)) {
+    if (resumeViewFromSave(save, credential: cred).role == RoomRole.kp) {
       // LAN KP：用存档 meta.code 原号重开 LAN 服务 + openSave 灌档。
       try {
         final RoomBoot boot = await resumeLanHostedRoom(save, saveStore: store);
-        _refreshCredential(cred, code, 'lan');
+        // bootHostedRoom already saved the current interface, not the old IP.
         return ResumeRunResult(
           ok: true,
           boot: boot,
-          banner: '已连回房间 $code · 身份：KP',
+          banner: '已连回房间 $code · 身份：${save.containsKey('dnd') ? 'DM' : 'KP'}',
         );
       } catch (_) {
         return ResumeRunResult.failure('lan_not_found', code);
       }
     }
     // LAN 玩家：带原 deviceId 作 cid 加入，服务端 reuseSeat 幂等复用旧座。
+    final view = resumeViewFromSave(save, credential: cred);
+    final discovered = RoomNetFactory.networkEnabled && RoomNetFactory.discoveryEnabled
+        ? await LanDiscoverer.probe(code: code, timeout: const Duration(milliseconds: 500)) : <String>[];
     final JoinOutcome out = await RoomNetFactory.join(
       code: code,
-      seat: '',
-      injectedBase: cred.base,
+      seat: view.seat,
+      expectedSeat: view.seat,
+      injectedBase: discovered.isEmpty ? cred.base : discovered.first,
+      presets: [...discovered.skip(1), cred.base],
       deviceId: cred.deviceId,
       nickname: cred.nickname,
-      role: cred.role,
+      role: view.role,
     );
     if (!out.ok || out.session == null) {
       return ResumeRunResult.failure('lan_not_found', code);
     }
-    _refreshCredential(cred, code, 'lan');
+
     return ResumeRunResult(
       ok: true,
       lanJoin: out,
-      banner: '已连回房间 $code · 身份：玩家（座位 ${out.session!.seat}）',
+      banner: '已连回房间 $code · 身份：${view.role == RoomRole.spectator ? '旁观者' : '玩家'}（座位 ${out.session!.seat}）',
     );
   }
 
@@ -373,20 +328,6 @@ class RoomResumeService {
 
   /// 视角是否 KP：cred.role 优先，其次存档 meta.role / members[].self。
   /// hostToken 非空一定是 KP（玩家凭据 hostToken 恒 ''）。
-  bool _isKp(Map<String, Object?> save, RecentRoomCredential cred) {
-    if (cred.hostToken.isNotEmpty) return true;
-    if (cred.role == RoomRole.player || cred.role == RoomRole.spectator) {
-      return false;
-    }
-    if (cred.role == RoomRole.kp) return true;
-    final String metaRole = roomText(asMap(save['meta'])['role']);
-    if (metaRole == RoomRole.player || metaRole == RoomRole.spectator) {
-      return false;
-    }
-    return true; // 默认 KP（权威存档本来就是 KP 视角）
-  }
-
-  /// 玩家 join 失败文案 → errorKey（F4 / F5 / F2）。
   String _joinErrorKey(String error) {
     final String e = error.toLowerCase();
     if (e.contains('suspend') || e.contains('挂起')) return 'room_suspended';

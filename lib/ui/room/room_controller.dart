@@ -16,6 +16,7 @@ import 'package:flutter/foundation.dart' show debugPrint;
 import '../../domain/room_legacy_migrate.dart';
 import '../../domain/room_model_state.dart' show needs;
 import '../../domain/room_ports.dart';
+import '../../domain/room_prep.dart';
 import '../../domain/room_types.dart' show RoomConfirm, RoomIntent;
 import '../../repo/file_room_save_store.dart' show FileRoomSaveStore;
 import '../../repo/room_notes_store.dart';
@@ -64,6 +65,23 @@ class RoomController {
   static int _systemNowMs() => DateTime.now().millisecondsSinceEpoch;
 
   RoomGate get gate => RoomGate(session.role);
+
+  bool get canImportPrep => session.canImportPrep;
+
+  Future<({RoomPrepAdded added, bool saved})> importPrep(RoomPrepDraft draft) async {
+    final added = session.importPrep(draft);
+    final current = session.hostRead!.localActors.map((unit) => unit['id']).toSet();
+    for (final unit in draft.units) {
+      if (current.contains(unit.id)) local.removedActorIds.remove(unit.id);
+    }
+    var saved = false;
+    try {
+      saved = await saveNow();
+    } on Exception {
+      // The candidates are still available on the host if disk writing failed.
+    }
+    return (added: added, saved: saved);
+  }
 
   /// 发一个 13 个 INTENT 之一。失败不抛，一律转 notice（K2 第 4 条 / K7）。
   Future<bool> sendIntent(String op, Map<String, Object?> p) async {
@@ -237,6 +255,10 @@ class RoomController {
   /// 写回角色卡（K11 唯一路径：`cardSink` → `CharacterRepoRoomCardSink`）。
   /// 没注入 sink 时直接返回 null，绝不在 widget 里改 `Character`。
   Future<CardWriteResult?> writeCard(RoomCardPatch patch) async {
+    if(session.state['dnd']!=null) {
+      notice('D&D 房间仅允许通过逐项确认同步角色卡');
+      return null;
+    }
     final sink = cardSink;
     if (sink == null) {
       notice('没有可用的角色卡仓库');

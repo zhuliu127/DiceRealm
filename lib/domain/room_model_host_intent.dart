@@ -20,6 +20,7 @@
 // ============================================================
 
 import 'dart:convert';
+import 'dnd5e/room/commands.dart';
 
 import 'js_compat.dart';
 import 'room_model_actions_combat.dart';
@@ -138,6 +139,13 @@ extension RoomHostIntent on RoomHost {
     final op = msg == null ? '' : jsStr(msg['op']);
 
     // 全局操作锁：撕卡 / 疯狂发作 / 昏迷 / 濒死的玩家只能自助操作。
+    if(isDnd){
+      if(op!=RoomIntent.chat||(!isHost&&(mem?['online']!=true||role!=RoomRole.player))){
+        return dispatchDnd(seat,op,p);
+      }
+    }else if(op.startsWith('dnd.')||(op==RoomIntent.act && jsStr(p['op']).startsWith('dnd.'))){
+      return plan(sysTo(seat,'该操作仅适用于 D&D 房间'));
+    }
     final locked = !isHost && mem != null && _memberLocked(mem);
     if (locked && !_passSelf(op, p)) {
       pushInto(out, sysTo(seat, _lockedHint(mem)));

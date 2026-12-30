@@ -281,7 +281,9 @@ void main() {
       // 别名结算可能与 applyAction 直调不同（这里直接调，绕过 twice）
       final save = h.save();
       final restored = restoreHost(jsonEncode(save))!;
-      expect(jsonEncode(restored.state), jsonEncode(h.state),
+      final expected=asMap(jsonDecode(jsonEncode(h.state)));
+      for(final m in asList(expected['members'])){asMap(m)['online']=false;}
+      expect(jsonEncode(restored.state), jsonEncode(expected),
           reason: '存档往返丢了状态（别名事件与非别名事件不一致）');
       expect(restored.save().keys.toList(), save.keys.toList(),
           reason: '往返后 20 键的键序发生变化');

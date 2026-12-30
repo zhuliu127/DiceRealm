@@ -197,7 +197,9 @@ List<String> toggleMental(Character c, String value) {
 bool applyMentalToggle(Character c, String value) {
   final before = asList(c.status['mental']).map(jsStr).toList();
   final after = toggleMental(c, value);
-  if (before.length == after.length && before.join('|') == after.join('|')) return false;
+  if (before.length == after.length && before.join('|') == after.join('|')) {
+    return false;
+  }
   c.status['mental'] = after;
   return true;
 }
@@ -224,7 +226,7 @@ class RipPending {
   /// 给二次确认弹窗用的原因清单
   List<String> get reasons {
     final out = <String>[];
-    if (hpDown) out.add('HP（或其上限）归零 → 死亡');
+    if (hpDown) out.add('HP 为 0，可保存存活状态或确认死亡');
     if (sanDown) out.add('SAN（或其上限）归零 → 永久疯狂');
     if (!hpDown && !sanDown) out.add('已标记「死亡 / 永久疯狂」');
     return out;
@@ -233,7 +235,7 @@ class RipPending {
   /// 一句话提示（输入路径用，不涉及副作用）
   String get hint {
     if (hpDown && sanDown) return '当前 HP 与 SAN（或其上限）已达 0 —— 保存时将判定是否撕卡';
-    if (hpDown) return '当前 HP（或其上限）已达 0 —— 保存时将判定是否撕卡（死亡）';
+    if (hpDown) return '当前 HP 为 0，保存时请确认角色是否存活';
     if (sanDown) return '当前 SAN（或其上限）已达 0 —— 保存时将判定是否撕卡（永久疯狂）';
     if (flagged) return '已标记「死亡 / 永久疯狂」—— 保存时将写入撕卡';
     return '';
@@ -245,9 +247,11 @@ RipPending ripPending(Character c) {
   final st = c.status;
   final hpDown = jsNum(st['currentHP']) <= 0 || jsNum(st['maxHP']) <= 0;
   final isDnd = c.ruleSystemId == Dnd5e.id;
-  final sanDown = !isDnd && (jsNum(st['currentSAN']) <= 0 || jsNum(st['maxSAN']) <= 0);
+  final sanDown =
+      !isDnd && (jsNum(st['currentSAN']) <= 0 || jsNum(st['maxSAN']) <= 0);
   final mental = asList(st['mental']).map(jsStr);
-  final flagged = jsStr(st['body']) == '死亡' || (!isDnd && mental.contains(mentalPermanent));
+  final flagged =
+      jsStr(st['body']) == '死亡' || (!isDnd && mental.contains(mentalPermanent));
   return RipPending(hpDown: hpDown, sanDown: sanDown, flagged: flagged);
 }
 
@@ -258,6 +262,10 @@ RipPending ripPending(Character c) {
 /// 「永久疯狂」）因此一字不动。
 void applyRip(Character c, RipPending p) {
   if (p.hpDown) c.status['body'] = '死亡';
+  if (c.status['body'] == '死亡') {
+    c.status['dying'] = false;
+    c.status['unconscious'] = false;
+  }
   if (p.sanDown) c.status['mental'] = <Object?>[mentalPermanent];
   recalc(c);
 }

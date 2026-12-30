@@ -133,7 +133,7 @@ class JsonFileStorage implements CharacterStorage {
     final out = <String, Map<String, Object?>>{};
     if (!await file.exists()) return out;
     final text = await file.readAsString();
-    if (text.trim().isEmpty) return out;
+    if (text.trim().isEmpty) throw const FormatException('名册为空文件，请从备份恢复');
     Object? decoded;
     try {
       decoded = jsonDecode(text);
@@ -142,7 +142,8 @@ class JsonFileStorage implements CharacterStorage {
       //   「新建一张卡 = 全部历史卡消失」。先把坏文件改名留档，再向上抛，
       //   由 CharacterRepo.load 记录 lastError；之后即便新建卡也覆盖不到它。
       final bad = File(
-          '${file.path}.corrupt-${DateTime.now().millisecondsSinceEpoch}');
+        '${file.path}.corrupt-${DateTime.now().millisecondsSinceEpoch}',
+      );
       try {
         await file.rename(bad.path);
       } catch (_) {
@@ -152,18 +153,28 @@ class JsonFileStorage implements CharacterStorage {
     }
     if (decoded is! Map) {
       final bad = File(
-          '${file.path}.corrupt-${DateTime.now().millisecondsSinceEpoch}');
+        '${file.path}.corrupt-${DateTime.now().millisecondsSinceEpoch}',
+      );
       try {
         await file.rename(bad.path);
-      } catch (e) { ignoreError(e); }
+      } catch (e) {
+        ignoreError(e);
+      }
       throw FormatException('角色卡文件格式不正确（顶层不是对象），已备份到 ${bad.path}');
     }
     final cards = decoded['cards'];
-    if (cards is Map) {
-      cards.forEach((k, v) {
-        if (v is Map) out[jsStr(k)] = Map<String, Object?>.from(v);
-      });
+    if (cards is! Map ||
+        cards.entries.any(
+          (e) =>
+              e.value is! Map ||
+              e.key.toString().isEmpty ||
+              (e.value['id'] != null && e.value['id'] != e.key),
+        )) {
+      throw const FormatException('角色名册结构异常，已保护原文件，请先恢复备份');
     }
+    cards.forEach(
+      (k, v) => out[jsStr(k)] = Map<String, Object?>.from(v as Map),
+    );
     return out;
   }
 
@@ -177,7 +188,9 @@ class JsonFileStorage implements CharacterStorage {
     };
     // 先写临时文件再 rename：中途被杀不会留下半截 JSON
     // ★ 2.51.8 审计 P2：固定 .tmp 名并发写会互相覆盖，加唯一后缀。
-    final tmp = File('${file.path}.tmp.${DateTime.now().microsecondsSinceEpoch}');
+    final tmp = File(
+      '${file.path}.tmp.${DateTime.now().microsecondsSinceEpoch}',
+    );
     await tmp.writeAsString(
       const JsonEncoder.withIndent(' ').convert(body),
       flush: true,
@@ -197,6 +210,7 @@ class CharacterRepo extends ChangeNotifier {
 
   bool _loaded = false;
   String? lastError;
+  bool _readFailed = false;
 
   bool get isLoaded => _loaded;
 
@@ -226,9 +240,11 @@ class CharacterRepo extends ChangeNotifier {
       _cards
         ..clear()
         ..addAll(cards);
+      _readFailed = false;
       lastError = null;
       _loaded = true;
     } catch (e) {
+      _readFailed = true;
       lastError = '$e';
       _loaded = true;
     }
@@ -245,30 +261,72 @@ class CharacterRepo extends ChangeNotifier {
   ///   · normalize 把老结构 / 缺字段补齐（幂等，跑多少遍都一样）
   ///   · recalc 把派生值（HP/MP/SAN/DB/MOV）重算一遍，保证存进去的卡是自洽的
   /// ★ 2.51.8 审计 P1-36/38：返回是否真正落盘成功（写盘失败不再谎报成功）。
-  Future<bool> save(Character card) async {
-    applyExplicitStatusMarks(card);
-    final c = normalize(card);
-    recalc(c);
-    c.raw['updatedAt'] = DateTime.now().millisecondsSinceEpoch;
-    if (!jsTruthy(c.raw['createdAt'])) {
-      c.raw['createdAt'] = c.raw['updatedAt'];
-    }
-    final prev = _cards[c.id];
-    _cards[c.id] = c.toJson();
-    final ok = await _flush();
-    // 写盘失败时回滚内存，避免界面显示"已保存"但磁盘上没有。
-    if (!ok) {
-      if (prev == null) {
-        _cards.remove(c.id);
-      } else {
-        _cards[c.id] = prev;
-      }
-    }
-    notifyListeners();
-    return ok;
+  Future<bool> save(Character card) => saveBatch([card]);
+
+  // 批量导入只替换一次磁盘快照，失败时名册不产生半批结果。
+  Future<void> _writes = Future.value();
+  Future<bool> _enqueue(Future<bool> Function() op) {
+    final next = _writes.then((_) => op());
+    _writes = next.then<void>((_) {}, onError: (Object _) {});
+    return next;
   }
 
-  Future<bool> delete(String id) async {
+  Future<bool> saveBatch(List<Character> cards) =>
+      _enqueue(() => _saveBatch(cards));
+  /// 比对和落盘在同一串行队列内，避免重新创建已删除的名册卡。
+  Future<bool> saveIfUnchanged(Character card, String snapshot) =>
+      _enqueue(() async {
+        if (!_cards.containsKey(card.id) || jsonEncode(_cards[card.id]) != snapshot) {
+          return false;
+        }
+        return _saveBatch([card]);
+      });
+
+  Future<bool> _saveBatch(List<Character> cards) async {
+    if (_readFailed) return false;
+    final staged = {..._cards};
+    for (final card in cards) {
+      applyExplicitStatusMarks(card);
+      final c = normalize(card);
+      recalc(c);
+      c.raw['updatedAt'] = DateTime.now().millisecondsSinceEpoch;
+      if (!jsTruthy(c.raw['createdAt'])) {
+        c.raw['createdAt'] = c.raw['updatedAt'];
+      }
+      if (c.ruleSystemId == 'coc7') {
+        final used = <String>{};
+        c.raw['weapons'] = [
+          for (final raw in asList(c.raw['weapons']))
+            <String, Object?>{...asMap(raw)},
+        ];
+        for (final w in asList(c.raw['weapons']).map(asMap)) {
+          var id = (w['weaponUid'] ?? '').toString();
+          while (id.isEmpty || id.length > 48 || !used.add(id)) {
+            id = uid();
+          }
+          w['weaponUid'] = id;
+        }
+      }
+      if (c.ruleSystemId == 'dnd5e') c.status.remove('_draftFull');
+      staged[c.id] = c.clone().toJson();
+    }
+    try {
+      await _storage.save(staged);
+      _cards
+        ..clear()
+        ..addAll(staged);
+      lastError = null;
+    } catch (e) {
+      lastError = '$e';
+      return false;
+    }
+    notifyListeners();
+    return true;
+  }
+
+  Future<bool> delete(String id) => _enqueue(() => _delete(id));
+  Future<bool> _delete(String id) async {
+    if (_readFailed) return false;
     final prev = _cards.remove(id);
     final ok = await _flush();
     if (!ok && prev != null) _cards[id] = prev;

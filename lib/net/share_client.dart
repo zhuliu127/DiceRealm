@@ -30,6 +30,7 @@ import '../domain/js_compat.dart';
 import '../domain/rule_registry.dart';
 import '../domain/secret_mask.dart';
 import 'http_io.dart';
+import 'dnd_share.dart';
 
 /// 分享失败的分类
 enum ShareErrorKind {
@@ -71,13 +72,37 @@ class ShareCreateResult {
 }
 
 /// 服务地址规范化（去掉尾部斜杠）
-String normalizeShareBase(String u) => u.trim().replaceAll(RegExp(r'/+$'), '');
+String normalizeShareBase(String u) {
+  var s = u.trim().replaceAll(RegExp(r'/+$'), '');
+  if (RegExp(r'^(?:\d{1,3}\.){3}\d{1,3}(?::\d+)?(?:/coc)?$').hasMatch(s)) {
+    s = 'http://$s';
+  }
+  final uri = Uri.tryParse(s);
+  if (uri != null &&
+      uri.host == '203.0.113.10' &&
+      uri.path.isEmpty &&
+      !uri.hasQuery &&
+      !uri.hasFragment) {
+    return '$s/coc';
+  }
+  return s;
+}
 
 /// 地址看起来可用（设置页即时校验用；与旧版 `looksValid` 同口径）
-bool looksValidShareBase(String u) => RegExp(
-  r'^https?://[^\s/]+',
-  caseSensitive: false,
-).hasMatch(normalizeShareBase(u));
+bool looksValidShareBase(String u) {
+  final s = normalizeShareBase(u);
+  final uri = Uri.tryParse(s);
+  return uri != null &&
+      ['http', 'https'].contains(uri.scheme) &&
+      uri.host.isNotEmpty &&
+      uri.userInfo.isEmpty &&
+      !uri.hasQuery &&
+      !uri.hasFragment &&
+      !s.contains(RegExp(r'\s')) &&
+      !s.contains('\\') &&
+      uri.port > 0 &&
+      uri.port <= 65535;
+}
 
 /// 头像体积大（data URL 可能几百 KB），且服务端不展示，剔除后再上传
 Map<String, Object?> _slimSkill(Map<String, Object?> s) => <String, Object?>{
@@ -110,6 +135,9 @@ bool legacySharePayloadForOracle = false;
 /// ⚠️ 这是**精简视图**，不是完整存档：目的是让对方能看、不能改。
 ///    完整卡仍在本机，导出/导入走另一条路径（[card_transfer]）。
 Map<String, Object?> buildSharePayload(Character c, {int? sharedAt}) {
+  if (!legacySharePayloadForOracle && c.ruleSystemId == 'dnd5e') {
+    return dndSharePayload(c, sharedAt ?? nowMillis());
+  }
   final raw = c.raw;
   // 旧版 `(c.basicInfo || {}).occupationName || ''`：老卡缺这个字段时给空串。
   // 不能用 jsStr(null)——那是字符串 'null'，会被当成职业名上传。
@@ -206,6 +234,9 @@ class ShareClient implements ShareApi {
     if (b.isEmpty) {
       throw ShareException(ShareErrorKind.unconfigured, '还没配置分享服务地址');
     }
+    if (!looksValidShareBase(b)) {
+      throw ShareException(ShareErrorKind.unconfigured, '请核对分享服务地址');
+    }
     final body = jsonEncode(buildSharePayload(c));
     final res = await httpRequest(
       '$b/api/cards',
@@ -221,8 +252,9 @@ class ShareClient implements ShareApi {
       );
     }
     if (!res.ok) {
-      final body =
-          res.body.length > 140 ? res.body.substring(0, 140) : res.body;
+      final body = res.body.length > 140
+          ? res.body.substring(0, 140)
+          : res.body;
       throw ShareException(
         ShareErrorKind.http,
         maskSecrets('服务器返回 ${res.status}：$body'),

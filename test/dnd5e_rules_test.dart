@@ -382,21 +382,22 @@ void main() {
       expect(monk.derivedStats['ac'], 16);
       md['shieldEquipped'] = true;
       recalc(monk);
-      expect(monk.derivedStats['ac'], 18);
+      expect(monk.derivedStats['ac'], 15);
     });
   });
 
   group('D&D 5e 3.0.3 修正', () {
-    test('3.0.3 法术环位上限逐环约束', () {
+    test('3.0.7 准备法术数量与施放次数分开', () {
       final c = Character(newDnd5eCharacter());
       final d = dnd5eData(c);
       d['classId'] = 'wizard';
       d['level'] = 10;
       recalcDnd5e(c);
       final limits = dnd5eSpellLevelLimits(c);
-      expect(limits[1], 4);
-      expect(limits[5], 2);
-      expect(dnd5eSpellLevelLimit(c, 5), 2);
+      expect(asMap(c.derivedStats['spellSlots'])['1'],4);
+      expect(asMap(c.derivedStats['spellSlots'])['5'],2);
+      expect(limits[1],dnd5eSpellLimit(c));
+      expect(dnd5eSpellLevelLimit(c,5),dnd5eSpellLimit(c));
 
       final lvl5 = dnd5eSpells
           .where((s) => s.level == 5 && s.classes.contains('wizard'))
@@ -407,7 +408,9 @@ void main() {
       d['spells'] = lvl5.take(2).toList();
       expect(dnd5eSpellSelectionValid(c), isTrue);
       d['spells'] = lvl5;
-      expect(dnd5eSpellSelectionValid(c), isFalse);
+      expect(dnd5eSpellSelectionValid(c), isTrue);
+      d['spells']=[...lvl5,lvl5.first];
+      expect(dnd5eSpellSelectionValid(c),isFalse);
     });
 
     test('3.0.3 护甲/武器熟练项可自定义覆盖', () {

@@ -69,7 +69,15 @@ const String kRaMentalIndefFaded = kRaMentalPotential;
 
 /// 九项属性键（与角色卡契约一致）。
 const List<String> kRaAttrKeys = <String>[
-  'str', 'con', 'siz', 'dex', 'app', 'int', 'pow', 'edu', 'luck',
+  'str',
+  'con',
+  'siz',
+  'dex',
+  'app',
+  'int',
+  'pow',
+  'edu',
+  'luck',
 ];
 
 /// 单调计数用的「未设置」哨兵，用于 `deriveBodyFromHp` 表达旧版
@@ -347,8 +355,10 @@ String raBuildOpposedRerollLines(
     final who = r['winner'] == 'a'
         ? aName
         : (r['winner'] == 'b' ? bName : '继续重掷');
-    lines.add('重掷 ${r['round']}：$aName 掷 ${r['aRoll']} vs '
-        '$bName 掷 ${r['bRoll']} → $who 胜');
+    lines.add(
+      '重掷 ${r['round']}：$aName 掷 ${r['aRoll']} vs '
+      '$bName 掷 ${r['bRoll']} → $who 胜',
+    );
   }
   var s = '；${lines.join('；')}';
   if (fallback) s += '；达到重掷上限，按规则兜底判发起方胜';
@@ -368,8 +378,7 @@ Map<String, Object?> raWeaponDamageExpr(Object? dmg, RoomRulesPort? rules) {
   }
   // 规则书：只有伤害式里显式写了 DB 的武器才叠伤害加值；
   // 火器等远程武器伤害式不含 DB → 不加 DB；「半DB」→ 只叠一半。
-  final hasHalfDb =
-      RegExp(r'半\s*D\.?B', caseSensitive: false).hasMatch(rawDmg);
+  final hasHalfDb = RegExp(r'半\s*D\.?B', caseSensitive: false).hasMatch(rawDmg);
   final hasDb = RegExp(r'D\.?B', caseSensitive: false).hasMatch(rawDmg);
   final dbMode = hasHalfDb ? 'half' : (hasDb ? 'full' : 'none');
   var s = rawDmg
@@ -389,8 +398,7 @@ Map<String, Object?> raWeaponDamageExpr(Object? dmg, RoomRulesPort? rules) {
   // 遇到 `1D10+1D3+燃烧` / `2D6/1D6/1D3` 会把后半截截掉。这里先取第一个
   // 伤害档（`/` 前），再匹配「骰项 + 多项骰项/常数」的最长合法前缀。
   final band = s.split('/').first;
-  final m = RegExp(
-          r'^(\d*[dD]\d+(?:\s*[+\-]\s*(?:\d*[dD]\d+|\d+))*)')
+  final m = RegExp(r'^(\d*[dD]\d+(?:\s*[+\-]\s*(?:\d*[dD]\d+|\d+))*)')
       .firstMatch(band);
   if (m != null) {
     final candidate = m.group(1)!.replaceAll(RegExp(r'\s+'), '');
@@ -596,10 +604,7 @@ Map<String, Object?> raDefaultSceneResolve(Object? stepRaw, Object? level) {
 
 extension RoomHostActionsRoom on RoomHost {
   /// 房间组动作分发。**返回 null 表示该 op 不属于本组**（由 D18/D19 接手）。
-  /// ★ P19：把一份存档快照广播给全员（`RoomEvt.saveSync`，public）。
-  ///
-  /// 载荷校验：必须有 `code`（与 `save()` 的 20 键结构一致），否则给系统
-  /// 提示且**不广播** —— 防止把坏快照散到所有玩家手机上。
+  /// 仅写入分享通知，由 plan 按席位生成个人档。
   List<SendPlan> shareSave(String seat, Map<String, Object?> p) {
     final save = asMap(p['save']);
     // ⚠️ `jsStr(null)` 返回 'null'（JS 语义）—— 不能用它判空，缺 code 的
@@ -611,11 +616,13 @@ extension RoomHostActionsRoom on RoomHost {
       pushInto(out, sys('没有可分发的存档（快照为空或缺房间号）'));
       return out;
     }
-    return _roomPush(emit(RoomEvt.saveSync, <String, Object?>{
-      'save': roomClone(save),
-      'from': seat,
-      'at': now(),
-    }, vis: RoomVis.public));
+    if (seat != kHostSeat) return out;
+    return _roomPush(
+      emit(RoomEvt.saveSync, <String, Object?>{
+        'from': seat,
+        'at': save['savedAt'] ?? now(),
+      }),
+    );
   }
 
   List<SendPlan>? dispatchRoomAction(String seat, Map<String, Object?> p) {
@@ -647,8 +654,11 @@ extension RoomHostActionsRoom on RoomHost {
 
       // ---- 场景 ----
       case 'scene.set':
-        return _roomPush(emit(RoomEvt.scene, <String, Object?>{'scene': p['scene']},
-            vis: RoomVis.public));
+        return _roomPush(
+          emit(RoomEvt.scene, <String, Object?>{
+            'scene': p['scene'],
+          }, vis: RoomVis.public),
+        );
       case 'scene.reveal':
         return revealAsset(p['id'], p['revealed'] != false);
       case 'scene.clue':
@@ -723,8 +733,10 @@ extension RoomHostActionsRoom on RoomHost {
     final out = <SendPlan>[];
     out.addAll(setStatus(RoomStatus.inGame));
     if (!(raNum(asMap(state['meta'])['round'], 0) >= 1)) {
-      pushInto(out,
-          emit(RoomEvt.round, <String, Object?>{'round': 1}, vis: RoomVis.public));
+      pushInto(
+        out,
+        emit(RoomEvt.round, <String, Object?>{'round': 1}, vis: RoomVis.public),
+      );
     }
     pushInto(out, sys('开团！'));
     return out;
@@ -743,25 +755,29 @@ extension RoomHostActionsRoom on RoomHost {
   List<SendPlan> roomActionChat(String seat, Map<String, Object?> p) {
     final text = cleanText(p['text'], 600);
     if (text.isEmpty) return const <SendPlan>[];
-    return _roomPush(emit(RoomEvt.chat, <String, Object?>{
-      'seat': seat,
-      'nickname': raNick(this, roster.get(seat), seat),
-      'text': text,
-      'at': now(),
-      'kind': 'user',
-    }, vis: RoomVis.public));
+    return _roomPush(
+      emit(RoomEvt.chat, <String, Object?>{
+        'seat': seat,
+        'nickname': raNick(this, roster.get(seat), seat),
+        'text': text,
+        'at': now(),
+        'kind': 'user',
+      }, vis: RoomVis.public),
+    );
   }
 
   /// ACT 通道的 dice.request 别名（与 INTENT.DICE 非 direct 同形）。
   List<SendPlan> roomActionDiceRequest(String seat, Map<String, Object?> p) {
     final expr = cleanText(p['expr'], 40);
-    return _roomPush(emit(RoomEvt.log, <String, Object?>{
-      'seat': seat,
-      'text': '${raNick(this, roster.get(seat), seat)} 请求掷 $expr',
-      'at': now(),
-      'kind': 'dice-request',
-      'expr': expr,
-    }, vis: RoomVis.public));
+    return _roomPush(
+      emit(RoomEvt.log, <String, Object?>{
+        'seat': seat,
+        'text': '${raNick(this, roster.get(seat), seat)} 请求掷 $expr',
+        'at': now(),
+        'kind': 'dice-request',
+        'expr': expr,
+      }, vis: RoomVis.public),
+    );
   }
 
   /// ACT 通道的 ready.set 别名（与 INTENT.READY 同形）。
@@ -792,8 +808,13 @@ extension RoomHostActionsRoom on RoomHost {
     }
     mem['ready'] = jsTruthy(p['ready']);
     out.addAll(syncMembers());
-    pushInto(out, sys('${raNick(this, mem, target)}'
-        '${jsTruthy(mem['ready']) ? ' 已准备' : ' 取消准备'}'));
+    pushInto(
+      out,
+      sys(
+        '${raNick(this, mem, target)}'
+        '${jsTruthy(mem['ready']) ? ' 已准备' : ' 取消准备'}',
+      ),
+    );
     return out;
   }
 
@@ -895,11 +916,13 @@ extension RoomHostActionsRoom on RoomHost {
       'at': now(),
     };
     localAssets.add(rec);
-    if (localAssets.length > 60) localAssets.removeAt(0);
+    final manual = localAssets.where((a) => a['fromPrepPack'] != true);
+    if (manual.length > 60) localAssets.remove(manual.first);
     final out = <SendPlan>[];
-    pushInto(out, emitLocal('asset.added', <String, Object?>{
-      'asset': roomClone(rec),
-    }));
+    pushInto(
+      out,
+      emitLocal('asset.added', <String, Object?>{'asset': roomClone(rec)}),
+    );
     pushInto(out, sysTo(kHostSeat, '你上传了素材「${rec['name']}」（尚未公开）'));
     return out;
   }
@@ -919,9 +942,7 @@ extension RoomHostActionsRoom on RoomHost {
       if (x['id'] == id) a = x;
     }
     if (a == null) {
-      return <SendPlan>[
-        ..._roomPush(sysTo(kHostSeat, '找不到该素材')),
-      ];
+      return <SendPlan>[..._roomPush(sysTo(kHostSeat, '找不到该素材'))];
     }
     a['revealed'] = revealed;
     final s = ensureScene();
@@ -950,8 +971,12 @@ extension RoomHostActionsRoom on RoomHost {
 
     final out = <SendPlan>[];
     // 与现有 reveal 的 emit 写法一致：整列广播，隐藏项在客户端自然消失。
-    pushInto(out, emit(RoomEvt.asset, <String, Object?>{'assets': pub},
-        vis: RoomVis.public));
+    pushInto(
+      out,
+      emit(RoomEvt.asset, <String, Object?>{
+        'assets': pub,
+      }, vis: RoomVis.public),
+    );
     for (final name in hiddenNames) {
       pushInto(out, sys('素材「$name」已隐藏'));
     }
@@ -963,11 +988,17 @@ extension RoomHostActionsRoom on RoomHost {
         img.isNotEmpty && pub.any((x) => jsStr(asMap(x)['id']) == img);
     if (img.isNotEmpty && !imageStillPublic) {
       s['image'] = '';
-      pushInto(out, emit(RoomEvt.scene, <String, Object?>{
-        'scene': sceneWith(s, <String, Object?>{'image': ''}),
-      }, vis: RoomVis.public));
+      pushInto(
+        out,
+        emit(RoomEvt.scene, <String, Object?>{
+          'scene': sceneWith(s, <String, Object?>{'image': ''}),
+        }, vis: RoomVis.public),
+      );
     }
-    pushInto(out, sys(revealed ? '素材「${a['name']}」已公开' : '素材「${a['name']}」已隐藏'));
+    pushInto(
+      out,
+      sys(revealed ? '素材「${a['name']}」已公开' : '素材「${a['name']}」已隐藏'),
+    );
     return out;
   }
 
@@ -980,9 +1011,12 @@ extension RoomHostActionsRoom on RoomHost {
     final out = <SendPlan>[];
     if (id.isEmpty) {
       s['image'] = '';
-      pushInto(out, emit(RoomEvt.scene, <String, Object?>{
-        'scene': sceneWith(s, <String, Object?>{'image': ''}),
-      }, vis: RoomVis.public));
+      pushInto(
+        out,
+        emit(RoomEvt.scene, <String, Object?>{
+          'scene': sceneWith(s, <String, Object?>{'image': ''}),
+        }, vis: RoomVis.public),
+      );
       pushInto(out, sys('KP 清除了中央底图'));
       return out;
     }
@@ -995,9 +1029,12 @@ extension RoomHostActionsRoom on RoomHost {
       return out;
     }
     s['image'] = id;
-    pushInto(out, emit(RoomEvt.scene, <String, Object?>{
-      'scene': sceneWith(s, <String, Object?>{'image': id}),
-    }, vis: RoomVis.public));
+    pushInto(
+      out,
+      emit(RoomEvt.scene, <String, Object?>{
+        'scene': sceneWith(s, <String, Object?>{'image': id}),
+      }, vis: RoomVis.public),
+    );
     pushInto(out, sys('KP 把底图换成了「${hit['name'] ?? '素材'}」'));
     return out;
   }
@@ -1020,23 +1057,34 @@ extension RoomHostActionsRoom on RoomHost {
     final out = <SendPlan>[];
     if (hadPub) {
       s['assets'] = pub.where((x) => asMap(x)['id'] != id).toList();
-      pushInto(out, emit(RoomEvt.asset, <String, Object?>{
-        'assets': roomClone(s['assets']),
-      }, vis: RoomVis.public));
+      pushInto(
+        out,
+        emit(RoomEvt.asset, <String, Object?>{
+          'assets': roomClone(s['assets']),
+        }, vis: RoomVis.public),
+      );
       pushInto(out, sysTo(kHostSeat, '已从公开画面撤下该素材'));
       if (s['image'] == id) {
         s['image'] = '';
-        pushInto(out, emit(RoomEvt.scene, <String, Object?>{
-          'scene': sceneWith(s, <String, Object?>{'image': ''}),
-        }, vis: RoomVis.public));
+        pushInto(
+          out,
+          emit(RoomEvt.scene, <String, Object?>{
+            'scene': sceneWith(s, <String, Object?>{'image': ''}),
+          }, vis: RoomVis.public),
+        );
       }
     }
     if (removed == null && !hadPub) {
       pushInto(out, sysTo(kHostSeat, '找不到该素材（可能已被删除）'));
       return out;
     }
-    pushInto(out, sysTo(kHostSeat,
-        '已删除素材「${removed?['name'] ?? '素材'}」（私有库 $before → ${localAssets.length}）'));
+    pushInto(
+      out,
+      sysTo(
+        kHostSeat,
+        '已删除素材「${removed?['name'] ?? '素材'}」（私有库 $before → ${localAssets.length}）',
+      ),
+    );
     return out;
   }
 
@@ -1069,8 +1117,13 @@ extension RoomHostActionsRoom on RoomHost {
     if (idx < 0) return out;
     final gone = asMap(list[idx]);
     list.removeAt(idx);
-    out.addAll(stateApply(target, <String, Object?>{'items': list},
-        <String, Object?>{'reason': '删除物品：${gone['name'] ?? '物品'}'}));
+    out.addAll(
+      stateApply(
+        target,
+        <String, Object?>{'items': list},
+        <String, Object?>{'reason': '删除物品：${gone['name'] ?? '物品'}'},
+      ),
+    );
     return out;
   }
 
@@ -1092,15 +1145,19 @@ extension RoomHostActionsRoom on RoomHost {
     };
     final out = <SendPlan>[];
     if (mark['revealed'] == false) {
-      pushInto(out, emitLocal('mark.hidden', <String, Object?>{
-        'mark': roomClone(mark),
-      }));
+      pushInto(
+        out,
+        emitLocal('mark.hidden', <String, Object?>{'mark': roomClone(mark)}),
+      );
       return out;
     }
     final marks = List<Object?>.from(asList(s['marks']))..add(mark);
-    pushInto(out, emit(RoomEvt.scene, <String, Object?>{
-      'scene': sceneWith(s, <String, Object?>{'marks': marks}),
-    }, vis: RoomVis.public));
+    pushInto(
+      out,
+      emit(RoomEvt.scene, <String, Object?>{
+        'scene': sceneWith(s, <String, Object?>{'marks': marks}),
+      }, vis: RoomVis.public),
+    );
     return out;
   }
 
@@ -1126,23 +1183,25 @@ extension RoomHostActionsRoom on RoomHost {
       'pts': pts,
     };
     final strokes = List<Object?>.from(asList(s['strokes']))..add(stroke);
-    return _roomPush(emit(RoomEvt.scene, <String, Object?>{
-      'scene': sceneWith(s, <String, Object?>{'strokes': strokes}),
-    }, vis: RoomVis.public));
+    return _roomPush(
+      emit(RoomEvt.scene, <String, Object?>{
+        'scene': sceneWith(s, <String, Object?>{'strokes': strokes}),
+      }, vis: RoomVis.public),
+    );
   }
 
   /// 一键清除：只清笔迹（不写公开记录；旧版 :2348-2354）。
   List<SendPlan> mapClear(Map<String, Object?> p) {
     final s = ensureScene();
-    final marks = jsTruthy(p['strokesOnly'])
-        ? asList(s['marks'])
-        : <Object?>[];
-    return _roomPush(emit(RoomEvt.scene, <String, Object?>{
-      'scene': sceneWith(s, <String, Object?>{
-        'strokes': <Object?>[],
-        'marks': marks,
-      }),
-    }, vis: RoomVis.public));
+    final marks = jsTruthy(p['strokesOnly']) ? asList(s['marks']) : <Object?>[];
+    return _roomPush(
+      emit(RoomEvt.scene, <String, Object?>{
+        'scene': sceneWith(s, <String, Object?>{
+          'strokes': <Object?>[],
+          'marks': marks,
+        }),
+      }, vis: RoomVis.public),
+    );
   }
 
   /// 整集替换笔迹（实时橡皮擦 / 撤销单笔；旧版 :2364-2383）。
@@ -1174,9 +1233,11 @@ extension RoomHostActionsRoom on RoomHost {
         'pts': cleanPts,
       });
     }
-    return _roomPush(emit(RoomEvt.scene, <String, Object?>{
-      'scene': sceneWith(s, <String, Object?>{'strokes': strokes}),
-    }, vis: RoomVis.public));
+    return _roomPush(
+      emit(RoomEvt.scene, <String, Object?>{
+        'scene': sceneWith(s, <String, Object?>{'strokes': strokes}),
+      }, vis: RoomVis.public),
+    );
   }
 
   /// 个人手绘板：正文只回本人（旧版 :2404-2412）。
@@ -1187,12 +1248,19 @@ extension RoomHostActionsRoom on RoomHost {
       'strokes': roomClone(strokes),
       'at': at,
     };
-    return _roomPush(emit(RoomEvt.board, <String, Object?>{
-      'seat': seat,
-      'self': true,
-      'strokes': strokes,
-      'at': at,
-    }, vis: RoomVis.seat, to: seat));
+    return _roomPush(
+      emit(
+        RoomEvt.board,
+        <String, Object?>{
+          'seat': seat,
+          'self': true,
+          'strokes': strokes,
+          'at': at,
+        },
+        vis: RoomVis.seat,
+        to: seat,
+      ),
+    );
   }
 
   /// 线索发给目标玩家：逐人单发，不进公共流（旧版 :1721-1735）。
@@ -1212,18 +1280,29 @@ extension RoomHostActionsRoom on RoomHost {
       return out;
     }
     for (final t in targets) {
-      pushInto(out, emit(RoomEvt.private_, <String, Object?>{
-        'title': jsTruthy(p['title']) ? p['title'] : '线索',
-        'text': p['text'] ?? '',
-        'at': now(),
-      }, vis: RoomVis.seat, to: t));
+      pushInto(
+        out,
+        emit(
+          RoomEvt.private_,
+          <String, Object?>{
+            'title': jsTruthy(p['title']) ? p['title'] : '线索',
+            'text': p['text'] ?? '',
+            'at': now(),
+          },
+          vis: RoomVis.seat,
+          to: t,
+        ),
+      );
     }
-    pushInto(out, emit(RoomEvt.log, <String, Object?>{
-      'seat': seat,
-      'text': spec == '*' ? '（KP 给全体玩家递了线索）' : '（KP 私下递了一张纸条）',
-      'at': now(),
-      'kind': 'note',
-    }, vis: RoomVis.public));
+    pushInto(
+      out,
+      emit(RoomEvt.log, <String, Object?>{
+        'seat': seat,
+        'text': spec == '*' ? '（KP 给全体玩家递了线索）' : '（KP 私下递了一张纸条）',
+        'at': now(),
+        'kind': 'note',
+      }, vis: RoomVis.public),
+    );
     return out;
   }
 
@@ -1345,16 +1424,23 @@ extension RoomHostActionsRoom on RoomHost {
     final meta = asMap(state['meta']);
     meta['critThreshold'] = crit;
     meta['fumbleThreshold'] = fumble;
-    pushInto(out, emit(RoomEvt.hello, <String, Object?>{
-      'meta': roomClone(meta),
-    }, vis: RoomVis.public));
-    pushInto(out, emit(RoomEvt.log, <String, Object?>{
-      'seat': '',
-      'kind': 'sys',
-      'text': 'KP 设置了检定阈值：大成功 掷出 ≤ ${raNum(crit, 1).toInt()}；'
-          '大失败 ${fumble == 100 ? '按规则书动态判定（要求阈值 < 50 时 96-100，否则仅 100）' : '掷出 ≥ ${raNum(fumble, 100).toInt()}'}',
-      'at': now(),
-    }, vis: RoomVis.public));
+    pushInto(
+      out,
+      emit(RoomEvt.hello, <String, Object?>{
+        'meta': roomClone(meta),
+      }, vis: RoomVis.public),
+    );
+    pushInto(
+      out,
+      emit(RoomEvt.log, <String, Object?>{
+        'seat': '',
+        'kind': 'sys',
+        'text':
+            'KP 设置了检定阈值：大成功 掷出 ≤ ${raNum(crit, 1).toInt()}；'
+            '大失败 ${fumble == 100 ? '按规则书动态判定（要求阈值 < 50 时 96-100，否则仅 100）' : '掷出 ≥ ${raNum(fumble, 100).toInt()}'}',
+        'at': now(),
+      }, vis: RoomVis.public),
+    );
     return out;
   }
 }

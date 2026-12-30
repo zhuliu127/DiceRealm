@@ -25,6 +25,8 @@ import 'room_model_reduce.dart';
 // 扩展解析；两边都没有 const 依赖对方的顶层初始化）。
 import 'room_model_rollback.dart';
 import 'room_model_state.dart';
+import 'room_rule_module.dart';
+import 'dnd5e/room/projection.dart';
 import 'room_ports.dart';
 import 'room_types.dart';
 
@@ -47,8 +49,8 @@ class RoomHostOptions {
     this.rules,
     this.madness,
     this.saveStore,
-  })  : now = now ?? nowClock,
-        rng = rng ?? nowRng;
+  }) : now = now ?? nowClock,
+       rng = rng ?? nowRng;
 
   final Map<String, Object?> meta;
   final int logCap;
@@ -64,15 +66,21 @@ class RoomHostOptions {
 /// 权威端（KP 那台设备）。所有对外方法返回 `List<SendPlan>`，不发包。
 class RoomHost {
   RoomHost(RoomHostOptions opts)
-      : log = RoomLog(cap: opts.logCap),
-        now = opts.now,
-        rng = opts.rng,
-        rules = opts.rules,
-        madness = opts.madness,
-        saveStore = opts.saveStore,
-        snapshotEvery = opts.snapshotEvery > 0 ? opts.snapshotEvery : 20,
-        snapshotLimit = opts.snapshotLimit > 0 ? opts.snapshotLimit : 20 {
+    // D&D 断线直接补当前视图，避免长团保留数百份旧角色快照。
+    : log = RoomLog(cap: opts.meta['rules']==RoomModule.dnd?opts.logCap.clamp(1,12):opts.logCap),
+      now = opts.now,
+      rng = opts.rng,
+      rules = opts.meta['rules']==RoomModule.dnd?null:opts.rules,
+      madness = opts.meta['rules']==RoomModule.dnd?null:opts.madness,
+      saveStore = opts.saveStore,
+      snapshotEvery = opts.snapshotEvery > 0 ? opts.snapshotEvery : 20,
+      snapshotLimit = opts.snapshotLimit > 0 ? opts.snapshotLimit : 20 {
+    moduleId=RoomModule.identify(opts.meta);
     state = emptyRoomState(opts.meta);
+    if(isDnd) {
+      final meta=asMap(state['meta']);
+      state['dnd']=RoomModule.initial(meta);
+    }
     roster = RoomRoster();
     snapshots.add(RoomSnapshot(0, _cloneMap(state)));
   }
@@ -81,6 +89,11 @@ class RoomHost {
   late Map<String, Object?> state;
 
   late RoomRoster roster;
+  late final String moduleId;
+  bool get isDnd => moduleId==RoomModule.dnd;
+
+  Map<String,Object?> viewDnd(String seat,Map<String,Object?> data) =>
+      projectDnd(data,seat,spectator:roster.get(seat)?['role']!=RoomRole.player);
   final RoomLog log;
 
   /// 回退用快照。第 0 条永远是建团时的空状态 —— 回退到最开头也有东西可恢复。
@@ -104,8 +117,9 @@ class RoomHost {
   final List<Map<String, Object?>> roundStarts = <Map<String, Object?>>[];
 
   /// 逐 seat 的私有累计（重连全量同步要靠它恢复）。
-  final Map<String, List<Object?>> privateBySeat =
-      <String, List<Object?>>{};
+  final importedPrivates = <String, List<Object?>>{};
+  int saveBranch = 0;
+  final Map<String, List<Object?>> privateBySeat = <String, List<Object?>>{};
   final Map<String, List<Map<String, Object?>>> requestsBySeat =
       <String, List<Map<String, Object?>>>{};
   final Map<String, Map<String, Object?>> boardBySeat =
@@ -182,7 +196,7 @@ class RoomHost {
     if (persist) {
       _accumulatePrivate(rec);
       _onRoundBoundary(rec);
-      _maybeSnapshot(rec.seq);
+      if(!isDnd) _maybeSnapshot(rec.seq);
     }
     return rec;
   }
@@ -206,7 +220,12 @@ class RoomHost {
 
   /// 回退后用剩余日志重建逐座位私信（审计 P1-14）。
   void rebuildPrivateFromLog(int target) {
-    privateBySeat.clear();
+    privateBySeat
+      ..clear()
+      ..addAll({
+        for (final e in importedPrivates.entries)
+          e.key: asList(roomClone(e.value)),
+      });
     for (final r in log.items) {
       if (r.seq <= target) _accumulatePrivate(r);
     }
@@ -230,8 +249,9 @@ class RoomHost {
     fadedArm.clear();
     for (final mm in roster.list()) {
       final sheet = mm['sheet'];
-      final mental =
-          sheet is Map ? asList(asMap(sheet)['mental']) : const <Object?>[];
+      final mental = sheet is Map
+          ? asList(asMap(sheet)['mental'])
+          : const <Object?>[];
       // ★ P10 第 3 期 A 批修复：这里原先硬编码老取值 `'不定疯狂（症状消失）'`，
       //   于是用户改名成「潜在疯狂」之后，仍处潜在疯狂的座位**永远 disarmed
       //   不了**（fadedArm 键缺失 → 判定为 true）→ 「本回合任意损失即复发」
@@ -289,7 +309,9 @@ class RoomHost {
       warnings.add(RoomWarning(t, '非 SEAT 事件携带私有字段，已剥离'));
       payload = asMap(scrub(payload));
     }
-    return apply(RoomEvent(t: t, p: payload, vis: v, to: jsTruthy(to) ? to : null));
+    return apply(
+      RoomEvent(t: t, p: payload, vis: v, to: jsTruthy(to) ? to : null),
+    );
   }
 
   /// 只记在 KP 本地、永不外发。**不占共享序号。**
@@ -305,23 +327,20 @@ class RoomHost {
   }
 
   /// 系统提示（进公共事件流）。
-  LogRecord sys(String text) => emit(
-        RoomEvt.log,
-        <String, Object?>{'seat': '', 'text': text, 'at': now(), 'kind': 'sys'},
-      );
+  LogRecord sys(String text) => emit(RoomEvt.log, <String, Object?>{
+    'seat': '',
+    'text': text,
+    'at': now(),
+    'kind': 'sys',
+  });
 
   /// 系统提示只发给一个人（越权提醒等），不污染公共流。
   LogRecord sysTo(String seat, String text) => emit(
-        RoomEvt.private_,
-        <String, Object?>{
-          'title': '提示',
-          'text': text,
-          'at': now(),
-          'kind': 'sys',
-        },
-        vis: RoomVis.seat,
-        to: seat,
-      );
+    RoomEvt.private_,
+    <String, Object?>{'title': '提示', 'text': text, 'at': now(), 'kind': 'sys'},
+    vis: RoomVis.seat,
+    to: seat,
+  );
 
   // ==========================================================
   // 分发计划（可见性三闸的第 ② 道）
@@ -345,6 +364,32 @@ class RoomHost {
     final evt = rec.evt;
     final out = <SendPlan>[];
     if (evt.vis == RoomVis.kp) return out;
+    if(isDnd && (evt.t==RoomModule.update || evt.t==RoomEvt.members || evt.t==RoomEvt.saveSync)){
+      for(final member in roster.list()){
+        final seat=jsStr(member['seat']);
+        if(seat==kHostSeat||member['online']!=true)continue;
+        if(evt.t==RoomEvt.saveSync){
+          if(member['role']!=RoomRole.player||rec.seq!=log.seq){
+            out.add(SendPlan(seat,SkipEnvelope(rec.seq)));
+            continue;
+          }
+          final view=syncFor(seat).state;
+          final meta=asMap(view['meta']);
+          out.add(SendPlan(seat,EvtEnvelope(rec.seq,evt.t,{
+            'save':{...view,'v':2,'kind':'playerView','personal':true,'forSeat':seat,
+            'rules':moduleId,'sessionId':meta['sessionId'],'code':meta['code'],
+            'savedAt':evt.p['at'],'dndSchema':RoomModule.schema},
+            'at':evt.p['at'],'from':kHostSeat,
+          })));
+        }else{
+          final payload=evt.t==RoomModule.update
+              ? {'dnd':viewDnd(seat,asMap(evt.p['dnd']))}
+              : {'members':visibleMembers(asList(evt.p['members']).map(asMap).toList())};
+          out.add(SendPlan(seat,EvtEnvelope(rec.seq,evt.t,payload)));
+        }
+      }
+      return out;
+    }
 
     if (evt.vis == RoomVis.seat) {
       if (jsTruthy(evt.to)) {
@@ -365,6 +410,53 @@ class RoomHost {
     }
 
     // 成员表：只有「确实有人挂了 sheet」时才逐人单发
+    if (evt.t == RoomEvt.saveSync) {
+      // 日志只含通知。补发历史通知时跳过，绝不把旧分支恢复成当前进度。
+      for (final m in roster.list()) {
+        final seat = jsStr(m['seat']);
+        if (!jsTruthy(m['online']) || seat == kHostSeat) continue;
+        if (rec.seq != log.seq) {
+          out.add(SendPlan(seat, SkipEnvelope(rec.seq)));
+          continue;
+        }
+        final view = syncFor(seat).state;
+        final meta = asMap(view['meta']);
+        final personal = <String, Object?>{
+          'v': 2,
+          'personal': true,
+          'forSeat': seat,
+          'code': meta['code'],
+          'rules': meta['rules'],
+          'savedAt': evt.p['at'],
+          'seq': rec.seq,
+          'branch': saveBranch,
+          for (final k in [
+            'meta',
+            'members',
+            'chats',
+            'logs',
+            'dice',
+            'scene',
+            'combat',
+          ])
+            k: view[k],
+          'privateBySeat': {seat: view['privates']},
+          'requestsBySeat': {seat: view['requests']},
+          if (view['board'] != null) 'boardBySeat': {seat: view['board']},
+        };
+        out.add(
+          SendPlan(
+            seat,
+            EvtEnvelope(rec.seq, evt.t, {
+              'save': personal,
+              'from': kHostSeat,
+              'at': evt.p['at'],
+            }),
+          ),
+        );
+      }
+      return out;
+    }
     if (_memberEvts.contains(evt.t) &&
         _membersNeedCrop(asList(evt.p['members']))) {
       var any = false;
@@ -372,18 +464,19 @@ class RoomHost {
         final s = jsStr(m['seat']);
         if (!jsTruthy(m['online']) || s == kHostSeat) continue;
         any = true;
-        out.add(SendPlan(
-          s,
-          EvtEnvelope(rec.seq, evt.t, cropFor(evt.t, evt.p, s)),
-        ));
+        out.add(
+          SendPlan(s, EvtEnvelope(rec.seq, evt.t, cropFor(evt.t, evt.p, s))),
+        );
       }
       if (any) return out;
       // 没有在线玩家：退回「陌生人视角」的群发（**不能**直接 evtMsg(rec)，
       // 否则原始对象会进日志/回放）
-      out.add(SendPlan(
-        '*',
-        EvtEnvelope(rec.seq, evt.t, cropFor(evt.t, evt.p, '__nobody__')),
-      ));
+      out.add(
+        SendPlan(
+          '*',
+          EvtEnvelope(rec.seq, evt.t, cropFor(evt.t, evt.p, '__nobody__')),
+        ),
+      );
       return out;
     }
 
@@ -391,10 +484,9 @@ class RoomHost {
       for (final m in roster.list()) {
         final s = jsStr(m['seat']);
         if (!jsTruthy(m['online']) || s == kHostSeat) continue;
-        out.add(SendPlan(
-          s,
-          EvtEnvelope(rec.seq, evt.t, cropFor(evt.t, evt.p, s)),
-        ));
+        out.add(
+          SendPlan(s, EvtEnvelope(rec.seq, evt.t, cropFor(evt.t, evt.p, s))),
+        );
       }
       return out;
     }
@@ -419,11 +511,7 @@ class RoomHost {
   }
 
   /// 按收件人裁剪一条事件的载荷。**syncFor 与增量共用同一套规则**。
-  Map<String, Object?> cropFor(
-    String t,
-    Map<String, Object?> p,
-    String seat,
-  ) {
+  Map<String, Object?> cropFor(String t, Map<String, Object?> p, String seat) {
     if (_memberEvts.contains(t) && p['members'] != null) {
       final out = _cloneMap(p);
       out['members'] = _cropMembers(asList(p['members']), seat);
@@ -439,7 +527,8 @@ class RoomHost {
       // ★ PL-1b（任务 A）：单条 actor 事件也按同口径隐藏未公开怪，
       //   保持「增量收到的」与「全量同步拿到的」是同一套可见性。
       final actor = asMap(out['actor']);
-      final hidden = actor.containsKey('visibleToPlayers') &&
+      final hidden =
+          actor.containsKey('visibleToPlayers') &&
           !jsTruthy(actor['visibleToPlayers']) &&
           jsStr(actor['kind']) != 'pc';
       out['actor'] = hidden ? null : _cropSlot(out['actor']);
@@ -449,8 +538,10 @@ class RoomHost {
       //   过滤槽位 —— `turn` 是 `combat.order` 的**下标**，过滤会让下标与数组
       //   错位（玩家侧当前行动者错位 / `turn` 越界 → 「所有操作卡住」）。
       //   只有不带 `turn` 的最小载荷（老存档 / 手工构造）才沿用 P13 的过滤。
-      out['order'] = _cropOrderForPlayer(out['order'],
-          dropHidden: !_combatStarted(out));
+      out['order'] = _cropOrderForPlayer(
+        out['order'],
+        dropHidden: !_combatStarted(out),
+      );
     }
 
     return out;
@@ -538,12 +629,16 @@ class RoomHost {
   ///
   /// [dropHidden] 为 true 时保留 P13 老口径（只给**未开打**的最小战斗包 /
   /// 老存档用：这类载荷没有 `turn`，不存在下标错位问题）。
-  List<Object?> _cropOrderForPlayer(Object? orderRaw, {bool dropHidden = true}) {
+  List<Object?> _cropOrderForPlayer(
+    Object? orderRaw, {
+    bool dropHidden = true,
+  }) {
     final out = <Object?>[];
     for (final slotRaw in asList(orderRaw)) {
       if (dropHidden && slotRaw is Map) {
         final slot = asMap(slotRaw);
-        final hidden = slot.containsKey('visibleToPlayers') &&
+        final hidden =
+            slot.containsKey('visibleToPlayers') &&
             !jsTruthy(slot['visibleToPlayers']) &&
             jsStr(slot['kind']) != 'pc';
         if (hidden) continue;
@@ -569,8 +664,10 @@ class RoomHost {
     if (cRaw is! Map) return null;
     final out = _cloneMap(cRaw);
     if (out['order'] is List) {
-      out['order'] = _cropOrderForPlayer(out['order'],
-          dropHidden: !_combatStarted(out));
+      out['order'] = _cropOrderForPlayer(
+        out['order'],
+        dropHidden: !_combatStarted(out),
+      );
     }
     return out;
   }
@@ -618,7 +715,8 @@ class RoomHost {
       var filtered = false;
       for (final slotRaw in orderRaw) {
         final slot = asMap(slotRaw);
-        final hidden = slot.containsKey('visibleToPlayers') &&
+        final hidden =
+            slot.containsKey('visibleToPlayers') &&
             !jsTruthy(slot['visibleToPlayers']) &&
             jsStr(slot['kind']) != 'pc';
         if (hidden) {
@@ -646,6 +744,18 @@ class RoomHost {
     Object? board = _kUndef,
   ]) {
     final st = state;
+    if(isDnd){
+      final meta=asMap(st['meta']);
+      return syncMsg(log.seq,{
+        'meta':RoomModule.select(meta,const ['code','name','rules','kpName','maxPlayers','allowSpectate','status','mode','sessionId','edition','dndSchema','rulesRevision']),
+        'members':visibleMembers(members()),
+        'dnd':viewDnd(seat,asMap(st['dnd'])),
+        if(st['scene'] is Map)'scene':RoomModule.select(asMap(st['scene']),const ['image','version','name']),
+        'privates':roomClone(privateBySeat[seat]??[]),
+        'chats':roomClone(st['chats']),
+        'seq':log.seq,'version':1,
+      });
+    }
     final branch = (board != _kUndef && jsTruthy(board))
         ? board
         : boardBySeat[seat];
@@ -726,8 +836,9 @@ class RoomHost {
   ///      （用户问题 6）。注意这里只放行「参战」这一个条件，属性照样不下发。
   List<Object?>? _visibleActorsView() {
     final records = _actorRecords();
-    final bool hasMarker =
-        records.any((Map<String, Object?> r) => r.containsKey('visibleToPlayers'));
+    final bool hasMarker = records.any(
+      (Map<String, Object?> r) => r.containsKey('visibleToPlayers'),
+    );
     if (!hasMarker) return null;
     // 开打中：把 combat.order 里出现的单位（含 `#n` 多行动后缀的 base id）
     // 全部视为公开参战者。
@@ -751,7 +862,8 @@ class RoomHost {
     for (final Map<String, Object?> rec in records) {
       final String id = jsStr(rec['id']);
       final int hash = id.indexOf('#');
-      final bool joined = inCombat.contains(id) ||
+      final bool joined =
+          inCombat.contains(id) ||
           (hash > 0 && inCombat.contains(id.substring(0, hash)));
       if (!jsTruthy(rec['visibleToPlayers']) && !joined) continue;
       out.add(<String, Object?>{
@@ -770,14 +882,18 @@ class RoomHost {
   List<Object?> _requestsView(String seat) {
     final list = requestsBySeat[seat];
     if (list == null) return <Object?>[];
-    return list.map((r) => <String, Object?>{
-          'id': r['id'],
-          'op': r['op'],
-          'p': roomClone(r['payload'] ?? const <String, Object?>{}),
-          'from': jsTruthy(r['from']) ? r['from'] : 'KP',
-          'reason': jsTruthy(r['reason']) ? r['reason'] : '',
-          'at': jsTruthy(r['at']) ? r['at'] : 0,
-        }).toList();
+    return list
+        .map(
+          (r) => <String, Object?>{
+            'id': r['id'],
+            'op': r['op'],
+            'p': roomClone(r['payload'] ?? const <String, Object?>{}),
+            'from': jsTruthy(r['from']) ? r['from'] : 'KP',
+            'reason': jsTruthy(r['reason']) ? r['reason'] : '',
+            'at': jsTruthy(r['at']) ? r['at'] : 0,
+          },
+        )
+        .toList();
   }
 
   // ==========================================================
@@ -793,7 +909,7 @@ class RoomHost {
   /// 中继报告有人上线。
   ///
   /// `blocked=true` 表示这个 seat 被踢过，调用方应直接断开他的连接。
-  AttachPeerResult attachPeer(Map<String, Object?>? mRaw) {
+  AttachPeerResult attachPeer(Map<String, Object?>? mRaw, {bool relaySeat = false}) {
     final m0 = mRaw ?? const <String, Object?>{};
     // ★ P16 P-1(a) 按 cid 幂等兜底：系统返回键未走 closeConnection 时同一
     //   设备重连，旧座可能仍 online=true；若调用方给的 seat 是空的 / 另一个
@@ -803,7 +919,7 @@ class RoomHost {
     // ★ 2.51.8 审计 P2：jsStr(null)=='null' 会把无 cid 的成员互相误绑。
     final cid = m0['cid'] == null ? '' : jsStr(m0['cid']);
     var m = m0;
-    if (cid.isNotEmpty) {
+    if (!relaySeat && cid.isNotEmpty) {
       final requested = jsStr(m0['seat']);
       String? bound;
       for (final s in roster.order) {
@@ -832,13 +948,24 @@ class RoomHost {
     final roleRaw = jsStr(m['role']);
     m = <String, Object?>{
       ...m,
-      'role': roleRaw == RoomRole.spectator ? RoomRole.spectator : RoomRole.player,
+      'role': roleRaw == RoomRole.spectator
+          ? RoomRole.spectator
+          : RoomRole.player,
     };
     if (roster.kicked.contains(seat)) {
       return AttachPeerResult(seat: seat, rejected: true, blocked: true);
     }
     // ⚠️ 必须在 open() **之前**取旧值：open() 会原地把 online 改成 true
     final prev = roster.get(seat);
+    if(isDnd){
+      final meta=asMap(state['meta']);
+      final spec=m['role']==RoomRole.spectator;
+      if((prev!=null && (prev['role']!=m['role'] || (!relaySeat && (prev['cid']??'')!=cid))) ||
+         (spec&&meta['allowSpectate']!=true) ||
+         (!spec && prev==null && roster.list().where((peer)=>peer['role']==RoomRole.player).length>=jsNum(meta['maxPlayers']))){
+        return AttachPeerResult(seat:seat,rejected:true,blocked:false);
+      }
+    }
     final existed = prev != null;
     final wasOffline = prev != null && prev['online'] == false;
     final member = roster.open(m);
@@ -867,7 +994,7 @@ class RoomHost {
     final m = roster.markOffline(seat);
     if (m == null) return <SendPlan>[];
     final out = <SendPlan>[];
-    out.addAll(rollbackAbortIfVoting(seat));
+    if(!isDnd) out.addAll(rollbackAbortIfVoting(seat));
     out.addAll(syncMembers());
     return out;
   }

@@ -32,10 +32,9 @@ import 'dart:async';
 import 'package:flutter/foundation.dart' show debugPrint;
 
 import '../../domain/room_types.dart' show RoomRole, RoomStatus;
-import '../../domain/js_compat.dart' show asList, asMap, jsParseInt, jsStr;
+import '../../domain/js_compat.dart' show asList, asMap, jsNum, jsParseInt, jsStr;
 import '../../repo/file_room_save_store.dart' show FileRoomSaveStore;
-import '../../repo/room_save_store.dart'
-    show RoomSaveStoreMutable;
+import '../../repo/room_save_store.dart' show RoomSaveStoreMutable;
 import '../../net/cloud_room_backup.dart' show cloudBackupSink;
 import 'room_card_saver.dart' show roomCardPatchOf;
 import 'room_controller.dart' show RoomController;
@@ -164,8 +163,21 @@ class RoomSaveSyncer {
   ///   ② 成员加入（在线成员数增加 —— 缺席玩家回来时立即补档）；
   ///   ③ `meta.status` 变为 CLOSED / SUSPENDED（结束房间 / 挂起）或
   ///      `meta.ended` 置位（结团）。
+  int _dndRevision=-1;int _mapVersion=0;
   Future<void> onStateChanged() async {
-    if (!isKp || _busy) return;
+    if(!isKp)return;
+    final dnd=asMap(session.state['dnd']);
+    if(dnd.isNotEmpty){
+      final revision=jsNum(dnd['revision']);
+      final version=jsNum(asMap(session.state['scene'])['version']);
+      if(revision!=_dndRevision||version!=_mapVersion){
+        _mapVersion=version;
+        _dndRevision=revision;
+        await autoSave(reason:'dnd');
+        return;
+      }
+    }
+    if(_busy)return;
     final state = session.state;
     final meta = asMap(state['meta']);
     // ★ GL-1：改前 CLOSED 直接 return，③ 终态落档成了死代码 —— 关房 /
@@ -187,8 +199,9 @@ class RoomSaveSyncer {
       // ①b 战斗轮边界（战斗推进不再改 meta.round，改用 combat.round 计拍）：
       //    每推进一轮战斗自动落一份中局档，避免整场战斗只在开局有一份快照。
       final combatRaw = asMap(state['combat']);
-      final combatRound =
-          (combatRaw['round'] is num) ? (combatRaw['round'] as num).toInt() : 0;
+      final combatRound = (combatRaw['round'] is num)
+          ? (combatRaw['round'] as num).toInt()
+          : 0;
       if (combatRound > 0 && combatRound != _lastCombatRound) {
         final firstCombat = _lastCombatRound == -1;
         _lastCombatRound = combatRound;
@@ -202,8 +215,7 @@ class RoomSaveSyncer {
       //   落下，第一波加入照样能触发。一变一档，不是高频写。
       final members = asList(state['members']);
       if (members.length != _lastMemberCount) {
-        final grew =
-            _lastMemberCount >= 0 && members.length > _lastMemberCount;
+        final grew = _lastMemberCount >= 0 && members.length > _lastMemberCount;
         _lastMemberCount = members.length;
         if (grew) {
           await autoSave(reason: 'join');
@@ -243,7 +255,8 @@ class RoomSaveSyncer {
     try {
       final code = session.code;
       if (code.isEmpty) return false;
-      final name = '${autoKeyPrefix(code)}$reason-${_now()}';
+      final tag = session.state['dnd'] == null ? reason : 'dnd';
+      final name = '${autoKeyPrefix(code)}$tag-${_now()}';
       final data = session.exportSave();
       if (data == null) return false;
       final store = controller.saveStore;
@@ -306,6 +319,10 @@ class RoomSaveSyncer {
   /// KP：把快照广播给全员。
   Future<void> shareLatest(Map<String, Object?> data) async {
     // ★ 2.51.8 审计 P3-1：hostAction 失败不能计为已分发。
+    if(data['rules']=='dnd5e'){
+      if(session.role==RoomRole.kp && await controller.hostAction('dnd.share',{'sessionId':data['sessionId']}))sharedCount++;
+      return;
+    }
     final bool ok = await controller.hostAction('save.share', <String, Object?>{
       'save': data,
     });
@@ -318,8 +335,10 @@ class RoomSaveSyncer {
     // ★ 2.51.8 审计 P2-3：槽键是「auto/<code>/<reason>-<时间戳>」，
     //   按字符串排序会先删 close/end（字母序靠前）而不是最旧档。
     //   改为按存档自带的 savedAt 排序（缺失时退回解析键尾时间戳）。
-    final List<String> keys =
-        store.list().where((String k) => k.startsWith(prefix)).toList();
+    final List<String> keys = store
+        .list()
+        .where((String k) => k.startsWith(prefix))
+        .toList();
     int stampOf(String k) {
       final Map<String, Object?>? d = store.get(k);
       final int? t = d == null ? null : jsParseInt(d['savedAt']);
@@ -346,11 +365,39 @@ class RoomSaveSyncer {
     try {
       final meta = asMap(save['meta']);
       final code = jsStr(meta['code']);
-      if (code.isEmpty) return;
+      if (code.isEmpty ||
+          (save['personal'] == true && code != session.code) ||
+          (save['forSeat'] != null && save['forSeat'] != session.seat)) {
+        return;
+      }
       final savedAt = jsParseInt(save['savedAt']) ?? _now();
       final store = controller.saveStore;
       if (store == null) {
         lastError = 'no_store';
+        return;
+      }
+      if(session.state['dnd']!=null || save['rules']=='dnd5e'){
+        if(session.role!=RoomRole.player || save['kind']!='playerView'||
+            save['personal']!=true || save['dndSchema']!=1 || code!=session.code ||
+            meta['rules']!='dnd5e'||meta['sessionId']!=save['sessionId']||
+            asMap(save['dnd'])['sessionId']!=save['sessionId']||
+            save['forSeat']!=session.seat || save['rules']!='dnd5e' ||
+            save['sessionId']!=asMap(session.state['meta'])['sessionId'] ||
+            save['seq'] is! int || save['sessionId']==null) {
+          return;
+        }
+        final slot='dnd/view/${save['sessionId']}/${session.seat}';
+        final previous=asMap(store.get(slot));
+        if(previous.isNotEmpty && jsNum(previous['seq'])>=jsNum(save['seq'])){skippedStale++;return;}
+        store.put(slot,_tagSave(save));
+        if (store is FileRoomSaveStore) {
+          await store.flushOne(slot);
+          if (store.lastError != null) {
+            lastError = '${store.lastError}';
+            return;
+          }
+        }
+        receivedCount++;
         return;
       }
       final prefix = 'share/$code/';
@@ -361,7 +408,12 @@ class RoomSaveSyncer {
         final t = jsParseInt(d['savedAt']) ?? 0;
         if (t > localNewest) localNewest = t;
       }
-      if (localNewest > savedAt) {
+      final previous = asMap(store.get('${prefix}latest'));
+      final duplicate =
+          localNewest == savedAt &&
+          previous['seq'] == save['seq'] &&
+          previous['branch'] == save['branch'];
+      if (localNewest > savedAt || duplicate) {
         skippedStale += 1;
         return;
       }
@@ -391,15 +443,13 @@ class RoomSaveSyncer {
     meta['role'] = session.role;
     meta['seat'] = session.seat;
     out['meta'] = meta;
-    final members = asList(save['members'])
-        .map<Object?>((Object? mRaw) {
-          final m = asMap(mRaw);
-          if (jsStr(m['seat']) == session.seat) {
-            return <String, Object?>{...m, 'self': true};
-          }
-          return m;
-        })
-        .toList();
+    final members = asList(save['members']).map<Object?>((Object? mRaw) {
+      final m = asMap(mRaw);
+      if (jsStr(m['seat']) == session.seat) {
+        return <String, Object?>{...m, 'self': true};
+      }
+      return {...m}..remove('self');
+    }).toList();
     out['members'] = members;
     return out;
   }
@@ -408,12 +458,19 @@ class RoomSaveSyncer {
   Future<void> _saveOwnCard(Map<String, Object?> save) async {
     if (session.role != RoomRole.player) return;
     if (!controller.gate.can('state.self')) return;
-    final patch = roomCardPatchOf(session.state, session.seat);
+    final patch = roomCardPatchOf(save, session.seat);
+    final current = roomCardPatchOf(session.state, session.seat);
+    if (current == null || current.charId != patch?.charId) return;
     if (patch == null) return;
     try {
-      await controller.writeCard(patch);
+      final result = await controller.writeCard(patch);
+      if (result == null || !result.ok) {
+        lastError = result?.reason ?? 'no_card_sink';
+        controller.notice('收到房间存档，但角色卡写回失败（$lastError）');
+      }
     } catch (e) {
       lastError = '$e';
+      controller.notice('收到房间存档，但角色卡写回失败（$lastError）');
     }
   }
 }

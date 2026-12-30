@@ -69,13 +69,12 @@ class _StepDnd5eBasicsState extends State<StepDnd5eBasics> {
     _c.raw['avatar'] = rel ?? '';
     setState(() => _avatar = rel);
     widget.onChanged();
-    unawaited(
-      avatarStore.pruneExcept(_c.id, rel).catchError((Object _) => 0),
-    );
+    unawaited(avatarStore.pruneExcept(_c.id, rel).catchError((Object _) => 0));
   }
 
   void _setLevel(int lv) {
     final next = lv.clamp(1, 20);
+    if (_d['manualAsi'] != true) _d['autoAsi'] = true;
     _d['level'] = next;
     _c.basicInfo['level'] = next;
     recalcDnd5e(_c);
@@ -274,8 +273,9 @@ class _StepDnd5eBasicsState extends State<StepDnd5eBasics> {
                       a,
                       style: TextStyle(
                         fontSize: 12,
-                        fontWeight:
-                            align == a ? FontWeight.w700 : FontWeight.w500,
+                        fontWeight: align == a
+                            ? FontWeight.w700
+                            : FontWeight.w500,
                         color: align == a ? Palette.goldStr : Palette.textDim,
                       ),
                     ),

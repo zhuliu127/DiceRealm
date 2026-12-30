@@ -23,9 +23,11 @@ import '../../domain/room_model_client.dart';
 import '../../domain/room_model_envelope.dart' show cloneRoomMap;
 import '../../domain/room_model_host_core.dart';
 import '../../domain/room_model_host_intent.dart';
+import '../../domain/room_model_prep.dart';
 import '../../domain/room_model_rollback.dart';
 import '../../domain/room_model_save.dart';
 import '../../domain/room_ports.dart';
+import '../../domain/room_prep.dart';
 import '../../domain/room_types.dart';
 
 import 'room_session.dart';
@@ -158,6 +160,18 @@ class LocalLoopbackSession extends RoomSession {
   SessionSendLog get sent => _hub.sent;
 
   @override
+  bool get canImportPrep =>
+      role == RoomRole.kp && _hub.views.contains(this) && host.canImportPrep(seat);
+
+  @override
+  RoomPrepAdded importPrep(RoomPrepDraft draft) {
+    if (!canImportPrep) return super.importPrep(draft);
+    final result = host.importPrep(seat, draft);
+    notifyListeners();
+    return result;
+  }
+
+  @override
   List<String> get seats => <String>[
         kHostSeat,
         for (final s in clients.keys)
@@ -177,6 +191,9 @@ class LocalLoopbackSession extends RoomSession {
   void pumpPlans(List<SendPlan> plans) {
     for (final p in plans) {
       _hub.sentLog.add(p.toJson());
+      if (host.isDnd && _hub.sentLog.length > 24) {
+        _hub.sentLog.removeRange(0, _hub.sentLog.length - 24);
+      }
       if (p.to == '*') {
         for (final c in clients.values) {
           _deliver(c, p.msg);
@@ -345,8 +362,15 @@ class LocalLoopbackSession extends RoomSession {
   int get lastRollbackBeforeSeq => _hub.lastRollbackBeforeSeq;
 
   @override
-  Map<String, Object?>? exportSave() =>
-      role == RoomRole.kp ? host.save() : null;
+  Map<String, Object?>? exportSave() {
+    if (role != RoomRole.kp) return null;
+    final snapshot = host.save();
+    // Mark the local copy only. Live metadata is broadcast to all seats.
+    final meta = asMap(snapshot['meta']);
+    meta['role'] = role;
+    meta['seat'] = seat;
+    return snapshot;
+  }
 
   @override
   void importSave(Map<String, Object?> save) {

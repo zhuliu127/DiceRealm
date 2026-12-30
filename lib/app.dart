@@ -155,7 +155,7 @@ class _DiceRealmAppState extends State<DiceRealmApp> {
     if (name == AppRoutes.room) {
       return MaterialPageRoute<void>(
         settings: settings,
-        builder: (_) => const RoomEntryPage(),
+        builder: (_) => RoomEntryPage(initialRule:settings.arguments is String ? settings.arguments as String : null),
       );
     }
     if (name.startsWith('${AppRoutes.room}/')) {

@@ -40,7 +40,9 @@ class _StepDnd5eAttrsState extends State<StepDnd5eAttrs> {
 
   String get _method {
     final m = jsStr(_d['attrMethod']);
-    return (m == 'point_buy' || m == 'roll_4d6' || m == 'custom') ? m : 'standard_array';
+    return (m == 'point_buy' || m == 'roll_4d6' || m == 'custom')
+        ? m
+        : 'standard_array';
   }
 
   int get _budget => dnd5ePointBuyBudgetOf(_c);
@@ -62,6 +64,9 @@ class _StepDnd5eAttrsState extends State<StepDnd5eAttrs> {
   }
 
   void _setMethod(String m) {
+    if (_method == 'roll_4d6') {
+      _d['rolledAssign'] = Map<String, Object?>.of(_base);
+    }
     _d['attrMethod'] = m;
     if (m == 'standard_array') {
       _applyPoolRecommended(dnd5eStandardArray);
@@ -75,9 +80,21 @@ class _StepDnd5eAttrsState extends State<StepDnd5eAttrs> {
       if (spent == null || spent > _budget) {
         _applyPoolRecommended(dnd5eStandardArray);
       }
-    } else if (m == 'roll_4d6' && asList(_d['rolledGroups']).isEmpty) {
-      _roll4d6();
-      return;
+    } else if (m == 'roll_4d6') {
+      final groups = asList(_d['rolledGroups']);
+      if (groups.length != 6) {
+        _roll4d6();
+        return;
+      }
+      final prior = asMap(_d['rolledAssign']);
+      final pool = groups.map((g) => jsNum(asMap(g)['total'])).toList();
+      final old = dnd5eAbilityKeys.map((k) => jsNum(prior[k])).toList();
+      if ((old..sort()).join(',') == (pool..sort()).join(',')) {
+        _base.addAll(prior);
+      } else {
+        _applyPoolRecommended(pool);
+        return;
+      }
     }
     recalcDnd5e(_c);
     widget.onChanged();
@@ -136,7 +153,9 @@ class _StepDnd5eAttrsState extends State<StepDnd5eAttrs> {
         if (v > cap) _base[k] = cap;
       }
       final spent = dnd5ePointBuySpent(_base);
-      if (spent == null || spent > _budget) _applyPoolRecommended(dnd5eStandardArray);
+      if (spent == null || spent > _budget) {
+        _applyPoolRecommended(dnd5eStandardArray);
+      }
     }
     recalcDnd5e(_c);
     widget.onChanged();
@@ -148,6 +167,14 @@ class _StepDnd5eAttrsState extends State<StepDnd5eAttrs> {
       _base[key] = value;
       recalcDnd5e(_c);
     });
+    widget.onChanged();
+  }
+
+  void _asi(String k, int delta) {
+    _d['manualAsi'] = true;
+    final a = asMap(_d['asiBonuses']);
+    _d['asiBonuses'] = {...a, k: jsNum(a[k]) + delta};
+    recalcDnd5e(_c);
     widget.onChanged();
   }
 
@@ -163,220 +190,260 @@ class _StepDnd5eAttrsState extends State<StepDnd5eAttrs> {
         : dnd5eStandardArray;
 
     final children = <Widget>[
-        SectionCard(
-          title: '属性生成方式',
-          subtitle: '推荐新手使用「标准数列」或「27 点购点」；喜欢随机乐趣可选「4d6 取高 3」',
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: <Widget>[
-              SegmentedButton<String>(
-                segments: const <ButtonSegment<String>>[
-                  ButtonSegment<String>(
-                    value: 'standard_array',
-                    label: Text('标准数列'),
-                  ),
-                  ButtonSegment<String>(
-                    value: 'point_buy',
-                    label: Text('27点购点'),
-                  ),
-                  ButtonSegment<String>(
-                    value: 'roll_4d6',
-                    label: Text('4d6取高3'),
-                  ),
-                  ButtonSegment<String>(
-                    value: 'custom',
-                    label: Text('自定义'),
-                  ),
-                ],
-                selected: <String>{_method},
-                showSelectedIcon: false,
-                onSelectionChanged: (v) => _setMethod(v.first),
-              ),
-              if (_method != 'custom') ...<Widget>[
-                const SizedBox(height: 8),
-                Row(
-                  children: <Widget>[
-                    const Expanded(
-                      child: Text(
-                        '属性上限（可分配的最高单项数值）',
-                        style: TextStyle(fontSize: 12.5),
-                      ),
-                    ),
-                    DropdownButton<int>(
-                      key: const Key('dnd_attr_cap'),
-                      value: _cap,
-                      isDense: true,
-                      items: <DropdownMenuItem<int>>[
-                        for (final cap in dnd5eAttrCapOptions)
-                          DropdownMenuItem<int>(
-                            value: cap,
-                            child: Text('$cap'),
-                          ),
-                      ],
-                      onChanged: (v) {
-                        if (v != null) _setAttrCap(v);
-                      },
-                    ),
-                  ],
+      SectionCard(
+        title: '属性生成方式',
+        subtitle: '推荐新手使用「标准数列」或「27 点购点」；喜欢随机乐趣可选「4d6 取高 3」',
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: <Widget>[
+            SegmentedButton<String>(
+              segments: const <ButtonSegment<String>>[
+                ButtonSegment<String>(
+                  value: 'standard_array',
+                  label: Text('标准数列'),
                 ),
+                ButtonSegment<String>(value: 'point_buy', label: Text('27点购点')),
+                ButtonSegment<String>(value: 'roll_4d6', label: Text('4d6取高3')),
+                ButtonSegment<String>(value: 'custom', label: Text('自定义')),
               ],
-              const SizedBox(height: 10),
-              if (_method == 'standard_array') ...<Widget>[
-                Row(
-                  children: <Widget>[
-                    Expanded(
-                      child: Text(
-                        '可用数值：15 / 14 / 13 / 12 / 10 / 8（互换分配）',
-                        style: TextStyle(fontSize: 12, color: Palette.textDim),
-                      ),
+              selected: <String>{_method},
+              showSelectedIcon: false,
+              onSelectionChanged: (v) => _setMethod(v.first),
+            ),
+            if (_method != 'custom') ...<Widget>[
+              const SizedBox(height: 8),
+              Row(
+                children: <Widget>[
+                  const Expanded(
+                    child: Text(
+                      '属性上限（可分配的最高单项数值）',
+                      style: TextStyle(fontSize: 12.5),
                     ),
-                    TextButton.icon(
-                      key: const Key('dnd_attr_recommend'),
-                      onPressed: () => _applyPoolRecommended(dnd5eStandardArray),
-                      icon: const Icon(Icons.auto_fix_high, size: 15),
-                      label: Text(
-                        cls != null ? '按${cls.name}推荐' : '推荐分配',
-                        style: const TextStyle(fontSize: 12),
-                      ),
-                    ),
-                  ],
-                ),
-              ] else if (_method == 'point_buy') ...<Widget>[
-                Row(
-                  children: <Widget>[
-                    Expanded(
-                      child: Text(
-                        '预算：已用 ${spent ?? 0} / $_budget 点'
-                        '（剩余 ${_budget - (spent ?? 0)} 点）',
-                        key: const Key('dnd_point_buy_status'),
-                        style: TextStyle(
-                          fontSize: 12.5,
-                          fontWeight: FontWeight.w600,
-                          color: (spent != null && spent <= _budget)
-                              ? Palette.goldStr
-                              : Palette.danger,
-                        ),
-                      ),
-                    ),
-                    TextButton(
-                      onPressed: () {
-                        for (final k in dnd5eAbilityKeys) {
-                          _base[k] = 8;
-                        }
-                        recalcDnd5e(_c);
-                        widget.onChanged();
-                      },
-                      child: const Text('全重置为 8', style: TextStyle(fontSize: 12)),
-                    ),
-                  ],
-                ),
-              ] else if (_method == 'roll_4d6') ...<Widget>[
-                Row(
-                  children: <Widget>[
-                    Expanded(
-                      child: FilledButton.tonalIcon(
-                        key: const Key('dnd_roll_4d6'),
-                        onPressed: _roll4d6,
-                        icon: const Icon(Icons.casino_outlined, size: 16),
-                        label: const Text('掷出 6 组属性 (4d6取高3)'),
-                      ),
-                    ),
-                  ],
-                ),
-                if (rolledGroups.isNotEmpty) ...<Widget>[
-                  const SizedBox(height: 8),
-                  Wrap(
-                    spacing: 6,
-                    runSpacing: 6,
-                    children: <Widget>[
-                      for (final g in rolledGroups)
-                        Pill(
-                          text:
-                              '${g['total']} (${asList(g['dice']).join(',')})',
-                          color: Palette.goldStr,
-                        ),
+                  ),
+                  DropdownButton<int>(
+                    key: const Key('dnd_attr_cap'),
+                    value: _cap,
+                    isDense: true,
+                    items: <DropdownMenuItem<int>>[
+                      for (final cap in dnd5eAttrCapOptions)
+                        DropdownMenuItem<int>(value: cap, child: Text('$cap')),
                     ],
+                    onChanged: (v) {
+                      if (v != null) _setAttrCap(v);
+                    },
                   ),
                 ],
-              ] else ...<Widget>[
-                Text(
-                  '自定义：六维属性可自由填写，不受范围与购点限制。',
-                  style: TextStyle(fontSize: 12.5, color: Palette.textDim),
-                ),
-              ],
+              ),
             ],
-          ),
-        ),
-        const SizedBox(height: 12),
-        SectionCard(
-          title: '六维属性总览',
-          subtitle: '最终值 = 基础分配 + 种族加值；调整值决定命中、伤害、豁免与技能',
-          child: Column(
-            children: <Widget>[
-              for (final k in dnd5eAbilityKeys) ...<Widget>[
-                _AbilityRow(
-                  abilityKey: k,
-                  baseVal: jsParseInt(_base[k]) ?? 10,
-                  racialBonus: racial[k] ?? 0,
-                  finalVal: jsNum(_c.attributes[k]),
-                  method: _method,
-                  pool: pool,
-                  pointBuySpent: spent ?? 0,
-                  attrCap: _cap,
-                  pointBuyBudget: _budget,
-                  isPrimary: cls?.primaryAbilities.contains(k) ?? false,
-                  onSwapPool: (v) => _swapScore(k, v),
-                  onBumpPointBuy: (delta) => _bumpPointBuy(k, delta),
-                  onSetCustom: (v) => _setCustomAttr(k, v),
-                ),
+            const SizedBox(height: 10),
+            if (_method == 'standard_array') ...<Widget>[
+              Row(
+                children: <Widget>[
+                  Expanded(
+                    child: Text(
+                      '可用数值：15 / 14 / 13 / 12 / 10 / 8（互换分配）',
+                      style: TextStyle(fontSize: 12, color: Palette.textDim),
+                    ),
+                  ),
+                  TextButton.icon(
+                    key: const Key('dnd_attr_recommend'),
+                    onPressed: () => _applyPoolRecommended(dnd5eStandardArray),
+                    icon: const Icon(Icons.auto_fix_high, size: 15),
+                    label: Text(
+                      cls != null ? '按${cls.name}推荐' : '推荐分配',
+                      style: const TextStyle(fontSize: 12),
+                    ),
+                  ),
+                ],
+              ),
+            ] else if (_method == 'point_buy') ...<Widget>[
+              Row(
+                children: <Widget>[
+                  Expanded(
+                    child: Text(
+                      '预算：已用 ${spent ?? 0} / $_budget 点'
+                      '（剩余 ${_budget - (spent ?? 0)} 点）',
+                      key: const Key('dnd_point_buy_status'),
+                      style: TextStyle(
+                        fontSize: 12.5,
+                        fontWeight: FontWeight.w600,
+                        color: (spent != null && spent <= _budget)
+                            ? Palette.goldStr
+                            : Palette.danger,
+                      ),
+                    ),
+                  ),
+                  TextButton(
+                    onPressed: () {
+                      for (final k in dnd5eAbilityKeys) {
+                        _base[k] = 8;
+                      }
+                      recalcDnd5e(_c);
+                      widget.onChanged();
+                    },
+                    child: const Text('全重置为 8', style: TextStyle(fontSize: 12)),
+                  ),
+                ],
+              ),
+            ] else if (_method == 'roll_4d6') ...<Widget>[
+              Row(
+                children: <Widget>[
+                  Expanded(
+                    child: FilledButton.tonalIcon(
+                      key: const Key('dnd_roll_4d6'),
+                      onPressed: _roll4d6,
+                      icon: const Icon(Icons.casino_outlined, size: 16),
+                      label: const Text('掷出 6 组属性 (4d6取高3)'),
+                    ),
+                  ),
+                ],
+              ),
+              if (rolledGroups.isNotEmpty) ...<Widget>[
                 const SizedBox(height: 8),
+                Wrap(
+                  spacing: 6,
+                  runSpacing: 6,
+                  children: <Widget>[
+                    for (final g in rolledGroups)
+                      Pill(
+                        text: '${g['total']} (${asList(g['dice']).join(',')})',
+                        color: Palette.goldStr,
+                      ),
+                  ],
+                ),
               ],
-            ],
-          ),
-        ),
-        const SizedBox(height: 12),
-        SectionCard(
-          title: '实时派生战斗预览',
-          child: Row(
-            children: <Widget>[
-              Expanded(
-                child: StatTile(
-                  label: '生命上限 HP',
-                  value: '${jsNum(der['maxHP'])}',
-                  color: Palette.danger,
-                  compact: true,
-                ),
-              ),
-              const SizedBox(width: 8),
-              Expanded(
-                child: StatTile(
-                  label: '护甲等级 AC',
-                  value: '${jsNum(der['ac'])}',
-                  color: Palette.gold,
-                  compact: true,
-                ),
-              ),
-              const SizedBox(width: 8),
-              Expanded(
-                child: StatTile(
-                  label: '先攻',
-                  value: dnd5eSigned(jsNum(der['initiative'])),
-                  color: Palette.teal,
-                  compact: true,
-                ),
-              ),
-              const SizedBox(width: 8),
-              Expanded(
-                child: StatTile(
-                  label: '被动察觉',
-                  value: '${jsNum(der['passivePerception'])}',
-                  compact: true,
-                ),
+            ] else ...<Widget>[
+              Text(
+                '自定义：六维属性可自由填写，不受范围与购点限制。',
+                style: TextStyle(fontSize: 12.5, color: Palette.textDim),
               ),
             ],
-          ),
+          ],
         ),
-      ];
+      ),
+      const SizedBox(height: 12),
+      SectionCard(
+        title: '六维属性总览',
+        subtitle: '最终值包含种族、等级提升与已解锁的职业修正',
+        child: Column(
+          children: <Widget>[
+            if (dndAttributeError(_c) != null)
+              Text(
+                dndAttributeError(_c)!,
+                style: TextStyle(color: Palette.danger),
+              ),
+            if (dndAsiBudget(_c) > 0) ...[
+              Text(
+                '属性提升 · 已分配 ${asMap(_d['asiBonuses']).values.fold<int>(0, (a, v) => a + jsNum(v))} / ${dndAsiBudget(_c)}',
+              ),
+              Wrap(
+                children: [
+                  for (final k in dnd5eAbilityKeys)
+                    Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        IconButton(
+                          tooltip: '减少提升',
+                          onPressed: jsNum(asMap(_d['asiBonuses'])[k]) > 0
+                              ? () => _asi(k, -1)
+                              : null,
+                          icon: const Icon(Icons.remove),
+                        ),
+                        Text(
+                          '${dnd5eAbilityName(k)} +${asMap(_d['asiBonuses'])[k]}',
+                        ),
+                        IconButton(
+                          tooltip: '分配提升',
+                          onPressed:
+                              jsNum(_c.attributes[k]) < 20 &&
+                                  asMap(_d['asiBonuses']).values.fold<int>(
+                                        0,
+                                        (a, v) => a + jsNum(v),
+                                      ) <
+                                      dndAsiBudget(_c)
+                              ? () => _asi(k, 1)
+                              : null,
+                          icon: const Icon(Icons.add),
+                        ),
+                      ],
+                    ),
+                ],
+              ),
+              TextButton(
+                onPressed: () {
+                  _d['manualAsi'] = false;
+                  _d['autoAsi'] = true;
+                  _d['asiBonuses'] = <String, int>{};
+                  recalcDnd5e(_c);
+                  widget.onChanged();
+                },
+                child: const Text('按职业重新推荐提升'),
+              ),
+            ],
+            for (final k in dnd5eAbilityKeys) ...<Widget>[
+              _AbilityRow(
+                abilityKey: k,
+                baseVal: jsParseInt(_base[k]) ?? 10,
+                racialBonus: racial[k] ?? 0,
+                finalVal: jsNum(_c.attributes[k]),
+                method: _method,
+                pool: pool,
+                pointBuySpent: spent ?? 0,
+                attrCap: _cap,
+                pointBuyBudget: _budget,
+                isPrimary: cls?.primaryAbilities.contains(k) ?? false,
+                onSwapPool: (v) => _swapScore(k, v),
+                onBumpPointBuy: (delta) => _bumpPointBuy(k, delta),
+                onSetCustom: (v) => _setCustomAttr(k, v),
+              ),
+              const SizedBox(height: 8),
+            ],
+          ],
+        ),
+      ),
+      const SizedBox(height: 12),
+      SectionCard(
+        title: '实时派生战斗预览',
+        child: Row(
+          children: <Widget>[
+            Expanded(
+              child: StatTile(
+                label: '生命上限 HP',
+                value: '${jsNum(der['maxHP'])}',
+                color: Palette.danger,
+                compact: true,
+              ),
+            ),
+            const SizedBox(width: 8),
+            Expanded(
+              child: StatTile(
+                label: '护甲等级 AC',
+                value: '${jsNum(der['ac'])}',
+                color: Palette.gold,
+                compact: true,
+              ),
+            ),
+            const SizedBox(width: 8),
+            Expanded(
+              child: StatTile(
+                label: '先攻',
+                value: dnd5eSigned(jsNum(der['initiative'])),
+                color: Palette.teal,
+                compact: true,
+              ),
+            ),
+            const SizedBox(width: 8),
+            Expanded(
+              child: StatTile(
+                label: '被动察觉',
+                value: '${jsNum(der['passivePerception'])}',
+                compact: true,
+              ),
+            ),
+          ],
+        ),
+      ),
+    ];
 
     if (widget.embedded) {
       return Column(
@@ -430,7 +497,8 @@ class _AbilityRow extends StatelessWidget {
 
     final nextCost = dnd5ePointBuyCost[baseVal + 1];
     final curCost = dnd5ePointBuyCost[baseVal] ?? 0;
-    final canInc = baseVal < attrCap &&
+    final canInc =
+        baseVal < attrCap &&
         nextCost != null &&
         (pointBuySpent - curCost + nextCost) <= pointBuyBudget;
 

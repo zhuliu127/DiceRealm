@@ -16,6 +16,7 @@
 //   `LogRecord.toWireJson()`（含明文 p，走中继会绕开 Q1 修正）。
 // ============================================================
 
+import '../domain/room_rule_module.dart';
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
@@ -27,6 +28,7 @@ import '../domain/room_model_host_intent.dart'; // host.intent(...) 是这里的
 import '../domain/room_types.dart';
 
 import 'room_frame.dart';
+import 'lan_discovery.dart' show lanInterfacePriority;
 import '../domain/safe.dart';
 
 /// 启动结果（字段与旧版 room-lan.js 的 start() 对齐）。
@@ -382,6 +384,10 @@ class LanServer {
       return null;
     }
 
+    if(host.isDnd && (d['capability']!=RoomModule.capability||cid.isEmpty||code!=mine)){
+      _sendFrame(ws,RoomFrame(RoomFrameKind.error,{'error':'DND_UPGRADE_REQUIRED'}));
+      return null;
+    }
     if (wantSeat.isEmpty) {
       // ★ 局域网加入的常态：玩家只知道房号，不知道有哪些座位 —— 由服务端分配。
       //   旧版是网页层先拉 /list 再自己挑座位，多一次往返且会挑到竞态座位。
@@ -409,6 +415,10 @@ class LanServer {
             break;
           }
         }
+      }
+      if (reuseSeat != null && host.roster.get(reuseSeat)?['role'] != wantRole) {
+        _sendFrame(ws, RoomFrame(RoomFrameKind.error, {'error':'ROLE_CHANGED'}));
+        return null;
       }
       final List<String> candidates = reuseSeat != null
           ? <String>[
@@ -501,6 +511,7 @@ class LanServer {
       'seat': wantSeat,
       'code': mine,
       'role': role,
+      if(host.isDnd)'capability':RoomModule.capability,
       'lastSeq': host.log.seq,
     }));
     // 加入即补一份全量：客户端不用再单独发 sync。
@@ -523,7 +534,7 @@ class LanServer {
           badFrames++;
           return;
         }
-        if (f.kind == RoomFrameKind.act) {
+        if (!host.isDnd && f.kind == RoomFrameKind.act) {
           final String actId = jsStr(d['id'] ?? '');
           if (_isDuplicateAct(seat, actId)) {
             duplicateActs++;
@@ -636,7 +647,7 @@ class LanServer {
       if (kicked.contains(s)) continue;
       if (!online.containsKey(s)) {
         fresh.add(s);
-      } else if (online[s] == false) {
+      } else if (online[s] == false && (host.roster.get(s)?['cid'] ?? '') == '') {
         reclaim.add(s);
       }
       // online == true 的座位有人，跳过
@@ -681,8 +692,8 @@ class LanServer {
   ///     · 169.254.0.0/16（链路本地，跨设备不通）
   ///   用它们当 base，广播出去别人连不上，界面却显示「已连接」。
   ///   所以按「像不像真局域网」打分，只选真私网地址。
-  Future<String> resolveIp() async {
-    if (_cachedIp.isNotEmpty) return _cachedIp;
+  Future<String> resolveIp({bool refresh = false}) async {
+    if (!refresh && _cachedIp.isNotEmpty) return _cachedIp;
     try {
       final ifaces = await NetworkInterface.list(
         type: InternetAddressType.IPv4,
@@ -691,7 +702,7 @@ class LanServer {
       final List<MapEntry<String, int>> scored = <MapEntry<String, int>>[];
       for (final i in ifaces) {
         for (final a in i.addresses) {
-          final score = _ipScore(a.address);
+          final score = lanInterfacePriority(i.name, a.address);
           // 0 分不要：宁可用回环（界面会提示「只有自己能进」）
           if (score > 0 && !scored.any((MapEntry<String, int> e) => e.key == a.address)) {
             scored.add(MapEntry<String, int>(a.address, score));
@@ -702,27 +713,18 @@ class LanServer {
       _cachedIps
         ..clear()
         ..addAll(scored.map((MapEntry<String, int> e) => e.key));
-      if (_cachedIps.isNotEmpty) _cachedIp = _cachedIps.first;
-    } catch (e) { ignoreError(e); }
+      _cachedIp = _cachedIps.isEmpty ? '' : _cachedIps.first;
+    } catch (e) {
+      if (refresh) {
+        _cachedIps.clear();
+        _cachedIp = '';
+      }
+      ignoreError(e);
+    }
     return _cachedIp;
   }
 
   /// 地址「像不像真局域网」的打分。0 分 = 不能用。
-  static int _ipScore(String ip) {
-    if (ip.startsWith('169.254.')) return 0; // 链路本地
-    if (ip.startsWith('198.18.') || ip.startsWith('198.19.')) return 0; // 基准测试段（VPN TUN）
-    if (ip.startsWith('192.168.')) return 100;
-    if (ip.startsWith('10.')) return 90;
-    if (RegExp(r'^172\.(1[6-9]|2\d|3[01])\.').hasMatch(ip)) return 80;
-    return 10; // 其它公网/少见网段：能用但不优先
-  }
-
-  /// 拼服务地址。
-  ///
-  /// ★ 端口只有一个真源：**已绑定 socket 的端口**（`_http.port`）。
-  ///   绝不用常量、也不与本文件其它数值（帧版本、发现端口）相邻拼接 ——
-  ///   `'$boundPort$kRoomFrameVersion'` 这种写法会拼出 `42111`，界面与自检
-  ///   就会拿着一个没人监听的端口报「正常」。
   String _baseFor(String ip) {
     final int listenPort = _http?.port ?? boundPort;
     return 'http://${ip.isEmpty ? '127.0.0.1' : ip}:$listenPort';

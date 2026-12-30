@@ -28,6 +28,7 @@ import 'package:flutter/foundation.dart';
 
 import '../../domain/room_model_host_core.dart';
 import '../../domain/room_ports.dart';
+import '../../domain/room_prep.dart';
 import '../../domain/room_types.dart';
 
 /// 连接态三档（§3.1）。游戏页顶栏**始终可见**（P0-04），不允许只画两档。
@@ -220,6 +221,12 @@ abstract class RoomSession extends ChangeNotifier {
 
   /// KP 专属只读面；非 KP 视角恒为 null（拿不到就是拿不到）。
   RoomHostRead? get hostRead;
+
+  bool get canImportPrep => false;
+
+  RoomPrepAdded importPrep(RoomPrepDraft draft) {
+    throw const FormatException('只有主持端可以导入备团包');
+  }
 
   /// 全库发送记录（测试用；生产侧只追加不读取）。
   SessionSendLog get sent;

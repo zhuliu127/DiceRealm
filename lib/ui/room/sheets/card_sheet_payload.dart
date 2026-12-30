@@ -13,6 +13,7 @@
 
 import '../../../domain/avatar.dart' show AvatarSpec, specFromSvg, specOf;
 import '../../../domain/character.dart' show Character;
+import '../../../domain/engine.dart' show effAttrs;
 import '../../../domain/js_compat.dart' show asList, asMap, jsTruthy;
 import '../../../domain/room_model_save.dart' show sanitizeSheet;
 import '../../../repo/avatar_store.dart' show localAvatarRel;
@@ -55,7 +56,12 @@ Map<String, Object?> cardToRoomSheet(Character card) {
   final candidate = <String, Object?>{
     'name': card.characterName,
     'avatar': card.raw['avatar'],
-    'attrs': card.attributes,
+    'attrs': effAttrs(card),
+    'ruleSystemId': card.raw['ruleSystemId'] ?? 'coc7',
+    'sanLoss': card.raw['sanLoss'] ?? status['sanLoss'],
+    'hasSanLoss': true,
+    'inventoryVersion': 2,
+    'tempStatus': asList(card.raw['tempStatus']),
     'db': derived['db'],
     // 技能行：房卡要 `total`，老卡可能只有 `value`
     'skills': <Object?>[

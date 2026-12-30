@@ -20,6 +20,7 @@
 // ============================================================
 
 import 'package:flutter/material.dart';
+import '../../domain/room_rule_module.dart';
 
 import '../../domain/rule_registry.dart' show RuleMeta, RuleRegistry;
 import '../../repo/repo_scope.dart' show AppRoutes;
@@ -76,7 +77,7 @@ class RulePickPage extends StatelessWidget {
     switch (next) {
       case RulePickTarget.room:
         // 房间入口是命名路由（深链 `/room/<code>` 也走它），保持原样。
-        nav.pushNamed(AppRoutes.room);
+        nav.pushNamed(AppRoutes.room,arguments:rule.id);
       case RulePickTarget.ai:
         nav.push(
           MaterialPageRoute<void>(
@@ -111,8 +112,8 @@ class RulePickPage extends StatelessWidget {
           id: r.id,
           name: r.name,
           shortName: r.shortName,
-          rulebook: '跑团房间暂未开放（车卡功能已开放）',
-          available: false,
+          rulebook: RoomModule.enabled?'2014 版 · 探索房间内测':'跑团房间暂未开放（车卡功能已开放）',
+          available: RoomModule.enabled && r.available,
           description: r.description,
         );
       }

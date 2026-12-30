@@ -37,14 +37,19 @@ class CharacterRepoRoomCardSink implements RoomCardSink {
   @override
   Future<CardWriteResult> write(RoomCardPatch patch) async {
     // 1) 定位 + 应用 patch（纯 Map 变换，命中前绝不落盘）。
-    final cards = <String, Map<String, Object?>>{};
-    for (final c in repo.all) {
-      // Character.toJson() 返回的就是 repo 内部那份 raw（同一引用），
-      // resolveRoomCardPatch 的就地写入会落到 repo 的内存态上。
-      cards[c.id] = c.toJson();
+    final id = patch.charId?.isNotEmpty == true ? patch.charId : currentCardId;
+    final copy = id == null ? null : repo.get(id)?.clone();
+    if (copy != null && (copy.raw['ruleSystemId'] ?? 'coc7') != 'coc7') {
+      return CardWriteResult(
+        ok: false,
+        reason: 'rule_mismatch',
+        cardId: copy.id,
+      );
     }
-    final currentId = currentCardId;
-    final current = currentId == null ? null : repo.get(currentId)?.toJson();
+    final cards = <String, Map<String, Object?>>{
+      if (copy != null) copy.id: copy.toJson(),
+    };
+    final current = currentCardId == id ? copy?.toJson() : null;
     final res = resolveRoomCardPatch(patch, cards, current);
     if (!res.ok) return res;
 

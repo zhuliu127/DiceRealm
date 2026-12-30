@@ -24,6 +24,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../domain/ai_probe.dart';
+import '../net/share_client.dart' show normalizeShareBase, looksValidShareBase;
 import '../repo/repo_scope.dart';
 import '../repo/settings_repo.dart';
 import '../theme.dart';
@@ -272,16 +273,14 @@ class _SettingsPageState extends State<SettingsPage> {
     final bool dark = _repo.isDarkTheme;
 
     Widget sectionTitle(String text) => Padding(
-          padding: const EdgeInsets.only(bottom: 6),
-          child: Text(
-            text,
-            style: TextStyle(fontSize: 12, color: Palette.textDim),
-          ),
-        );
+      padding: const EdgeInsets.only(bottom: 6),
+      child: Text(text, style: TextStyle(fontSize: 12, color: Palette.textDim)),
+    );
 
     return SectionCard(
       title: '外观 · 主题',
-      subtitle: '四套主题：默认两版（深渊 / 羊皮卷）+ 克苏鲁的呼唤 + 龙与地下城；'
+      subtitle:
+          '四套主题：默认两版（深渊 / 羊皮卷）+ 克苏鲁的呼唤 + 龙与地下城；'
           '主题只换配色与圆角，不改布局。',
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -349,10 +348,7 @@ class _SettingsPageState extends State<SettingsPage> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: <Widget>[
-           FieldLabel(
-            '接口地址',
-            hint: '默认 DeepSeek：https://api.deepseek.com/v1',
-          ),
+          FieldLabel('接口地址', hint: '默认 DeepSeek：https://api.deepseek.com/v1'),
           TextField(
             key: const Key('settings_ai_base'),
             controller: _aiBase,
@@ -362,14 +358,14 @@ class _SettingsPageState extends State<SettingsPage> {
             ),
           ),
           const SizedBox(height: 12),
-           FieldLabel('模型名称', hint: '默认 deepseek-flash；换服务商时填它提供的模型名'),
+          FieldLabel('模型名称', hint: '默认 deepseek-flash；换服务商时填它提供的模型名'),
           TextField(
             key: const Key('settings_ai_model'),
             controller: _aiModel,
             decoration: const InputDecoration(hintText: 'deepseek-flash'),
           ),
           const SizedBox(height: 12),
-           FieldLabel('API Key', hint: '在服务商后台创建，形如 sk-...'),
+          FieldLabel('API Key', hint: '在服务商后台创建，形如 sk-...'),
           Row(
             children: <Widget>[
               Expanded(
@@ -469,11 +465,7 @@ class _SettingsPageState extends State<SettingsPage> {
           const SizedBox(height: 6),
           Text(
             r.message,
-            style: TextStyle(
-              fontSize: 13,
-              color: Palette.text,
-              height: 1.6,
-            ),
+            style: TextStyle(fontSize: 13, color: Palette.text, height: 1.6),
           ),
           if (r.hint.isNotEmpty) ...<Widget>[
             const SizedBox(height: 8),
@@ -526,7 +518,7 @@ class _SettingsPageState extends State<SettingsPage> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: <Widget>[
-           FieldLabel('属性总和上限', hint: '例如 400；九项合计超过就被等比压缩'),
+          FieldLabel('属性总和上限', hint: '例如 400；九项合计超过就被等比压缩'),
           TextField(
             key: const Key('settings_cap_attr'),
             controller: _capAttr,
@@ -554,10 +546,7 @@ class _SettingsPageState extends State<SettingsPage> {
             ],
           ),
           const SizedBox(height: 12),
-           FieldLabel(
-            '每项本职技能上限',
-            hint: '填 80 → 「侦查」这类本职技能最高到 80；点数总额不会因此变少',
-          ),
+          FieldLabel('每项本职技能上限', hint: '填 80 → 「侦查」这类本职技能最高到 80；点数总额不会因此变少'),
           TextField(
             key: const Key('settings_cap_occ'),
             controller: _capOcc,
@@ -568,7 +557,7 @@ class _SettingsPageState extends State<SettingsPage> {
             decoration: const InputDecoration(hintText: '不限'),
           ),
           const SizedBox(height: 12),
-           FieldLabel('每项兴趣技能上限', hint: '填 60 → 「会计」这类非本职技能最高到 60'),
+          FieldLabel('每项兴趣技能上限', hint: '填 60 → 「会计」这类非本职技能最高到 60'),
           TextField(
             key: const Key('settings_cap_int'),
             controller: _capInt,
@@ -627,13 +616,13 @@ class _SettingsPageState extends State<SettingsPage> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: <Widget>[
-           FieldLabel('分享服务地址', hint: '角色卡云分享用的后端'),
+          FieldLabel('分享服务地址', hint: 'CoC 7 与 D&D 5E 共用，留空不上传'),
           TextField(
             key: const Key('settings_share_base'),
             controller: _shareBase,
             keyboardType: TextInputType.url,
             decoration: const InputDecoration(
-              hintText: 'https://你的域名/coc（可留空）',
+              hintText: '203.0.113.10/coc 或 https://域名/coc',
             ),
           ),
           const SizedBox(height: 6),
@@ -662,20 +651,26 @@ class _SettingsPageState extends State<SettingsPage> {
           FilledButton.tonal(
             key: const Key('settings_save_services'),
             onPressed: () async {
-              for (final v in <String>[
-                _shareBase.text.trim(),
-                _roomBase.text.trim(),
-              ]) {
-                if (v.isNotEmpty && !_looksLikeUrl(v)) {
-                  _toast('地址需要以 http:// 或 https:// 开头', error: true);
-                  return;
-                }
+              final share = normalizeShareBase(_shareBase.text);
+              if (share.isNotEmpty && !looksValidShareBase(share)) {
+                _toast('请填写有效的分享地址，例如 203.0.113.10/coc');
+                return;
+              }
+              var room = _roomBase.text.trim();
+              if (RegExp(r'^203\.0\.113\.10(?:/room)?/?$').hasMatch(room)) {
+                room = 'http://203.0.113.10/room';
+              }
+              if (room.isNotEmpty && !_looksLikeUrl(room)) {
+                _toast('跑团地址需要以 http:// 或 https:// 开头', error: true);
+                return;
               }
               if (_savingAi) return;
               _savingAi = true;
               _repo
-                ..shareBase = _shareBase.text
-                ..roomBase = _roomBase.text;
+                ..shareBase = share
+                ..roomBase = room;
+              _roomBase.text = room;
+              _shareBase.text = share;
               final bool ok = await _repo.save();
               _savingAi = false;
               _toast(ok ? '服务地址已保存' : (_repo.lastError ?? '保存失败'), error: !ok);
@@ -695,7 +690,7 @@ class _SettingsPageState extends State<SettingsPage> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: <Widget>[
-           FieldLabel('技能上限', hint: '单项技能的通用上限（1-99）；分项上限在「数值上限」里'),
+          FieldLabel('技能上限', hint: '单项技能的通用上限（1-99）；分项上限在「数值上限」里'),
           TextField(
             key: const Key('settings_skill_cap'),
             controller: _skillCap,
@@ -769,7 +764,7 @@ class _SettingsPageState extends State<SettingsPage> {
 /// `InkWell` 的水波纹要在最近的 `Material` 上绘制，否则会断言
 /// 「墨水特效可能看不见」（与下面自动保存开关不用 ListTile 是同一原因）。
 class _ThemeOption extends StatelessWidget {
-   const _ThemeOption({
+  const _ThemeOption({
     required this.optKey,
     required this.label,
     required this.hint,
@@ -815,7 +810,9 @@ class _ThemeOption extends StatelessWidget {
                   borderRadius: BorderRadius.circular(
                     SkinShape.of(palette.skin).radiusSm,
                   ),
-                  border: Border.all(color: palette.gold.withValues(alpha: 0.55)),
+                  border: Border.all(
+                    color: palette.gold.withValues(alpha: 0.55),
+                  ),
                 ),
                 alignment: Alignment.center,
                 child: Padding(
@@ -889,7 +886,7 @@ class _ThemeOption extends StatelessWidget {
 
 /// 「怎么用（三步）」+「去哪儿申请 Key」—— 与旧版一致，降低上手成本
 class _HowToCard extends StatelessWidget {
-   const _HowToCard();
+  const _HowToCard();
 
   @override
   Widget build(BuildContext context) {
@@ -917,7 +914,7 @@ class _HowToCard extends StatelessWidget {
             ),
           ),
           const SizedBox(height: 12),
-           HairLine(),
+          HairLine(),
           const SizedBox(height: 12),
           Text(
             '去哪儿申请 Key',
@@ -969,11 +966,7 @@ class _HowToCard extends StatelessWidget {
             TextSpan(text: rest),
           ],
         ),
-        style: TextStyle(
-          fontSize: 12.5,
-          color: Palette.textMute,
-          height: 1.8,
-        ),
+        style: TextStyle(fontSize: 12.5, color: Palette.textMute, height: 1.8),
       ),
     );
   }
