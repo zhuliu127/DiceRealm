@@ -21,6 +21,8 @@ import 'dart:typed_data' show Uint8List;
 
 import 'package:flutter/material.dart';
 
+import '../room_finish.dart';
+
 import '../../../domain/room_types.dart' show RoomRole;
 import '../painter/stroke_painter.dart';
 import '../room_scope.dart';
@@ -371,7 +373,10 @@ class _GpMapStageState extends State<GpMapStage> {
         }
         // ★ P17 C-4：白板上文字必须深色；有素材时不覆盖（保持主题默认渲染）。
         final Color? ink = stageInkColor(cover);
-        final Color? inkSoft = stageInkColor(cover, soft: true);
+        final emptyArt = assets.isEmpty && strokes.isEmpty && marks.isEmpty &&
+            _draft.isEmpty && widget.controller.mode == MapStageMode.none
+            ? RoomFinish.of(context) : null;
+        final Color? inkSoft = emptyArt?.soft ?? stageInkColor(cover, soft: true);
         // ★ 2.36.0 / Q3：把拖动中的 `_draft` 组成一条临时笔迹追加进绘制
         //   列表（新 List 实例 → StrokesPainter.shouldRepaint 恒为真），让画笔
         //   随手指实时出墨；橡皮模式不画临时笔迹（那是擦除路径，不是落墨）。
@@ -397,7 +402,7 @@ class _GpMapStageState extends State<GpMapStage> {
         //   GpMapStageKeys.stage 仍挂在 16:9 节点上，几何断言继续可测。
         return ColoredBox(
           // ★ P17 C-4：无公开素材（cover == null）→ 硬白板，否则保持主题底色。
-          color: stageBackdropColor(cover, theme.colorScheme),
+          color: emptyArt?.night ?? stageBackdropColor(cover, theme.colorScheme),
           child: Center(
             child: AspectRatio(
           key: GpMapStageKeys.stage,
@@ -455,6 +460,8 @@ class _GpMapStageState extends State<GpMapStage> {
                                     ),
                                     child: Stack(
                                       children: <Widget>[
+                                        if (emptyArt != null)
+                                          Positioned.fill(child: IgnorePointer(child: emptyArt.emptyScene)),
                                         Positioned.fill(
                                           child: CustomPaint(
                                             painter: StrokesPainter(paintedStrokes),
@@ -483,7 +490,12 @@ class _GpMapStageState extends State<GpMapStage> {
                                               //   文字必须深色（主题 bodySmall 在暗色主题是白字）。
                                               style: (theme.textTheme.bodySmall ??
                                                       const TextStyle(fontSize: 12))
-                                                  .copyWith(color: stageBoardInk),
+                                                  .copyWith(
+                                                    color: emptyArt?.ink ?? stageBoardInk,
+                                                    shadows: emptyArt == null ? null : const [
+                                                      Shadow(color: Colors.black, blurRadius: 5),
+                                                    ],
+                                                  ),
                                             ),
                                           ),
                                         if (awaiting)

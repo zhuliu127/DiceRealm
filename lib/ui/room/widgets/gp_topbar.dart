@@ -157,7 +157,7 @@ class GpTopbar extends StatelessWidget {
       link: session.link,
       isKp: isKp,
     );
-    final RoomChrome ink = RoomChrome.of();
+    final RoomChrome ink = RoomChrome.of(context);
 
     return Material(
       color: scheme.surfaceContainerHighest,

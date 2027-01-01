@@ -59,6 +59,8 @@
 
 import 'package:flutter/material.dart';
 
+import '../room_finish.dart';
+
 import '../../art.dart';
 import '../room_skin.dart';
 import '../../../theme.dart' show Palette, Radii;
@@ -341,6 +343,7 @@ class _GpDiceBarState extends State<GpDiceBar> {
       //   按钮 key 仍是 `gpDice/expr/1D100`（表达式不变），只是显示 `D100`。
       RoomTap(
         key: GpDiceBarKeys.expr(kDiceExprs.first),
+        prominent: true,
         label: _diceLabelOf(kDiceExprs.first),
         pngIcon: 'dice/${_dicePngOf(kDiceExprs.first)}',
         enabled: canRoll,
@@ -503,7 +506,9 @@ class _GpDiceBarState extends State<GpDiceBar> {
             borderRadius: BorderRadius.circular(8),
             // 掷骰条底纹（E8）：纯背景，不动任何按钮结构
             // ★ 2.51.4：主题皮肤改画矢量底纹，经典皮肤仍贴原图。
-            image: roomClassicImage(Art.diceBar, Palette.isDark ? 0.38 : 0.20),
+            color: RoomFinish.of(context)?.well,
+            image: RoomFinish.of(context) == null
+                ? roomClassicImage(Art.diceBar, Palette.isDark ? 0.38 : 0.20) : null,
           ),
           // ★ P12 口径：描边走 foregroundDecoration（只绘制、不参与布局），
           //   不把 48×48 热区撑成 50×50 挤出一行。
@@ -568,6 +573,10 @@ class _GpDiceBarState extends State<GpDiceBar> {
     required ThemeData theme,
     required ValueChanged<String> onSubmit,
   }) {
+    final finish = theme.extension<RoomFinish>();
+    final plate = finish == null ? RoomButtonSkin.decorationFor(canRoll)
+        : BoxDecoration(color: finish.well);
+    final outline = finish?.line ?? Palette.border;
     // 布局槽位仍是 68dp（Wrap 计宽不变 → 9 项切行算术不动）。
     // 视觉衔接：底板（RoomButtonSkin）铺满 68，另用 Stack 在右缘再叠一条 3dp 同色
     // 填充条（Positioned right:-3，clipBehavior none 只绘制不占布局），
@@ -585,22 +594,22 @@ class _GpDiceBarState extends State<GpDiceBar> {
             right: -3,
             width: 3,
             child: DecoratedBox(
-              decoration: RoomButtonSkin.decorationFor(canRoll),
+              decoration: plate,
             ),
           ),
           Positioned.fill(
             child: Container(
               decoration: BoxDecoration(
-                color: RoomButtonSkin.decorationFor(canRoll).color,
-                image: RoomButtonSkin.decorationFor(canRoll).image,
+                color: plate.color,
+                image: plate.image,
                 borderRadius: BorderRadius.only(
                   topLeft: Radius.circular(Radii.md),
                   bottomLeft: Radius.circular(Radii.md),
                 ),
                 border: Border(
-                  left: BorderSide(color: Palette.border),
-                  top: BorderSide(color: Palette.border),
-                  bottom: BorderSide(color: Palette.border),
+                  left: BorderSide(color: outline),
+                  top: BorderSide(color: outline),
+                  bottom: BorderSide(color: outline),
                 ),
               ),
               child: TextField(

@@ -14,6 +14,8 @@ import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
 
+import '../room_finish.dart';
+
 import '../../../theme.dart' show Palette, Radii;
 import '../../../skin.dart' show AppSkin, SkinRuntime;
 import '../../art.dart';
@@ -123,6 +125,10 @@ class SectionBox extends StatelessWidget {
                 // ★ P18c：改为「贴边矢量双线金框 + 四角小卷草」，全部收在
                 //   SectionBox 的 10px 内容内边距环以内，任何卡片（含竖屏矮卡）
                 //   都不会压到标题/输入框/按钮。lineColor 取主题金，暗亮自动。
+                final finish = RoomFinish.of(ctx);
+                if (finish != null) {
+                  return IgnorePointer(child: CustomPaint(painter: RoomEtching(finish)));
+                }
                 final ThemeData th = Theme.of(ctx);
                 final Color gold = Art.frameLineColorFor(th.brightness);
                 // ★ 2.51.4：非默认皮肤不再贴经典位图（黄铜金线与克苏鲁的青黑 /
@@ -162,7 +168,7 @@ class SectionBox extends StatelessWidget {
                         style: (Theme.of(context).textTheme.titleSmall ??
                                 Theme.of(context).textTheme.titleMedium)
                             ?.copyWith(
-                                color: Theme.of(context).colorScheme.onSurface),
+                                color: RoomFinish.of(context)?.metal ?? Theme.of(context).colorScheme.onSurface),
                       ),
                     ),
                     ?trailing,
@@ -192,7 +198,8 @@ class SectionBox extends StatelessWidget {
 ///   [RoomTap] 内部的 `ConstrainedBox(minSize)` 与内容决定 —— P10 的几何实测
 ///   （工具栏按钮不越界、5 个缩放档同一行）因此逐条不变。
 class RoomButtonSkin extends StatelessWidget {
-  const RoomButtonSkin({super.key, required this.enabled, required this.child});
+  const RoomButtonSkin({super.key, required this.enabled, required this.child, this.prominent = false});
+  final bool prominent;
 
   final bool enabled;
   final Widget child;
@@ -242,6 +249,17 @@ class RoomButtonSkin extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final finish = RoomFinish.of(context);
+    if (finish != null) {
+      return DecoratedBox(
+        decoration: finish.button(hot: prominent, enabled: enabled),
+        child: DecoratedBox(
+          position: DecorationPosition.foreground,
+          decoration: finish.buttonEdge(hot: prominent, enabled: enabled),
+          child: child,
+        ),
+      );
+    }
     final CustomPainter? plate = roomButtonPlatePainter(enabled: enabled);
     return Container(
       decoration: decorationFor(enabled),
@@ -274,6 +292,7 @@ class RoomTap extends StatelessWidget {
   const RoomTap({
     super.key,
     this.label = '',
+    this.prominent = false,
     this.icon,
     this.pngIcon,
     this.enabled = true,
@@ -283,6 +302,7 @@ class RoomTap extends StatelessWidget {
   });
 
   final String label;
+  final bool prominent;
   final IconData? icon;
 
   /// 自绘 PNG 线稿图标（`assets/images/icons/<pngIcon>.png`）。
@@ -302,7 +322,9 @@ class RoomTap extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final fg = enabled ? theme.colorScheme.primary : theme.disabledColor;
+    final finish = RoomFinish.of(context);
+    final fg = !enabled ? theme.disabledColor
+        : prominent && finish != null ? finish.night : theme.colorScheme.primary;
     final row = Row(
       mainAxisSize: MainAxisSize.min,
       children: <Widget>[
@@ -361,6 +383,7 @@ class RoomTap extends StatelessWidget {
       // ★ 按钮底色在 Material **外面**：底色先画、水波纹画在它上面，
       //   否则水波会被这层底色盖住（点下去毫无反馈）。
       child: RoomButtonSkin(
+        prominent: prominent,
         enabled: enabled,
         child: Material(type: MaterialType.transparency, child: withHint),
       ),
@@ -491,7 +514,11 @@ class PanelTabs extends StatelessWidget {
     return Row(
       mainAxisSize: MainAxisSize.min,
       children: <Widget>[
-        Icon(icon, size: 14, color: i == index ? Palette.goldStr : Palette.textDim),
+        Builder(builder: (context) {
+          final f = RoomFinish.of(context);
+          return Icon(icon, size: 14, color: i == index
+              ? (f?.metal ?? Palette.goldStr) : (f?.soft ?? Palette.textDim));
+        }),
         const SizedBox(width: 4),
         text,
       ],
@@ -587,7 +614,9 @@ class AvatarDot extends StatelessWidget {
       height: size,
       alignment: Alignment.center,
       decoration: BoxDecoration(
-        color: color ?? Theme.of(context).colorScheme.primary,
+        color: color ?? RoomFinish.of(context)?.selected ?? Theme.of(context).colorScheme.primary,
+        border: RoomFinish.of(context) == null ? null
+            : Border.all(color: RoomFinish.of(context)!.metal.withValues(alpha: .55), strokeAlign: BorderSide.strokeAlignOutside),
         shape: BoxShape.circle,
       ),
       child: Text(

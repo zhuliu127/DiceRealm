@@ -30,6 +30,8 @@
 
 import 'package:flutter/material.dart';
 
+import '../room_finish.dart';
+
 import '../room_scope.dart';
 import '../room_ui_local.dart';
 import '../room_keys.dart';
@@ -138,7 +140,7 @@ class _GpToolbarState extends State<GpToolbar> {
       elevation: 3,
       // 工具栏底纹（E16）：纯背景，不动按钮结构与任何 Key。
       child: DecoratedBox(
-        decoration: BoxDecoration(
+        decoration: RoomFinish.of(context)?.bar ?? BoxDecoration(
           // ★ 2.51.4：主题皮肤改画矢量底纹，经典皮肤仍贴原图。
           image: roomClassicImage(Art.toolbar, Palette.isDark ? 0.32 : 0.16),
         ),

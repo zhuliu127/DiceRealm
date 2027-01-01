@@ -414,7 +414,8 @@ class _BattlePanel extends StatelessWidget {
           height: 34,
           alignment: Alignment.center,
           decoration: BoxDecoration(
-            color: id == active ? _gold : Colors.white10,
+            color: id == active ? _gold : RoomFinish.adventure.selected,
+            gradient: id == active ? RoomFinish.adventure.button(hot: true).gradient : null,
             borderRadius: BorderRadius.circular(9),
           ),
           child: Text(

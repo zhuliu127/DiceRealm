@@ -3,6 +3,7 @@
 import 'dart:convert';
 
 import '../room_text.dart';
+import '../room_finish.dart';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -32,10 +33,10 @@ part 'battle_panel.dart';
 part 'battle_form.dart';
 
 typedef Data = Map<String, Object?>;
-const _ink = Color(0xff111a25),
-    _panel = Color(0xff202e3d),
-    _gold = Color(0xffffd28c),
-    _soft = Color(0xffb9ccdc);
+const _ink = Color(0xff160f17),
+    _panel = Color(0xff2b1d24),
+    _gold = Color(0xffffcf81),
+    _soft = Color(0xffd7baac);
 String signed(Object? n) => jsNum(n) >= 0 ? '+$n' : '$n';
 Data _binding(Data data, String seat) => asMap(asMap(data['bindings'])[seat]);
 Data _actor(Data data, String seat) =>
@@ -386,7 +387,7 @@ class _TableState extends State<DndTable> {
       ),
     );
     return Theme(
-      data: theme,
+      data: RoomFinish.adventure.theme(theme),
       child: Builder(
         builder: (ctx) => PopScope<Object?>(
           canPop: page == 0,
@@ -396,12 +397,12 @@ class _TableState extends State<DndTable> {
           child: Scaffold(
             resizeToAvoidBottomInset: page == 1,
             backgroundColor: _ink,
-            body: Column(
+            body: RoomFinish.adventure.backdrop(Column(
               children: [
                 if (!typing)
                   Container(
                     padding: const EdgeInsets.fromLTRB(2, 3, 6, 3),
-                    color: const Color(0xff172330),
+                    decoration: RoomFinish.adventure.bar,
                     child: Row(
                       children: [
                         if (page == 0)
@@ -663,7 +664,7 @@ class _TableState extends State<DndTable> {
                 ),
                 if (!typing && !tablet && page < 3)
                   Material(
-                    color: const Color(0xff182431),
+                    color: RoomFinish.adventure.well,
                     child: Row(
                       children: [
                         for (final item in [
@@ -679,6 +680,8 @@ class _TableState extends State<DndTable> {
                               key: Key('dnd.tab.${item.$1}'),
                               onPressed: () => showPage(item.$1),
                               style: TextButton.styleFrom(
+                                backgroundColor: page == item.$1
+                                    ? RoomFinish.adventure.selected : Colors.transparent,
                                 foregroundColor: page == item.$1
                                     ? _gold
                                     : _soft,
@@ -697,7 +700,7 @@ class _TableState extends State<DndTable> {
                     ),
                   ),
               ],
-            ),
+            )),
           ),
         ),
       ),
@@ -720,7 +723,7 @@ class _TableState extends State<DndTable> {
       decoration: BoxDecoration(
         borderRadius: BorderRadius.circular(15),
         gradient: const LinearGradient(
-          colors: [Color(0xe5101721), Color(0x22101721)],
+          colors: [Color(0xea220d10), Color(0x18220d10)],
         ),
       ),
       child: Text(
@@ -897,7 +900,8 @@ class _TableState extends State<DndTable> {
         children: [
           CircleAvatar(
             radius: 17,
-            backgroundColor: const Color(0xff354b5b),
+            backgroundColor: RoomFinish.adventure.selected,
+            foregroundColor: _gold,
             child: Icon(
               b['ready'] == true ? Icons.check : Icons.person_outline,
               color: _gold,
@@ -1139,11 +1143,7 @@ Widget _panelBox(List<Widget> children) => Container(
   width: double.infinity,
   margin: const EdgeInsets.symmetric(vertical: 6),
   padding: const EdgeInsets.all(12),
-  decoration: BoxDecoration(
-    color: _panel,
-    borderRadius: BorderRadius.circular(14),
-    border: Border.all(color: Colors.white10),
-  ),
+  decoration: const AdventurePanel(),
   child: Material(
     type: MaterialType.transparency,
     child: Column(

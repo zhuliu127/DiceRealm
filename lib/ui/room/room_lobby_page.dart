@@ -30,10 +30,9 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart' show Clipboard, ClipboardData;
 
 import '../../domain/js_compat.dart' show asList, asMap, jsParseInt, jsTruthy;
-import '../../theme.dart' show Palette;
 import '../../domain/room_types.dart'
     show RoomIntent, RoomMode, RoomRole, kHostSeat;
-import '../art.dart';
+import 'room_finish.dart';
 import 'room_controller.dart' show RoomController, RoomGate;
 import 'room_keys.dart' show RoomKeys;
 import 'room_invite.dart';
@@ -137,13 +136,16 @@ class RoomLobbyPage extends StatelessWidget {
   const RoomLobbyPage({super.key});
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) =>
+      RoomFinish.investigation.scope(context, _roomLobby);
+
+  Widget _roomLobby(BuildContext context) {
     final scope = RoomScope.of(context);
     final local = scope.local;
     // 本页读 `local`（折叠 / 草稿）——自己订阅，不依赖父级重建。
     return ListenableBuilder(
       listenable: local,
-      builder: (BuildContext _, Widget? _) => _body(context),
+      builder: (BuildContext _, Widget? _) => RoomFinish.investigation.backdrop(_body(context)),
     );
   }
 
@@ -172,10 +174,7 @@ class RoomLobbyPage extends StatelessWidget {
               child: SizedBox(
                 height: 92,
                 width: double.infinity,
-                child: ArtImage(
-                  Art.lobbyHeaderFor(Palette.brightness),
-                  fit: BoxFit.cover,
-                ),
+                child: RoomFinish.investigation.heading(lobby: true),
               ),
             ),
             const SizedBox(height: 10),
@@ -661,6 +660,7 @@ class RoomLobbyPage extends StatelessWidget {
           ),
           RoomTap(
             key: RoomKeys.kpStartGame,
+            prominent: true,
             icon: Icons.play_arrow,
             label: '开始游戏',
             // ★ 不挂 `RoomKeys.action('room.start')`：本按钮按「全员准备」禁用，

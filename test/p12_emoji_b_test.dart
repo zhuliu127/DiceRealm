@@ -157,24 +157,34 @@ void main() {
       var checked = 0;
       for (final Element e in find.byType(RoomButtonSkin).evaluate()) {
         final RoomButtonSkin skin = e.widget as RoomButtonSkin;
-        // 皮肤自己 build 出 Container，child 是内层 Material；描边另走
-        // foregroundDecoration，这样 1dp 边框不参与布局（尺寸仍是 48×48）。
-        final Finder boxFinder = find.descendant(
+        // 房间专用渐变与前景描边都只参与绘制，不能挤占触摸区域。
+        final outer = tester.widget<DecoratedBox>(find.descendant(
           of: find.byWidget(skin),
-          matching: find.byType(Container),
-        );
-        expect(boxFinder, findsOneWidget,
-            reason: '按钮皮肤必须渲染出带 decoration 的 Container');
-        final Container box = tester.widget<Container>(boxFinder);
-        final BoxDecoration d = box.decoration! as BoxDecoration;
-        expect(d.color, skin.enabled ? Palette.surface2 : Palette.surface2.withValues(alpha: 0.45),
-            reason: '按钮底色不是控件口径的 surface2');
-        final BoxDecoration edge = box.foregroundDecoration! as BoxDecoration;
-        final Border border = edge.border! as Border;
-        expect(border.top.color, Palette.border, reason: '按钮描边色与面板不一致');
+          matching: find.byWidgetPredicate((w) =>
+              w is DecoratedBox && w.child is DecoratedBox &&
+              identical((w.child! as DecoratedBox).child, skin.child)),
+        ));
+        expect(outer.position, DecorationPosition.background);
+        final d = outer.decoration as BoxDecoration;
+        final gradient = d.gradient! as LinearGradient;
+        expect(gradient.colors, skin.enabled
+            ? skin.prominent
+                ? [Color.lerp(const Color(0xff88e2c6), Colors.white, .22)!,
+                   const Color(0xff88e2c6), const Color(0xff55b299)]
+                : [Color.lerp(const Color(0xff1a3a37), const Color(0xff23534a), .4)!,
+                   const Color(0xff1a3a37), const Color(0xff102625)]
+            : [const Color(0xff0a1e1e), const Color(0xff102625)]);
+        final inner = outer.child! as DecoratedBox;
+        expect(inner.position, DecorationPosition.foreground);
+        final edge = inner.decoration as BoxDecoration;
+        final border = edge.border! as Border;
+        expect(border.top.color, !skin.enabled
+            ? const Color(0xff3f6259).withValues(alpha: .35)
+            : skin.prominent ? const Color(0xffe4f2ea).withValues(alpha: .65)
+                             : const Color(0xff3f6259));
         expect(border.top.width, 1);
-        expect(d.borderRadius, BorderRadius.circular(Radii.md),
-            reason: '按钮圆角与面板不一致');
+        expect(d.borderRadius, BorderRadius.circular(8));
+        expect(edge.borderRadius, d.borderRadius);
         checked += 1;
       }
       expect(checked, greaterThanOrEqualTo(10),

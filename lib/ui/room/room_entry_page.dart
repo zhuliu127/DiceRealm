@@ -24,7 +24,6 @@ import 'package:flutter/services.dart' show Clipboard, ClipboardData;
 
 import '../../domain/room_ports.dart' show RoomSaveStore;
 import '../../domain/js_compat.dart' show jsParseInt;
-import '../../theme.dart' show AppBackground, Palette;
 import '../../domain/room_types.dart' show RoomRole;
 import 'room_boot.dart'
     show
@@ -44,7 +43,7 @@ import '../../repo/room_notes_store.dart' show MemoryNotesStorage, RoomNotesStor
 import '../../repo/room_save_store.dart' show RoomSaveStoreMutable;
 import '../../net/lan_discovery.dart' show RoomAnnounce, LanDiscoverer;
 import '../../net/room_endpoint.dart';
-import '../art.dart';
+import 'room_finish.dart';
 import '../../repo/room_state_writer.dart' show CharacterRepoRoomCardSink;
 import '../../repo/repo_scope.dart' show AppRoutes, RepoScope, SettingsScope;
 import '../../net/cloud_room.dart' show isCloudBase, normalizeCloudBase;
@@ -808,8 +807,12 @@ class _RoomEntryPageState extends State<RoomEntryPage> {
   // ----------------------------------------------------------
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) =>
+      (_dnd ? RoomFinish.adventure : RoomFinish.investigation).scope(context, _roomEntry);
+
+  Widget _roomEntry(BuildContext context) {
     final theme = Theme.of(context);
+    final finish = RoomFinish.of(context)!;
     return Scaffold(
       backgroundColor: Colors.transparent,
       appBar: AppBar(
@@ -817,11 +820,11 @@ class _RoomEntryPageState extends State<RoomEntryPage> {
         // ★ 不用透明：这个 AppBar 在 `AppBackground` **外面**，透明时透出的是
         //   Scaffold 之外的东西 —— 亮色皮肤下就是一条黑栏，而且要等背景图
         //   解码完才「变好」，表现为延迟闪黑。直接用皮肤底色，同步、跟肤。
-        backgroundColor: Palette.bg,
+        backgroundColor: finish.night,
         elevation: 0,
       ),
-      body: AppBackground(
-        child: SafeArea(
+      body: finish.backdrop(
+        SafeArea(
           top: false,
           child: ListView(
             key: RoomEntryKeys.root,
@@ -840,10 +843,7 @@ class _RoomEntryPageState extends State<RoomEntryPage> {
                 child: SizedBox(
                   height: 48,
                   width: double.infinity,
-                  child: _dnd?Image.asset('assets/images/dnd/dnd_room_entry_3x1.webp',fit:BoxFit.cover):ArtImage(
-                    Art.roomEntryHeaderFor(Palette.brightness),
-                    fit: BoxFit.cover,
-                  ),
+                  child: finish.heading(),
                 ),
               ),
               const SizedBox(height: 8),
@@ -927,6 +927,7 @@ class _RoomEntryPageState extends State<RoomEntryPage> {
             children: <Widget>[
               RoomTap(
                 key: RoomEntryKeys.createSubmit,
+                prominent: true,
                 icon: Icons.meeting_room_outlined,
                 label: '开局域网房间',
                 hint: '局域网房间：同 WiFi 的同伴可搜到并加入',
@@ -1102,6 +1103,7 @@ class _RoomEntryPageState extends State<RoomEntryPage> {
                 if(_dnd)FilterChip(label:const Text('旁观'),selected:_watch,onSelected:(v)=>setState(()=>_watch=v)),
                 RoomTap(
                   key: RoomEntryKeys.joinSubmit,
+                  prominent: true,
                   icon: Icons.login,
                   label: '加入',
                   hint: '地址留空使用设置中的公网中继',
@@ -1509,6 +1511,12 @@ class _RoomShellState extends State<_RoomShell> {
 
   @override
   Widget build(BuildContext context) {
+    final finish = widget.session.state['dnd'] == null
+        ? RoomFinish.investigation : RoomFinish.adventure;
+    return finish.scope(context, _roomShell);
+  }
+
+  Widget _roomShell(BuildContext context) {
     final theme = Theme.of(context);
     final dnd = widget.session.state['dnd'] != null;
     return Scaffold(

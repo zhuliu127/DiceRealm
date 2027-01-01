@@ -23,8 +23,7 @@
 import 'package:flutter/material.dart';
 
 import '../../domain/room_types.dart';
-import '../../theme.dart' show Palette;
-import '../art.dart';
+import 'room_finish.dart';
 import 'room_event_banner_watcher.dart' show RoomEventBannerWatcher;
 import 'room_keys.dart';
 import 'room_optoast_watcher.dart' show RoomOptoastWatcher;
@@ -389,7 +388,11 @@ class _RoomGamePageState extends State<RoomGamePage> {
   }
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) =>
+      RoomFinish.investigation.scope(context, _roomGame);
+
+  Widget _roomGame(BuildContext context) {
+    const finish = RoomFinish.investigation;
     final scope = RoomScope.of(context);
     // 未注入时以会话为准（生产路径）；注入值优先（夹具 / 跨骨架对比用例）。
     final role = widget.role ?? scope.session.role;
@@ -498,8 +501,10 @@ class _RoomGamePageState extends State<RoomGamePage> {
           fit: StackFit.expand,
           children: <Widget>[
             Positioned.fill(
-              child: ArtImage(
-                Art.gameBgFor(Palette.brightness, landscape: landscape),
+              child: Image.asset(
+                finish.art('game_bg_9x16'),
+                alignment: landscape ? const Alignment(0, -.3) : Alignment.center,
+                excludeFromSemantics: true,
                 fit: BoxFit.cover,
               ),
             ),
@@ -510,9 +515,9 @@ class _RoomGamePageState extends State<RoomGamePage> {
                     begin: Alignment.topCenter,
                     end: Alignment.bottomCenter,
                     colors: <Color>[
-                      Palette.bg.withValues(alpha: 0.62),
-                      Palette.bg.withValues(alpha: 0.30),
-                      Palette.bg.withValues(alpha: 0.66),
+                      finish.night.withValues(alpha: .35),
+                      finish.night.withValues(alpha: .27),
+                      finish.night.withValues(alpha: .67),
                     ],
                     stops: const <double>[0, 0.45, 1],
                   ),

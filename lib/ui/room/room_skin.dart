@@ -31,6 +31,7 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 
 import '../../skin.dart';
+import 'room_finish.dart';
 import '../art.dart';
 import '../skin_geom.dart';
 
@@ -78,7 +79,13 @@ class RoomChrome {
       ];
 
   /// 按当前皮肤取墨色组。
-  static RoomChrome of() {
+  static RoomChrome of([BuildContext? context]) {
+    final finish = context == null ? null : RoomFinish.of(context);
+    if (finish != null) {
+      return RoomChrome._(scrim: finish.night, chip: finish.well,
+        chipEdge: finish.line, ink: finish.ink, emphasis: finish.metal,
+        shade: Colors.black, imageOpacity: 0);
+    }
     switch (SkinRuntime.skin) {
       case AppSkin.classic:
         return SkinRuntime.isDark ? _classicDark : _classicLight;
@@ -202,6 +209,10 @@ class RoomTexture extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final finish = RoomFinish.of(context);
+    if (finish != null) {
+      return DecoratedBox(decoration: finish.bar.copyWith(borderRadius: borderRadius), child: child);
+    }
     if (SkinRuntime.skin == AppSkin.classic) {
       // ★ 经典皮肤走 `artDecoration`：与 2.50.1 逐字一致（含 illustration 的
       //   双色调与 decor 槽位返回 null 的老口径），本类不做任何改动。
@@ -279,8 +290,9 @@ Widget roomThemedTexture(
   RoomBarKind kind,
   Widget child, {
   BorderRadius? borderRadius,
+  RoomFinish? finish,
 }) {
-  if (SkinRuntime.skin == AppSkin.classic) return child;
+  if (finish != null || SkinRuntime.skin == AppSkin.classic) return child;
   final AppPalette p = SkinRuntime.palette;
   final bool dark = p.brightness == Brightness.dark;
   return DecoratedBox(

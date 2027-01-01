@@ -14,6 +14,8 @@
 
 import 'package:flutter/material.dart';
 
+import '../room_finish.dart';
+
 import '../../../domain/js_compat.dart' show asList, asMap;
 import '../../../theme.dart' show Palette, Radii;
 import '../../art.dart';
@@ -221,10 +223,12 @@ class GpKpPlayers extends StatelessWidget {
       child: DecoratedBox(
         decoration: BoxDecoration(
           // ★ 2.51.4：主题皮肤改画矢量底纹，经典皮肤仍贴原图。
-          image: roomClassicImage(Art.seatCard, Palette.isDark ? 0.30 : 0.15),
+          color: RoomFinish.of(context)?.well,
+          image: RoomFinish.of(context) != null ? null : roomClassicImage(Art.seatCard, Palette.isDark ? 0.30 : 0.15),
         ),
         child: roomThemedTexture(
           RoomBarKind.seat,
+          finish: RoomFinish.of(context),
           // ★ 2.51.5：席位卡的 Card 圆角 = Radii.md，纹样要收在圆角以内。
           borderRadius: BorderRadius.circular(Radii.md),
           Padding(

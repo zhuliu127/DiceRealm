@@ -50,26 +50,35 @@ extension _RoomLayout on _TableState {
     return Padding(
       padding: const EdgeInsets.all(3),
       child: Material(
-        color: hot ? _gold : const Color(0xff253648),
+        color: hot ? _gold : RoomFinish.adventure.raised,
         borderRadius: BorderRadius.circular(12),
-        child: InkWell(
-          key: Key(item.key),
-          borderRadius: BorderRadius.circular(12),
-          onTap: item.tap,
-          child: Padding(
-            padding: const EdgeInsets.all(6),
-            child: Center(
-              child: FittedBox(
-                fit: BoxFit.scaleDown,
-                child: horizontal
-                    ? Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [glyph, const SizedBox(width: 6), label],
-                      )
-                    : Column(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [glyph, const SizedBox(height: 5), label],
-                      ),
+        child: Ink(
+          decoration: RoomFinish.adventure.button(
+            hot: hot, enabled: item.tap != null, radius: 12),
+          child: DecoratedBox(
+            position: DecorationPosition.foreground,
+            decoration: RoomFinish.adventure.buttonEdge(
+              hot: hot, enabled: item.tap != null, radius: 12),
+            child: InkWell(
+              key: Key(item.key),
+              borderRadius: BorderRadius.circular(12),
+              onTap: item.tap,
+              child: Padding(
+                padding: const EdgeInsets.all(6),
+                child: Center(
+                  child: FittedBox(
+                    fit: BoxFit.scaleDown,
+                    child: horizontal
+                        ? Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [glyph, const SizedBox(width: 6), label],
+                          )
+                        : Column(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [glyph, const SizedBox(height: 5), label],
+                          ),
+                  ),
+                ),
               ),
             ),
           ),
@@ -114,7 +123,10 @@ extension _RoomLayout on _TableState {
     color: _panel,
     borderRadius: BorderRadius.circular(14),
     clipBehavior: Clip.antiAlias,
-    child: child,
+    child: CustomPaint(
+      painter: const RoomEtching(RoomFinish.adventure),
+      child: Material(type: MaterialType.transparency, child: child),
+    ),
   );
   Widget _mapTile(BuildContext ctx) {
     final sc = asMap(current.state['scene']);
@@ -144,15 +156,7 @@ extension _RoomLayout on _TableState {
             if (hasMap)
               preview
             else
-              const DecoratedBox(
-                decoration: BoxDecoration(
-                  gradient: LinearGradient(
-                    colors: [Color(0xff263d4b), Color(0xff16222e)],
-                    begin: Alignment.topLeft,
-                    end: Alignment.bottomRight,
-                  ),
-                ),
-              ),
+              IgnorePointer(child: RoomFinish.adventure.emptyScene),
             if (!hasMap)
               Center(
                 child: Padding(
@@ -183,7 +187,7 @@ extension _RoomLayout on _TableState {
                   horizontal: 12,
                   vertical: 7,
                 ),
-                color: Colors.black45,
+                color: const Color(0xa61a0e15),
                 child: Row(
                   children: [
                     Expanded(
@@ -389,7 +393,7 @@ extension _RoomLayout on _TableState {
                           vertical: 3,
                         ),
                         decoration: BoxDecoration(
-                          color: mine ? const Color(0xff253e4b) : null,
+                          color: mine ? const Color(0xff50272b) : null,
                           border: const Border(
                             top: BorderSide(color: Colors.white10),
                           ),

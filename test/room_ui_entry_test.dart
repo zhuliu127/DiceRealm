@@ -841,8 +841,8 @@ void _gateGroup() {
           expect(src.contains('RoomHost('), isFalse,
               reason: '$rel 不许自己 new 权威端（应走 room_boot 的装配）');
         }
-        // 权威快照赋值（形如 state[...] = ）零出现
-        expect(RegExp(r'state\s*\[[^\]]+\]\s*=').hasMatch(src), isFalse,
+        // 禁止写入权威快照，允许用 == 比较规则类型。
+        expect(RegExp(r'state\s*\[[^\]]+\]\s*(?:\?\?=|=(?!=))').hasMatch(src), isFalse,
             reason: '$rel 出现权威快照赋值');
         // 注释里不许出现框架 / IO 库的导入字面量（机械门禁是朴素 grep）
         for (final line in src.split('\n')) {
