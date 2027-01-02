@@ -949,7 +949,7 @@ class _RoomEntryPageState extends State<RoomEntryPage> {
                   key: RoomEntryKeys.cloudSetupHint,
                   icon: Icons.settings_ethernet,
                   label: '去设置公网地址',
-                  hint: '公网开房要先在设置里填中继地址（例如 https://relay.example.com/room）',
+                  hint: '公网开房要先在设置里填中继地址（例如 https://share.example.com/room）',
                   minSize: const Size(148, 40),
                   onTap: () => Navigator.of(context).pushNamed(AppRoutes.settings),
                 ),

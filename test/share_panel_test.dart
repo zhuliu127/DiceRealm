@@ -53,7 +53,7 @@ void main() {
     expect(api.createCalls, 0, reason: '未配置时绝不能发请求');
   });
 
-  testWidgets('已配置：创建分享 → 链接与口令都显示，记录落本机', (tester) async {
+  testWidgets('已配置：创建分享 → 链接显示且口令隐藏，记录落本机', (tester) async {
     final api = FakeShareApi();
     final store = await newMemoryShareStore();
     final share = ShareService(client: api, store: store);
@@ -75,11 +75,8 @@ void main() {
       find.textContaining('https://share.example.com/c/sh_1'),
       findsWidgets,
     );
-    // 口令要露出来（旧版提示「建议记下来」）
-    final token = tester.widget<SelectableText>(
-      find.byKey(const Key('share_token')),
-    );
-    expect(token.data, 'tok-abc');
+    expect(find.textContaining('tok-abc'),findsNothing);
+    expect(store.forCard('cardX')?.delToken,'tok-abc');
     // 本机记录 + 卡上的 shareId
     expect(store.forCard('cardX')?.id, 'sh_1');
     expect(card.raw['shareId'], 'sh_1');

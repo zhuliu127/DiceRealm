@@ -2,7 +2,7 @@
 // test/support/baseline_paths.dart — 用例里引用「工作区基线快照」的可移植路径
 //
 // 为什么需要：旧用例把基线文件写成绝对路径
-// `C:/Users/<本机用户名>/WorkBuddy/.../_p20_progress/...`，
+// `example-workspace/.../_p20_progress/...`，
 // 换一台机器、换一个盘符（本工作区实际在 D:）就必然读不到 →
 // 「前置」断言直接失败，而失败原因跟产品代码毫无关系。
 //

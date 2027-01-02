@@ -53,13 +53,13 @@ void main() {
         'tag_name': 'v2.50.0',
         'name': '骰境TRPG v2.50.0',
         'body': '## 更新\n- 检查更新\n- 头像修复',
-        'html_url': 'https://github.com/zhuliu127/DiceRealm/releases/tag/v2.50.0',
+        'html_url': 'https://github.com/example-org/DiceRealm/releases/tag/v2.50.0',
         'prerelease': false,
         'assets': <dynamic>[
           <String, dynamic>{
             'name': 'dice-realm-v2.50.0.apk',
             'browser_download_url':
-                'https://github.com/zhuliu127/DiceRealm/releases/download/v2.50.0/dice-realm-v2.50.0.apk',
+                'https://github.com/example-org/DiceRealm/releases/download/v2.50.0/dice-realm-v2.50.0.apk',
             'size': 72046846,
           },
         ],

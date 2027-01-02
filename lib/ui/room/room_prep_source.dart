@@ -11,7 +11,7 @@ import '../../repo/prep_share_reader.dart';
 
 const _stageImageLimit = 2 * 1024 * 1024;
 
-Future<RoomPrepDraft?> pickRoomPrep() async {
+Future<Uint8List?> pickPackBytes() async {
   final file = await FilePicker.pickFile(
     dialogTitle: '选择雾灯备团包',
     type: FileType.custom,
@@ -19,17 +19,28 @@ Future<RoomPrepDraft?> pickRoomPrep() async {
   );
   if (file == null) return null;
   final limit = file.extension?.toLowerCase() == 'json'
-      ? prepEntryLimit
-      : prepPackLimit + 1024 * 1024;
+      ? 36 * 1024 * 1024
+      : unifiedLimit;
   if ((file.lengthSync() ?? 0) > limit) {
     throw const FormatException('备团包超过文件大小限制');
   }
   final bytes = await readPrepBytes(file.readAsByteStream(), limit);
-  return prepareRoomPrep(await Isolate.run(() => decodePrepPack(bytes)));
+  return bytes;
 }
 
-Future<RoomPrepDraft> downloadRoomPrep(String link) async =>
-    prepareRoomPrep(await loadPrepShare(link));
+Future<RoomPrepDraft?> pickRoomPrep(String key) async {
+  final bytes = await pickPackBytes();
+  return bytes == null ? null : _restoreRoom(bytes, key);
+}
+
+Future<RoomPrepDraft> downloadRoomPrep(String link, String key) async =>
+    _restoreRoom(await downloadPrepBytes(link), key);
+Future<RoomPrepDraft> _restoreRoom(Uint8List bytes, String key) async =>
+    prepareRoomPrep(
+      await Isolate.run(
+        () async => (await UnifiedPrep.parse(bytes).restore(key)).source,
+      ),
+    );
 
 Future<RoomPrepDraft> prepareRoomPrep(PrepSource source) async {
   final assets = <RoomPrepAsset>[];

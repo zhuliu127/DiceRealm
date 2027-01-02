@@ -295,7 +295,7 @@ void main() {
       final String all = _allText(tester);
       for (final String banned in <String>[
         kHostToken, kDeviceId, 'mtoken', 'hostToken', 'deviceId',
-        kBase, '203.0.113.10', 'deploy_key',
+        kBase, '192.0.2.10', 'SSH.pem',
       ]) {
         expect(all.contains(banned), isFalse,
             reason: '弹窗/进度层/横幅不得回显 $banned');

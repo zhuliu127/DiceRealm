@@ -23,6 +23,7 @@
 // ============================================================
 
 import 'dart:convert';
+import 'package:dice_realm/repo/prep_share_reader.dart';
 import 'dart:io';
 
 import 'package:dice_realm/domain/character.dart';
@@ -69,16 +70,19 @@ Future<String> _postAndCapture(Character c) async {
         req,
         200,
         <String, Object?>{
-          'id': 'sh_badge',
+          'id': 'aaaaaaaaaaaaaaaaaaaaaaaa',
           'url': 'https://share.example.com/c/sh_badge',
-          'delToken': 'tok_resp_secret',
+          'deleteToken':'b'*24,
         },
       );
-      final client = ShareClient(baseProvider: () => server.base);
+      final client = ShareClient(baseProvider: () => server.shareBase);
       final res = await client.create(c);
-      expect(res.id, 'sh_badge', reason: '真实 HTTP 往返必须成功');
+      expect(res.id, 'aaaaaaaaaaaaaaaaaaaaaaaa', reason: '真实 HTTP 往返必须成功');
       expect(server.requests, hasLength(1));
-      return server.requests.single.body;
+      final sealed=base64Decode(server.requests.single.body);
+      expect(ascii.decode(sealed.sublist(0,4)), 'WDP1');
+      final opened=await PrepShareLink.parse(res.url).open(sealed);
+      return jsonEncode(jsonDecode(utf8.decode(opened)));
     } finally {
       await server.close();
     }
@@ -185,8 +189,7 @@ void main() {
       expect(data['ruleShortName'], 'COC 7th');
       expect(body, contains('"ruleSystemId":"coc7"'));
       expect(body, contains('"ruleShortName":"COC 7th"'));
-      // 顶层仍只有三键（服务端 render_card 收的是 data）。
-      expect(decoded.keys.toSet(), <String>{'name', 'visibility', 'data'});
+      expect(decoded.keys.toSet(), {'format','version','data'});
     });
 
     test('请求体不含 delToken / API Key / settings', () async {
@@ -400,7 +403,7 @@ void main() {
       expect(badge.data, isNot(contains('COC 7th')));
     });
 
-    testWidgets('未分享态文案补「链接会带上当前规则标记」，规则名动态取自卡',
+    testWidgets('未分享态文案补「角色卡加密上传」，规则名动态取自卡',
         (tester) async {
       final share = ShareService(
         client: harness.FakeShareApi(),
@@ -413,7 +416,7 @@ void main() {
       );
 
       expect(find.byKey(const Key('share_unshared')), findsOneWidget);
-      final copy = find.textContaining('链接会带上当前规则标记');
+      final copy = find.textContaining('角色卡加密上传');
       expect(copy, findsOneWidget);
       expect(tester.widget<Text>(copy).data, contains('COC 7th'));
     });

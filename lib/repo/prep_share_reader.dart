@@ -9,7 +9,7 @@ import 'package:cryptography/cryptography.dart';
 import 'prep_pack_reader.dart';
 
 const prepShareLimit = 32 * 1024 * 1024;
-const _shareTimeout = Duration(seconds: 60);
+const _shareTimeout = Duration(seconds: 175);
 final _shareId = RegExp(r'^[A-Za-z0-9_-]{24}$');
 final _shareKey = RegExp(r'^[A-Za-z0-9_-]{43}$');
 
@@ -26,14 +26,16 @@ class PrepShareLink {
         uri.host.isEmpty ||
         uri.authority.contains('@') ||
         uri.hasQuery ||
+        input.trim().contains(RegExp(r'[\\\s]')) ||
+        uri.port < 1 ||
+        uri.port > 65535 ||
         !(uri.scheme == 'https' ||
-            (uri.scheme == 'http' &&
-                uri.host == '203.0.113.10' &&
-                uri.port == 80))) {
-      throw const FormatException('请粘贴完整雾灯分享链接。自定义服务器须使用 HTTPS');
+            (uri.scheme == 'http' && uri.host == '127.0.0.1'))) {
+      throw const FormatException('请粘贴完整的 HTTPS 分享链接');
     }
     final segments = uri.pathSegments;
-    if (segments.length < 2 ||
+    if (segments.length != 3 ||
+        segments.first != "cardshare" ||
         segments[segments.length - 2] != 's' ||
         !_shareId.hasMatch(segments.last) ||
         !_shareKey.hasMatch(uri.fragment) ||
@@ -41,7 +43,7 @@ class PrepShareLink {
           (part) =>
               part.isEmpty || part == '..' || part == '.' || part.contains('/'),
         )) {
-      throw const FormatException('雾灯分享链接不完整，请保留 # 后的密钥');
+      throw const FormatException('请使用 /cardshare/ 分享链接，保留 # 后的密钥');
     }
     final endpoint = uri.removeFragment().replace(
       pathSegments: [
@@ -51,7 +53,11 @@ class PrepShareLink {
         segments.last,
       ],
     );
-    return PrepShareLink._(endpoint, base64Url.decode('${uri.fragment}='));
+    final key = base64Url.decode('${uri.fragment}=');
+    if (base64Url.encode(key) != '${uri.fragment}=') {
+      throw const FormatException('分享密钥无效');
+    }
+    return PrepShareLink._(endpoint, key);
   }
 
   Future<Uint8List> open(Uint8List encrypted) async {
@@ -80,7 +86,7 @@ class PrepShareLink {
   }
 }
 
-Future<PrepSource> loadPrepShare(String input) async {
+Future<Uint8List> downloadPrepBytes(String input) async {
   final link = PrepShareLink.parse(input);
   final client = HttpClient()..connectionTimeout = const Duration(seconds: 12);
   try {
@@ -88,9 +94,7 @@ Future<PrepSource> loadPrepShare(String input) async {
       client,
       link.endpoint,
     ).timeout(_shareTimeout);
-    return await Isolate.run(
-      () async => decodePrepPack(await link.open(encrypted)),
-    );
+    return await Isolate.run(() => link.open(encrypted));
   } on TimeoutException {
     throw const FormatException('读取雾灯分享超时，请检查网络后重试');
   } on SocketException {
@@ -102,7 +106,11 @@ Future<PrepSource> loadPrepShare(String input) async {
   }
 }
 
-Future<Uint8List> _download(HttpClient client, Uri endpoint) async {
+Future<Uint8List> _download(
+  HttpClient client,
+  Uri endpoint, {
+  bool card = false,
+}) async {
   final request = await client.getUrl(endpoint);
   request.followRedirects = false;
   final response = await request.close();
@@ -110,13 +118,63 @@ Future<Uint8List> _download(HttpClient client, Uri endpoint) async {
       response.statusCode == HttpStatus.gone) {
     throw const FormatException('分享已过期、已撤销或不存在');
   }
+  if (response.statusCode == 403) {
+    throw const FormatException('该网络无权访问分享服务，请检查服务器地区限制');
+  }
   if (response.statusCode != HttpStatus.ok) {
-    throw FormatException(
-      '雾灯服务器无法提供备团包（HTTP ${response.statusCode}）',
-    );
+    throw FormatException('雾灯服务器无法提供分享文件（HTTP ${response.statusCode}）');
+  }
+  if (card && response.contentLength > 12 * 1024 * 1024 + 32) {
+    throw const FormatException('角色分享超过 12 MiB');
   }
   if (response.contentLength > prepShareLimit) {
     throw const FormatException('分享包超过 32 MiB');
   }
-  return readPrepBytes(response, prepShareLimit);
+  return readPrepBytes(response, card ? 12 * 1024 * 1024 + 32 : prepShareLimit);
+}
+
+/// Accept only a single Dice Realm card. The existing room/prep loader is unchanged.
+String fogCardDocument(Uint8List bytes) {
+  if (bytes.length > 12 * 1024 * 1024) {
+    throw const FormatException('角色卡超过 12 MiB');
+  }
+  if (bytes.isEmpty || bytes.first == 80) {
+    throw const FormatException('请选择角色链接，备团包请从备团入口导入');
+  }
+  final text = utf8.decode(bytes);
+  final doc = jsonDecode(text);
+  if (doc is! Map || doc['format'] != 'coc7-card' || doc['version'] != 1) {
+    throw const FormatException('请使用单张角色卡的分享链接');
+  }
+  final card = doc['data'];
+  if (card is! Map ||
+      card['characterName'] is! String ||
+      (card['characterName'] as String).trim().isEmpty ||
+      !const {'coc7', 'dnd5e'}.contains(card['ruleSystemId']) ||
+      doc.containsKey('characters')) {
+    throw const FormatException('角色卡内容或规则有误');
+  }
+  return text;
+}
+
+Future<String> loadFogCardShare(String input) async {
+  final link = PrepShareLink.parse(input);
+
+  final client = HttpClient()..connectionTimeout = const Duration(seconds: 12);
+  try {
+    final data = await _download(
+      client,
+      link.endpoint,
+      card: true,
+    ).timeout(_shareTimeout);
+    return await Isolate.run(
+      () async => fogCardDocument(await link.open(data)),
+    );
+  } on TimeoutException {
+    throw const FormatException('下载超时，请重试');
+  } on SocketException {
+    throw const FormatException('无法连接分享服务');
+  } finally {
+    client.close(force: true);
+  }
 }

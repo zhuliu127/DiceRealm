@@ -55,13 +55,14 @@ class FakeServer {
   int get port => _server.port;
 
   /// OpenAI 风格的 base（不带 /chat/completions）
+  String get shareBase=>'http://127.0.0.1:$port/cardshare';
   String get base => 'http://127.0.0.1:$port/v1';
 
   Future<void> _serve() async {
     await for (final req in _server) {
       String body = '';
       try {
-        body = await utf8.decoder.bind(req).join();
+        body = req.headers.contentType?.mimeType=='application/octet-stream' ? base64Encode(await req.expand((x)=>x).toList()) : await utf8.decoder.bind(req).join();
       } catch (_) {
         body = '';
       }

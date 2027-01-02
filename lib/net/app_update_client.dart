@@ -60,7 +60,7 @@ class AppUpdateException implements Exception {
 /// 真实实现：打 GitHub 公开仓 API + 流式下载。
 class HttpAppUpdateClient implements AppUpdateClient {
   HttpAppUpdateClient({
-    this.owner = 'zhuliu127',
+    this.owner = 'example-org',
     this.repo = 'DiceRealm',
     this.timeout = const Duration(seconds: 20),
     this.downloadTimeout = const Duration(minutes: 5),

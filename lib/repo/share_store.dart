@@ -99,7 +99,7 @@ class ShareRecord {
   /// 允许打日志的形状：口令已抹掉（新字段不含任何敏感信息，照常带出）
   Map<String, Object?> describe() => <String, Object?>{
     'id': id,
-    'url': url,
+    'url': url.split('#').first,
     'delToken': delToken.isEmpty ? '' : '****',
     'at': at,
     'name': name,
@@ -320,7 +320,23 @@ class ShareService {
   /// 所以这里不区分，语义交给 UI 的按钮文案。
   Future<ShareRecord> create(Character c) async {
     final origin = normalizeShareBase(client.base);
+    final previous = store.forCard(c.id);
+    final replace =
+        client is ShareClient &&
+        previous != null &&
+        previous.url.contains('/cardshare/s/');
+    if (replace && previous.serviceBase != origin) {
+      throw ShareException(ShareErrorKind.unconfigured, '请切回原服务器撤销旧链接，再使用新服务器');
+    }
     final res = await client.create(c);
+    if (replace) {
+      try {
+        await client.remove(previous.id, previous.delToken);
+      } catch (_) {
+        await client.remove(res.id, res.delToken);
+        rethrow;
+      }
+    }
     // ★ P7：与 buildSharePayload 同一口径 —— 先算已开放规则 id，
     //   再用该 id 取简称，避免占位 / 脏 id 让记录与云端载荷打架。
     final rid = RuleRegistry.effectiveId(c.ruleSystemId);
@@ -334,6 +350,10 @@ class ShareService {
       serviceBase: origin,
     );
     await store.put(c.id, rec);
+    if (store.forCard(c.id)?.id != res.id) {
+      await client.remove(res.id, res.delToken);
+      throw ShareException(ShareErrorKind.badResponse, '本机无法保存分享记录，新链接已撤销');
+    }
     c.raw['shareId'] = res.id;
     return rec;
   }

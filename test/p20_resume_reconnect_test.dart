@@ -803,12 +803,12 @@ void main() {
       final String currentEntry =
           File('lib/ui/room/room_entry_page.dart').readAsStringSync();
       expect(
-        currentEntry.contains('https://relay.example.com/room'),
+        currentEntry.contains('https://share.example.com/room'),
         isTrue,
         reason: '「去设置」提示应使用真实中继域名',
       );
       for (final String banned in <String>[
-        '203.0.113.10', 'deploy_key', 'BEGIN RSA PRIVATE KEY',
+        '192.0.2.10', 'SSH.pem', 'BEGIN RSA PRIVATE KEY',
       ]) {
         expect(currentEntry.contains(banned), isFalse,
             reason: 'room_entry_page.dart 不得出现 $banned');
@@ -836,11 +836,8 @@ void main() {
           expect(s.contains('debugPrint'), isFalse,
               reason: '$path 不得 debugPrint');
         }
-        // 公开快照使用 RFC 5737 文档地址 203.0.113.10 作为可配置的中继占位地址，
-        // 它不再是生产部署地址；这里仍禁止出现真实凭据/部署私钥等敏感内容。
-        // 注意：p20Files 包含对默认占位地址做合法用例校验的 cloud_room.dart。
         for (final String banned in <String>[
-          'deploy_key', 'BEGIN RSA PRIVATE KEY',
+          '203.0.113.10', 'deploy_key', 'BEGIN RSA PRIVATE KEY',
         ]) {
           expect(s.contains(banned), isFalse,
               reason: '$path 不得硬编码 $banned');

@@ -47,7 +47,7 @@ void main() {
 
   group('公网中继仍可正常加入', () {
     test('手输 https 中继 → 走公网', () {
-      const String base = 'https://relay.example.com/room';
+      const String base = 'https://share.example.com/room';
       expect(isCloudBase(base), isTrue);
       expect(shouldJoinCloud(base, fromDiscovery: false), isTrue);
     });

@@ -53,14 +53,16 @@ android {
 
     buildTypes {
         release {
-            // 有 key.properties 就用 release 正式签名；否则回退 debug（仅本机调试用，不能上架）
-            signingConfig = if (hasReleaseKeystore) {
-                signingConfigs.getByName("release")
-            } else {
-                throw GradleException(
-                    "缺少 android/key.properties：发布版 APK 必须用正式签名，禁止回退 debug。",
-                )
-            }
+            if (hasReleaseKeystore) signingConfig = signingConfigs.getByName("release")
+        }
+    }
+}
+
+// Allow a clean checkout to build debug without a private key.
+if (!hasReleaseKeystore) {
+    gradle.taskGraph.whenReady {
+        if (allTasks.any { it.project == project && it.name in listOf("assembleRelease", "bundleRelease", "packageRelease") }) {
+            throw GradleException("发布版需要自行配置 android/key.properties 和签名证书")
         }
     }
 }

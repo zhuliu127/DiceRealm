@@ -60,7 +60,7 @@ class _SharePanelState extends State<SharePanel> {
     try {
       // ★ 2.51.9 审计 P2-11：shareId 只改内存不落盘，重启后会丢分享记录。
       final repo = RepoScope.read(context);
-      final rec = await _service.create(widget.card);
+      await _service.create(widget.card);
       final bool saved = await repo.save(widget.card);
       if (!mounted) return;
       if (!saved) {
@@ -70,7 +70,7 @@ class _SharePanelState extends State<SharePanel> {
         );
         return;
       }
-      _toast('分享已生成：${rec.url}');
+      _toast('分享已生成，请复制完整链接');
     } on ShareException catch (e) {
       if (!mounted) return;
       setState(() => _error = e.message);
@@ -150,7 +150,7 @@ class _SharePanelState extends State<SharePanel> {
       builder: (context, _) {
         final rec = service.store.forCard(widget.card.id);
         if (!service.configured) return _configCard();
-        return rec == null ? _createCard() : _linkCard(rec);
+        return rec == null || service.client is ShareClient && !rec.url.contains('/cardshare/s/') ? _createCard() : _linkCard(rec);
       },
     );
   }
@@ -217,11 +217,7 @@ class _SharePanelState extends State<SharePanel> {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: <Widget>[
           Text(
-            rid == 'dnd5e'
-                ? '持有链接的人可查看角色名、玩家名、属性、技能、法术、装备和背景故事。头像、私人笔记及房间记录不会上传。\n规则标记：$ruleName。'
-                : '生成一条只读链接，任何人打开都能看到这张卡（不能修改）。'
-                      '上传的是精简视图 —— 头像、自定义技能描述等大字段不会传。\n'
-                      '链接会带上当前规则标记：$ruleName。',
+            '将完整的 $ruleName 角色卡加密上传，含玩家名、背景、头像、装备和角色状态。拿到链接的人都可查看并导入副本，请只发给可信的人。链接有效期 30 天。',
             style: TextStyle(
               fontSize: 12.5,
               color: Palette.textMute,
@@ -272,7 +268,7 @@ class _SharePanelState extends State<SharePanel> {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: <Widget>[
           Text(
-            '分享链接（任何人可打开，只读）',
+            '角色分享链接 · 可导入副本',
             style: TextStyle(fontSize: 11.5, color: Palette.textMute),
           ),
           const SizedBox(height: 5),
@@ -354,17 +350,7 @@ class _SharePanelState extends State<SharePanel> {
             ],
           ),
           const SizedBox(height: 12),
-          Text(
-            '管理口令（删除该分享时需要，建议记下来）',
-            style: TextStyle(fontSize: 11.5, color: Palette.textMute),
-          ),
-          const SizedBox(height: 4),
-          SelectableText(
-            rec.delToken.isEmpty ? '—' : rec.delToken,
-            key: const Key('share_token'),
-            style: TextStyle(fontSize: 12, color: Palette.goldStr, height: 1.5),
-          ),
-          const SizedBox(height: 4),
+          const Text('删除口令仅保存在本机。更新将生成新链接，并撤销原链接。'),
           Text(
             '生成于 ${_fmtTime(rec.at)}',
             style: TextStyle(fontSize: 11, color: Palette.textMute),

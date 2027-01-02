@@ -5,6 +5,7 @@ import 'dart:typed_data';
 import 'package:archive/archive.dart'
     show ZipDirectory, ZipFileHeader, InputMemoryStream, getCrc32;
 import 'package:crypto/crypto.dart' show sha256;
+import 'package:cryptography/cryptography.dart';
 
 import '../domain/room_prep.dart';
 import '../domain/room_rule_module.dart';
@@ -34,7 +35,8 @@ Future<Uint8List> readPrepBytes(Stream<List<int>> stream, int limit) async {
   return output.takeBytes();
 }
 
-PrepSource decodePrepPack(Uint8List bytes) {
+/// Decode the authenticated, private *inner* file. External files enter via UnifiedPrep only.
+PrepSource decodePrepPack(Uint8List bytes, {String system = RoomModule.coc}) {
   if (bytes.isEmpty || bytes.length > prepPackLimit + 1024 * 1024) {
     throw const FormatException('备团包为空或超过 64 MiB');
   }
@@ -43,10 +45,10 @@ PrepSource decodePrepPack(Uint8List bytes) {
       ByteData.sublistView(bytes, 0, 4).getUint32(0, Endian.little) ==
           0x04034b50;
   final archive = isZip ? _readArchive(bytes) : null;
-  final manifest = _manifest(archive?['prep.json'] ?? bytes);
+  final manifest = _manifest(archive?['prep.json'] ?? bytes, system);
   final namespace = manifest['id'] as String;
   String roomId(String kind, String id) {
-    final hash = sha256.convert(utf8.encode('coc7/$namespace/$kind/$id'));
+    final hash = sha256.convert(utf8.encode('$system/$namespace/$kind/$id'));
     return 'wp${hash.toString().substring(0, 32)}';
   }
 
@@ -122,14 +124,14 @@ PrepSource decodePrepPack(Uint8List bytes) {
     ));
   }
   return (
-    rules: RoomModule.coc,
+    rules: system,
     title: _label(manifest['title'], 120),
     units: units,
     pictures: pictures,
   );
 }
 
-Map<String, dynamic> _manifest(Uint8List bytes) {
+Map<String, dynamic> _manifest(Uint8List bytes, String system) {
   if (bytes.length > prepEntryLimit) {
     throw const FormatException('备团 JSON 超过 16 MiB');
   }
@@ -146,8 +148,8 @@ Map<String, dynamic> _manifest(Uint8List bytes) {
       document['format'] != 'wudeng.prep') {
     throw const FormatException('请选择雾灯手册导出的备团包');
   }
-  if (document['version'] != 1 || document['system'] != RoomModule.coc) {
-    throw const FormatException('此版本支持雾灯 CoC 7 v1 备团包');
+  if (document['version'] != 1 || document['system'] != system) {
+    throw const FormatException('内部资料与模组规则不匹配');
   }
   final items = document['items'];
   if (!_validId(document['id']) ||
@@ -196,7 +198,7 @@ String? _imageMime(Uint8List bytes) {
   return null;
 }
 
-Map<String, Uint8List> _readArchive(Uint8List bytes) {
+Map<String, Uint8List> _readArchive(Uint8List bytes, {bool outer = false}) {
   try {
     final expectedCount = _checkDirectoryBounds(bytes);
     final directory = ZipDirectory()..read(InputMemoryStream(bytes));
@@ -208,7 +210,8 @@ Map<String, Uint8List> _readArchive(Uint8List bytes) {
     for (final entry in directory.fileHeaders) {
       final path = entry.filename;
       final file = entry.file;
-      if ((path != 'prep.json' && !_mediaPath.hasMatch(path)) ||
+      if ((path != 'prep.json' &&
+              (outer ? path != 'keeper.wd' : !_mediaPath.hasMatch(path))) ||
           files.containsKey(path) ||
           entry.diskNumberStart != 0 ||
           file == null ||
@@ -216,12 +219,15 @@ Map<String, Uint8List> _readArchive(Uint8List bytes) {
           ((entry.generalPurposeBitFlag | file.flags) & 1) != 0 ||
           (entry.compressionMethod != 0 && entry.compressionMethod != 8) ||
           entry.uncompressedSize <= 0 ||
-          entry.uncompressedSize > prepEntryLimit) {
+          entry.uncompressedSize >
+              (outer && path == "keeper.wd"
+                  ? 65 * 1024 * 1024
+                  : prepEntryLimit)) {
         throw const FormatException('备团 ZIP 包含无效文件、重复文件或超限条目');
       }
       total += entry.uncompressedSize;
-      if (total > prepPackLimit) {
-        throw const FormatException('备团 ZIP 解压后超过 64 MiB');
+      if (total > (outer ? unifiedLimit : prepPackLimit)) {
+        throw const FormatException('备团 ZIP 解压后超过限制');
       }
       files[path] = _readEntry(entry);
     }
@@ -305,4 +311,165 @@ class _InflateOutput implements Sink<List<int>> {
 
   @override
   void close() {}
+}
+
+const unifiedLimit = 80 * 1024 * 1024;
+const _old = '仅支持带编号和密码的新版备团包，请在新版雾灯中重新导出';
+Uint8List _bytes(String v) => base64Url.decode(base64Url.normalize(v));
+bool _sealed(Uint8List bytes) =>
+    bytes.length > 32 &&
+    ascii.decode(bytes.sublist(0, 4), allowInvalid: true) == 'WDP1';
+
+Future<Uint8List> _open(Uint8List bytes, String key) async {
+  if (!_sealed(bytes)) {
+    throw const FormatException('加密资料已损坏');
+  }
+  final aes = key.length == 43 ? AesGcm.with256bits() : AesGcm.with128bits();
+  final secret = SecretKey(_bytes(key));
+  try {
+    final start = bytes.length - 16;
+    final clear = await aes.decrypt(
+      SecretBox(
+        Uint8List.sublistView(bytes, 16, start),
+        nonce: Uint8List.sublistView(bytes, 4, 16),
+        mac: Mac(Uint8List.sublistView(bytes, start)),
+      ),
+      secretKey: secret,
+    );
+    return clear is Uint8List ? clear : Uint8List.fromList(clear);
+  } on SecretBoxAuthenticationError {
+    throw const FormatException('口令不匹配或资料已损坏');
+  } finally {
+    secret.destroy();
+  }
+}
+
+class UnifiedPrep {
+  UnifiedPrep._(this.raw, this.meta, this._keeper);
+  final Uint8List raw, _keeper;
+  final Map<String, dynamic> meta;
+  String get title => meta['title'];
+  String get system => meta['system'];
+  String get id => meta['id'];
+  bool get zipped => raw.first == 80;
+  List get entries => meta['entries'];
+
+  static UnifiedPrep parse(Uint8List bytes) {
+    if (bytes.isEmpty || bytes.length > unifiedLimit) {
+      throw const FormatException('备团包为空或超过 80 MiB');
+    }
+    final archive = bytes.first == 80 ? _readArchive(bytes, outer: true) : null;
+    if (archive == null && bytes.length > 36 * 1024 * 1024) {
+      throw const FormatException('备团 JSON 过大');
+    }
+    final doc = jsonDecode(utf8.decode(archive?['prep.json'] ?? bytes));
+    if (doc is! Map<String, dynamic> ||
+        doc['format'] != 'wudeng.prep' ||
+        doc['version'] != 2 ||
+        !const {'coc7', 'dnd5e'}.contains(doc['system']) ||
+        doc['id'] is! String ||
+        !RegExp(r'^[\w-]{22}$').hasMatch(doc['id']) ||
+        doc['title'] is! String ||
+        (doc['title'] as String).trim().isEmpty ||
+        doc['title'].length > 160 ||
+        doc['keeper'] is! String ||
+        doc['entries'] is! List ||
+        doc['entries'].length < 1 ||
+        doc['entries'].length > 5000) {
+      throw const FormatException(_old);
+    }
+    final numbers = <String>{};
+    var total = 0;
+    for (final row in doc['entries']) {
+      if (row is! Map ||
+          row['n'] is! String ||
+          !RegExp(r'^\d{3,6}$').hasMatch(row['n']) ||
+          !numbers.add(row['n']) ||
+          row['data'] is! String ||
+          row['data'].length < 44 ||
+          row['data'].length >= 6 * 1024 * 1024 ||
+          !RegExp(r'^V0RQM[Q-Za-f][\w-]+$').hasMatch(row['data'])) {
+        throw const FormatException('条目损坏或编号重复');
+      }
+      total += (row['data'] as String).length;
+    }
+    if (total > 12 * 1024 * 1024) {
+      throw const FormatException('玩家资料过大');
+    }
+    if (archive != null &&
+        (doc['keeper'] != 'keeper.wd' || archive.length != 2)) {
+      throw const FormatException(_old);
+    }
+    final sealed = archive == null
+        ? _bytes(doc['keeper'])
+        : archive['keeper.wd']!;
+    if (!_sealed(sealed)) {
+      throw const FormatException(_old);
+    }
+    doc.remove('keeper');
+    return UnifiedPrep._(bytes, doc, sealed);
+  }
+
+  Future<Map<String, dynamic>> unlock(String code) async {
+    final match = RegExp(r'^(\d{3,6})[#＃]([\w-]{22})$')
+        .firstMatch(code.replaceAll(RegExp(r'\s+'), ''));
+    if (match == null) {
+      throw const FormatException('请粘贴完整编号#密码');
+    }
+    for (final row in entries) {
+      if (row['n'] != match[1]) {
+        continue;
+      }
+      final text = await _open(_bytes(row['data']), match[2]!);
+      final doc = jsonDecode(utf8.decode(text));
+      if (doc is! Map<String, dynamic> ||
+          doc['n'] != match[1] ||
+          doc['id'] != id ||
+          doc['name'] is! String ||
+          !const {'scene', 'clue', 'item', 'quest'}.contains(doc['type'])) {
+        throw const FormatException('资料不匹配');
+      }
+      return doc;
+    }
+    throw const FormatException('没有这个编号');
+  }
+
+  Future<({PrepSource source, Map<String, dynamic> host})> restore(
+    String input,
+  ) async {
+    final key = input.trim();
+    if (!RegExp(r'^[\w-]{43}$').hasMatch(key)) {
+      throw const FormatException('请粘贴 43 位主持人恢复码');
+    }
+    final clear = await _open(_keeper, key);
+    final host = _manifest(
+      clear.first == 80 ? _readArchive(clear)['prep.json']! : clear,
+      system,
+    );
+    if (host['edition'] != id) {
+      throw const FormatException('模组不匹配');
+    }
+    final numbers = {for (final row in entries) row['n']};
+    final pins = <String>{};
+    for (final item in host['items']) {
+      if (item is! Map) {
+        throw const FormatException('主持人资料损坏');
+      }
+      if (item['privateOnly'] == true ||
+          item['referenceOnly'] == true ||
+          !const {'scene', 'clue', 'item', 'quest'}.contains(item['type'])) {
+        continue;
+      }
+      if (!numbers.remove(item['ticket']) ||
+          item['pin'] is! String ||
+          !RegExp(r'^[\w-]{22}$').hasMatch(item['pin']) ||
+          !pins.add(item['pin'])) {
+        throw const FormatException(_old);
+      }
+    }
+    if (numbers.isNotEmpty) {
+      throw const FormatException(_old);
+    }
+    return (source: decodePrepPack(clear, system: system), host: host);
+  }
 }

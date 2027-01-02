@@ -114,7 +114,7 @@ void main() {
       expect(b.aiBase, 'https://api.example.com/v1');
       expect(b.aiModel, 'my-model');
       expect(b.aiKey, 'sk-abcdefghijklmnop');
-      expect(b.shareBase, 'https://share.example.com');
+      expect(b.shareBase, 'https://share.example.com/cardshare');
       expect(b.roomBase, 'https://room.example.com');
       expect(b.skillCap, 85);
       expect(b.autoSave, isFalse);
@@ -149,7 +149,7 @@ void main() {
         ..shareBase = ' https://a.example.com ';
       await repo.save();
       expect(repo.aiBase, 'https://api.deepseek.com/v1');
-      expect(repo.shareBase, 'https://a.example.com');
+      expect(repo.shareBase, 'https://a.example.com/cardshare');
     });
 
     test('skillCap 被夹在 1-99', () async {

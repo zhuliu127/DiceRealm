@@ -7,18 +7,12 @@ import 'package:dice_realm/net/share_client.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
-  test('裸 IP 共用 /coc，保留自定义服务前缀，拒绝误填查询串或口令', () {
-    expect(
-      normalizeShareBase('203.0.113.10/coc/'),
-      'http://203.0.113.10/coc',
-    );
-    expect(normalizeShareBase('203.0.113.10'), 'http://203.0.113.10/coc');
-    expect(
-      normalizeShareBase('https://example.org/game///'),
-      'https://example.org/game',
-    );
-    expect(looksValidShareBase('https://name:pass@example.org/coc'), false);
-    expect(looksValidShareBase('https://example.org/coc?x=1'), false);
+  test('统一服务只允许 HTTPS 和 cardshare 路径，旧路径仅迁移设置',(){
+    expect(normalizeShareBase('https://example.org/'),'https://example.org/cardshare');
+    expect(migrateShareBase('https://example.org/coc/'),'https://example.org/cardshare');
+    for(final addr in ['https://example.org/coc','https://example.org/wudeng','https://name:pass@example.org/cardshare','https://example.org/cardshare?x=1','http://example.org/cardshare']){
+      expect(looksValidShareBase(addr),false);
+    }
   });
   test('D&D 分享法术、装备、全部六维与豁免，过滤本机标志和笔记，保留零 HP', () async {
     final c = generateOneDnd5e(

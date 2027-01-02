@@ -616,13 +616,13 @@ class _SettingsPageState extends State<SettingsPage> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: <Widget>[
-          FieldLabel('分享服务地址', hint: 'CoC 7 与 D&D 5E 共用，留空不上传'),
+          FieldLabel('分享服务地址', hint: '角色卡与备团包共用，留空不上传'),
           TextField(
             key: const Key('settings_share_base'),
             controller: _shareBase,
             keyboardType: TextInputType.url,
             decoration: const InputDecoration(
-              hintText: '203.0.113.10/coc 或 https://域名/coc',
+              hintText: 'https://share.example.com/cardshare',
             ),
           ),
           const SizedBox(height: 6),
@@ -653,12 +653,12 @@ class _SettingsPageState extends State<SettingsPage> {
             onPressed: () async {
               final share = normalizeShareBase(_shareBase.text);
               if (share.isNotEmpty && !looksValidShareBase(share)) {
-                _toast('请填写有效的分享地址，例如 203.0.113.10/coc');
+                _toast('请填写以 /cardshare 结尾的 HTTPS 服务地址');
                 return;
               }
               var room = _roomBase.text.trim();
-              if (RegExp(r'^203\.0\.113\.10(?:/room)?/?$').hasMatch(room)) {
-                room = 'http://203.0.113.10/room';
+              if (RegExp(r'^192\.0\.2\.10(?:/room)?/?$').hasMatch(room)) {
+                room = 'http://192.0.2.10/room';
               }
               if (room.isNotEmpty && !_looksLikeUrl(room)) {
                 _toast('跑团地址需要以 http:// 或 https:// 开头', error: true);

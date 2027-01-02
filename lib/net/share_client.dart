@@ -1,25 +1,12 @@
-// ============================================================
-// share_client.dart — 角色卡云分享的 HTTP 客户端
-// 对应 `core/share.js` 的 create() / remove() / buildPayload()
-//
-// 后端接口约定（路由 / 响应与旧版逐字一致；data 内字段自 P7 起带规则标记）：
-//   POST {base}/api/cards            body {name, visibility, data}
-//                                    →  {id, url, delToken}
-//   POST {base}/api/cards/<id>/del   body {token}
-//                                    →  2xx 即成功
-//
-// 🔒 `delToken` 是「删除口令」：**只落本机**，不上传、不进导出、不进日志。
-//    它出现在响应体里一次，之后只由 `ShareStore` 保管。
-//
-// ⚠️ 未配置 `shareBase` 时**不发请求**，直接抛 `unconfigured` —— 界面据此
-//    引导去设置页，而不是让用户看到一个莫名其妙的网络错误。
-//
-// ★ P7 收尾（用户明确要求「云分享链接带规则徽标」）：生产载荷的 `data`
-//   层新增 `ruleSystemId` / `ruleShortName`，这是**有意偏离旧版** wire
-//   契约（`core/share.js#buildPayload` 没有这两个字段）。P3 冻结逐字节
-//   预言机仍验旧版契约，靠 [legacySharePayloadForOracle] 开关隔离，
-//   套路与上一批 `lib/domain/ai_caps.dart#legacyAttrCapForOracle` 一致。
-// ============================================================
+// Common /cardshare service. Encryption keys are only included in the URL fragment.
+import 'dart:async';
+import 'dart:io';
+import 'dart:isolate';
+import 'dart:typed_data';
+
+import 'package:cryptography/cryptography.dart';
+
+import '../repo/card_transfer.dart';
 
 import 'dart:convert';
 
@@ -29,7 +16,7 @@ import '../domain/character.dart';
 import '../domain/js_compat.dart';
 import '../domain/rule_registry.dart';
 import '../domain/secret_mask.dart';
-import 'http_io.dart';
+
 import 'dnd_share.dart';
 
 /// 分享失败的分类
@@ -72,39 +59,46 @@ class ShareCreateResult {
 }
 
 /// 服务地址规范化（去掉尾部斜杠）
+const defaultShareBase = String.fromEnvironment('CARDSHARE_URL');
 String normalizeShareBase(String u) {
-  var s = u.trim().replaceAll(RegExp(r'/+$'), '');
-  if (RegExp(r'^(?:\d{1,3}\.){3}\d{1,3}(?::\d+)?(?:/coc)?$').hasMatch(s)) {
-    s = 'http://$s';
+  final s = u.trim().replaceAll(RegExp(r'/+$'), '');
+  if (s.isEmpty) {
+    return '';
   }
   final uri = Uri.tryParse(s);
-  if (uri != null &&
-      uri.host == '203.0.113.10' &&
-      uri.path.isEmpty &&
-      !uri.hasQuery &&
-      !uri.hasFragment) {
-    return '$s/coc';
+  if (uri != null && uri.host.isNotEmpty && uri.path.isEmpty) {
+    return '$s/cardshare';
   }
   return s;
 }
 
-/// 地址看起来可用（设置页即时校验用；与旧版 `looksValid` 同口径）
+String migrateShareBase(String u) {
+  final s = normalizeShareBase(u);
+  final old = RegExp(r'/(?:coc|coc/fog|wudeng)$');
+  if (old.hasMatch(s)) {
+    final next = s.replaceFirst(old, '/cardshare');
+    return looksValidShareBase(next) ? next : '';
+  }
+  return s;
+}
+
 bool looksValidShareBase(String u) {
   final s = normalizeShareBase(u);
   final uri = Uri.tryParse(s);
   return uri != null &&
-      ['http', 'https'].contains(uri.scheme) &&
       uri.host.isNotEmpty &&
-      uri.userInfo.isEmpty &&
+      uri.path == '/cardshare' &&
+      (uri.scheme == 'https' ||
+          uri.scheme == 'http' && uri.host == '127.0.0.1') &&
+      !uri.authority.contains('@') &&
       !uri.hasQuery &&
       !uri.hasFragment &&
-      !s.contains(RegExp(r'\s')) &&
-      !s.contains('\\') &&
       uri.port > 0 &&
-      uri.port <= 65535;
+      uri.port <= 65535 &&
+      !s.contains(RegExp(r'[\\\s]')) &&
+      s == '${uri.origin}/cardshare';
 }
 
-/// 头像体积大（data URL 可能几百 KB），且服务端不展示，剔除后再上传
 Map<String, Object?> _slimSkill(Map<String, Object?> s) => <String, Object?>{
   'name': s['name'],
   'total': s['total'],
@@ -114,26 +108,10 @@ Map<String, Object?> _slimSkill(Map<String, Object?> s) => <String, Object?>{
   'growth': s['growth'],
 };
 
-/// 旧版 wire 契约隔离开关（默认 **false** = 生产真发规则字段）。
-///
-/// P7 用户要求「云分享链接带规则徽标」，生产载荷的 `data` 层新增
-/// `ruleSystemId` / `ruleShortName` —— 这是一次**有意偏离旧版** wire 契约。
-/// 但 `test/qa_p3_h2_h3_test.dart` 与 `test/qa_p3_final_gate_test.dart`
-/// 的冻结 fixture 抓自旧版 `core/share.js#buildPayload`，做的是逐字节比对，
-/// 职责是证明「移植 == 旧版」，断言与 fixture 都不许动。故沿用上一批
-/// `legacyAttrCapForOracle` 的「生产 / 预言机双路径」套路：开关只作用在
-/// [ShareClient.create] 实际调用的**同一个** [buildSharePayload] 上，
-/// 探针在 setUp 置 true 即逐字节回到旧版，生产与全部其它测试保持 false。
-///
-/// ⚠️ 绝不另写一个 `buildSharePayloadLegacy` 专供测试 —— 那会把预言机
-/// 变成「测一个没人调用的死函数」，wire 级验证由
-/// `test/p7_share_badge_test.dart` 打真实 FakeServer 补上。
+/// 保留历史离线预览基准，与上传协议隔离。
 bool legacySharePayloadForOracle = false;
 
-/// 上传用的请求体（`share.js#buildPayload` + P7 规则标记）
-///
-/// ⚠️ 这是**精简视图**，不是完整存档：目的是让对方能看、不能改。
-///    完整卡仍在本机，导出/导入走另一条路径（[card_transfer]）。
+/// 历史卡片预览格式，仅供迁移测试。
 Map<String, Object?> buildSharePayload(Character c, {int? sharedAt}) {
   if (!legacySharePayloadForOracle && c.ruleSystemId == 'dnd5e') {
     return dndSharePayload(c, sharedAt ?? nowMillis());
@@ -210,101 +188,172 @@ abstract class ShareApi {
   Future<void> remove(String shareId, String token);
 }
 
-/// 云分享 HTTP 客户端
-class ShareClient implements ShareApi {
-  ShareClient({
-    required String Function() baseProvider,
-    this.timeout = const Duration(seconds: 30),
-  }) : _base = baseProvider;
-
-  final String Function() _base;
-  final Duration timeout;
-
-  @override
-  String get base => normalizeShareBase(_base());
-
-  @override
-  bool get configured => base.isNotEmpty;
-
-  /// 创建分享。成功后**只返回** id/url/delToken，不碰本地存储
-  /// （落盘由 `ShareStore` 负责，职责分开才好测）。
-  @override
-  Future<ShareCreateResult> create(Character c) async {
-    final b = base;
-    if (b.isEmpty) {
-      throw ShareException(ShareErrorKind.unconfigured, '还没配置分享服务地址');
-    }
-    if (!looksValidShareBase(b)) {
-      throw ShareException(ShareErrorKind.unconfigured, '请核对分享服务地址');
-    }
-    final body = jsonEncode(buildSharePayload(c));
-    final res = await httpRequest(
-      '$b/api/cards',
-      'POST',
-      <String, String>{'Content-Type': 'application/json'},
-      body,
-      timeout: timeout,
-    );
-    if (res.error != null) {
-      throw ShareException(
-        ShareErrorKind.unreachable,
-        maskSecrets('无法连接分享服务：${res.error}'),
-      );
-    }
-    if (!res.ok) {
-      final body = res.body.length > 140
-          ? res.body.substring(0, 140)
-          : res.body;
-      throw ShareException(
-        ShareErrorKind.http,
-        maskSecrets('服务器返回 ${res.status}：$body'),
-      );
-    }
-    final j = decodeJsonOrNull(res.body);
-    if (j is! Map) {
-      throw ShareException(ShareErrorKind.badResponse, '分享服务返回的内容不是 JSON');
-    }
-    // ⚠️ 必须用 jsTruthy 判空，不能直接 jsStr：`jsStr(null)` 是字符串 'null'，
-    //    会让「服务端少返回一个字段」变成「url 就叫 null」这种鬼结果。
-    String field(Object? v) => jsTruthy(v) ? jsStr(v) : '';
-    final id = field(j['id']);
-    final url = field(j['url']);
-    if (id.isEmpty || url.isEmpty) {
-      throw ShareException(ShareErrorKind.badResponse, '分享服务没有返回 id / url');
-    }
-    return ShareCreateResult(id: id, url: url, delToken: field(j['delToken']));
-  }
-
-  /// 删除分享（需要 delToken）
-  @override
-  Future<void> remove(String shareId, String token) async {
-    final b = base;
-    if (b.isEmpty) {
-      throw ShareException(ShareErrorKind.unconfigured, '还没配置分享服务地址');
-    }
-    final res = await httpRequest(
-      '$b/api/cards/$shareId/del',
-      'POST',
-      <String, String>{'Content-Type': 'application/json'},
-      jsonEncode(<String, Object?>{'token': token}),
-      timeout: timeout,
-    );
-    if (res.error != null) {
-      throw ShareException(
-        ShareErrorKind.unreachable,
-        maskSecrets('无法连接分享服务：${res.error}'),
-      );
-    }
-    if (!res.ok) {
-      throw ShareException(
-        ShareErrorKind.http,
-        maskSecrets('删除失败（${res.status}）'),
-      );
-    }
+Future<({Uint8List bytes, String fragment})> sealShare(Uint8List data) async {
+  final aes = AesGcm.with256bits();
+  final secret = await aes.newSecretKey();
+  try {
+    final box = await aes.encrypt(data, secretKey: secret);
+    final raw =
+        (BytesBuilder(copy: false)
+              ..add(ascii.encode('WDP1'))
+              ..add(box.nonce)
+              ..add(box.cipherText)
+              ..add(box.mac.bytes))
+            .takeBytes();
+    final key = base64Url
+        .encode(await secret.extractBytes())
+        .replaceAll('=', '');
+    return (bytes: raw, fragment: key);
+  } finally {
+    secret.destroy();
   }
 }
 
-/// 让「网络断开」这类异常也带上分类（方便 UI 统一处理）
+class ShareClient implements ShareApi {
+  ShareClient({
+    required String Function() baseProvider,
+    this.timeout = const Duration(seconds: 175),
+  }) : _base = baseProvider;
+  final String Function() _base;
+  final Duration timeout;
+  @override
+  String get base => normalizeShareBase(_base());
+  @override
+  bool get configured => looksValidShareBase(base);
+
+  Future<Map> _call(String url, {Uint8List? body, String? token}) async {
+    final client = HttpClient()
+      ..connectionTimeout = const Duration(seconds: 16);
+    Future<Map> run() async {
+      final req = await client.openUrl(
+        body != null ? 'POST' : 'DELETE',
+        Uri.parse(url),
+      );
+      req.followRedirects = false;
+      if (body != null) {
+        req.headers.contentType = ContentType.binary;
+        req.contentLength = body.length;
+        req.add(body);
+      } else {
+        req.headers.set(HttpHeaders.authorizationHeader, 'Bearer $token');
+      }
+      final res = await req.close();
+      if (token != null && (res.statusCode == 404 || res.statusCode == 410)) {
+        return {};
+      }
+      if (res.statusCode < 200 || res.statusCode >= 300) {
+        throw ShareException(ShareErrorKind.http, switch (res.statusCode) {
+          403 => 'HTTP 403，请核对网络地区或删除口令',
+          413 => '超出服务器大小限制',
+          429 => '上传过于频繁，请稍后再试',
+          _ => '分享服务返回 HTTP ${res.statusCode}',
+        });
+      }
+      if (token != null) {
+        return {};
+      }
+      final buf = BytesBuilder(copy: false);
+      await for (final chunk in res) {
+        if (buf.length + chunk.length > 8192) {
+          throw const FormatException();
+        }
+        buf.add(chunk);
+      }
+      final data = jsonDecode(utf8.decode(buf.takeBytes()));
+      if (data is! Map) {
+        throw const FormatException();
+      }
+      return data;
+    }
+
+    try {
+      return await run().timeout(timeout);
+    } on ShareException {
+      rethrow;
+    } on FormatException {
+      throw ShareException(ShareErrorKind.badResponse, '分享服务响应格式不正确');
+    } catch (_) {
+      throw ShareException(ShareErrorKind.unreachable, '连接分享服务失败，请检查地址和网络');
+    } finally {
+      client.close(force: true);
+    }
+  }
+
+  @override
+  Future<ShareCreateResult> create(Character c) async {
+    if (!configured) {
+      throw ShareException(ShareErrorKind.unconfigured, '请先配置分享服务地址');
+    }
+    final card = Map<String, Object?>.from(c.raw);
+    card['ruleSystemId'] = RuleRegistry.effectiveId(c.ruleSystemId);
+    if (!const {'coc7', 'dnd5e'}.contains(card['ruleSystemId']) ||
+        jsStr(card['characterName'] ?? '').trim().isEmpty ||
+        card['attributes'] is! Map) {
+      throw ShareException(ShareErrorKind.badResponse, '请先补全角色名、规则与属性');
+    }
+    for (final k in const [
+      'userId',
+      'apiKey',
+      'aiKey',
+      'settings',
+      'shareBase',
+      'roomBase',
+      'shareId',
+      'delToken',
+      'deleteToken',
+      'shareUrl',
+      'password',
+      'token',
+      'accessToken',
+      'shareToken',
+    ]) {
+      card.remove(k);
+    }
+    card['ruleShortName'] = RuleRegistry.shortNameOf(
+      card['ruleSystemId'] as String,
+    );
+    final data = utf8.encode(exportCardJson(Character(card)));
+    if (data.length > 12 * 1024 * 1024) {
+      throw ShareException(ShareErrorKind.badResponse, '角色超过 12 MiB，请减少图片');
+    }
+    return upload(data);
+  }
+
+  Future<ShareCreateResult> upload(Uint8List data) async {
+    final server = base;
+    if (!configured) {
+      throw ShareException(ShareErrorKind.unconfigured, '请先设置 HTTPS 分享服务地址');
+    }
+    if (data.length > 32 * 1024 * 1024 - 32) {
+      throw ShareException(ShareErrorKind.badResponse, '云分享上限 32 MiB');
+    }
+    final payload = await Isolate.run(() => sealShare(data));
+    final result = await _call('$server/api/packs', body: payload.bytes);
+    final id = result['id'], token = result['deleteToken'];
+    final valid = RegExp(r'^[a-zA-Z0-9_-]{24}$');
+    if (id is! String ||
+        !valid.hasMatch(id) ||
+        token is! String ||
+        !valid.hasMatch(token)) {
+      throw ShareException(ShareErrorKind.badResponse, '服务器未返回有效的标识和删除口令');
+    }
+    return ShareCreateResult(
+      id: id,
+      url: '$server/s/$id#${payload.fragment}',
+      delToken: token,
+    );
+  }
+
+  @override
+  Future<void> remove(String shareId, String token) async {
+    final check = RegExp(r'^[a-zA-Z0-9_-]{24}$');
+    if (!configured || !check.hasMatch(shareId) || !check.hasMatch(token)) {
+      throw ShareException(ShareErrorKind.unconfigured, '请核对分享地址和删除口令');
+    }
+    await _call('$base/api/packs/$shareId', token: token);
+  }
+}
+
 @visibleForTesting
 ShareException shareErrorFrom(Object e) {
   if (e is ShareException) return e;

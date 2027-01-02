@@ -1,17 +1,7 @@
-// ============================================================
-// share_client_test.dart — 云分享的请求 / 响应形状（本地假服务）
-//
-// 对齐 `core/share.js`：
-//   POST {base}/api/cards            body {name, visibility, data} → {id,url,delToken}
-//   POST {base}/api/cards/<id>/del   body {token}
-//
-// 重点断言：
-//   · 请求体**只有** name / visibility / data（不含 delToken / aiKey / 头像）
-//   · delToken 落到本机记录里，删除时用它；删除成功后本地记录被清
-//   · 未配置 shareBase → **一个请求都不发**，直接 unconfigured
-// ============================================================
-
+// /cardshare uses the same encrypted envelope for CoC and D&D.
 import 'dart:convert';
+
+import 'package:dice_realm/repo/prep_share_reader.dart';
 
 import 'package:dice_realm/domain/character.dart';
 import 'package:dice_realm/net/share_client.dart';
@@ -69,7 +59,7 @@ void main() {
     store = ShareStore(storage: MemoryShareStorage());
     await store.load();
     service = ShareService(
-      client: ShareClient(baseProvider: () => server.base),
+      client: ShareClient(baseProvider: () => server.shareBase),
       store: store,
     );
   });
@@ -79,60 +69,32 @@ void main() {
   });
 
   group('创建分享', () {
-    test('请求形状 {name, visibility, data}；响应落成本机记录', () async {
+    test('完整角色加密后上传，保留技能和头像，密钥不会出现在请求中', () async {
       server.responder = (req, cap) async =>
-          FakeServer.json(req, 200, <String, Object?>{
-            'id': 'sh_1',
-            'url': 'https://share.example.com/c/sh_1',
-            'delToken': 'tok-abcdef',
-          });
-
+          FakeServer.json(req, 201, {'id': 'a' * 24, 'deleteToken': 'b' * 24});
       final c = sampleCard();
       final rec = await service.create(c);
-
-      expect(rec.id, 'sh_1');
-      expect(rec.url, 'https://share.example.com/c/sh_1');
-      expect(rec.delToken, 'tok-abcdef');
-      expect(rec.name, '林晚');
-      expect(c.raw['shareId'], 'sh_1');
-
-      // 本地记录
-      expect(store.forCard('cardA')?.id, 'sh_1');
-      expect(store.forCard('cardA')?.delToken, 'tok-abcdef');
-
-      // 请求
-      expect(server.requests, hasLength(1));
+      expect(rec.id, 'a' * 24);
+      expect(c.raw['shareId'], rec.id);
+      expect(store.forCard('cardA')?.delToken, 'b' * 24);
       final req = server.requests.single;
       expect(req.method, 'POST');
-      expect(req.path, '/v1/api/cards'); // server.base 带 /v1，路径就跟着走
-      final body = req.json;
-      expect(body.keys.toSet(), <String>{'name', 'visibility', 'data'});
-      expect(body['name'], '林晚');
-      expect(body['visibility'], 'link');
-
-      final data = (body['data'] as Map).cast<String, Object?>();
+      expect(req.path, '/cardshare/api/packs');
+      final link = PrepShareLink.parse(rec.url);
+      final raw = base64Decode(req.body);
+      expect(ascii.decode(raw.sublist(0, 4)), 'WDP1');
+      final data = jsonDecode(utf8.decode(await link.open(raw)))['data'];
       expect(data['characterName'], '林晚');
       expect(data['playerName'], '老王');
-      expect(data['attributes'], isA<Map>());
-      expect(data['unitName'], '记者');
-      expect(data['sharedAt'], isA<int>());
-      // 技能是精简视图：只有 6 个键，且没有 desc / key
-      final skills = (data['skills'] as List).cast<Map>();
-      expect(skills, hasLength(1));
-      expect(skills.first.keys.toSet(), <String>{
-        'name',
-        'total',
-        'base',
-        'occ',
-        'int',
-        'growth',
-      });
-      // 头像不上传（体积大、服务端不展示）
-      expect(jsonEncode(body), isNot(contains('AAAABBBBCCCC')));
-      // delToken 绝不出现在请求里
-      expect(jsonEncode(body), isNot(contains('tok-abcdef')));
+      expect(data['ruleSystemId'], 'coc7');
+      expect(data['skills'].first['desc'], isNotEmpty);
+      expect(data['avatar'], contains('AAAABBBBCCCC'));
+      expect(data['shareId'], isNull);
+      expect(
+        rec.describe().toString(),
+        isNot(contains(Uri.parse(rec.url).fragment)),
+      );
     });
-
     test('服务端回 409 → http 错误，带状态码，不写本地记录', () async {
       server.responder = (req, cap) async =>
           FakeServer.text(req, 409, 'conflict');
@@ -174,12 +136,12 @@ void main() {
         fail('应该抛');
       } on ShareException catch (e) {
         expect(e.kind, ShareErrorKind.badResponse);
-        expect(e.message, contains('id / url'));
+        expect(e.message, contains('删除口令'));
       }
     });
 
     test('网络断（服务已关）→ unreachable', () async {
-      final dead = server.base;
+      final dead = server.shareBase;
       await server.close();
       final s2 = ShareService(
         client: ShareClient(baseProvider: () => dead),
@@ -199,9 +161,9 @@ void main() {
     test('用本机 delToken 发删除；成功后本地记录被清', () async {
       server.responder = (req, cap) async =>
           FakeServer.json(req, 200, <String, Object?>{
-            'id': 'sh_1',
+            'id': 'a' * 24,
             'url': 'https://share.example.com/c/sh_1',
-            'delToken': 'tok-abcdef',
+            'deleteToken': 'b' * 24,
           });
       await service.create(sampleCard());
       expect(store.forCard('cardA'), isNotNull);
@@ -211,8 +173,10 @@ void main() {
       await service.remove('cardA');
 
       final del = server.requests.last;
-      expect(del.path, '/v1/api/cards/sh_1/del');
-      expect(del.json['token'], 'tok-abcdef');
+      expect(del.path, '/cardshare/api/packs/' + 'a' * 24);
+      expect(del.method, 'DELETE');
+      expect(del.headers['authorization'], 'Bearer ' + 'b' * 24);
+      expect(del.body, isEmpty);
       expect(store.forCard('cardA'), isNull, reason: '删除后本地记录必须清掉');
     });
 
@@ -220,7 +184,7 @@ void main() {
       server.responder = (req, cap) async => FakeServer.json(
         req,
         200,
-        <String, Object?>{'id': 'sh_1', 'url': 'u', 'delToken': 'tok'},
+        <String, Object?>{'id': 'a' * 24, 'url': 'u', 'deleteToken': 'b' * 24},
       );
       await service.create(sampleCard());
 
@@ -265,7 +229,7 @@ void main() {
       server.responder = (req, cap) async => FakeServer.json(
         req,
         200,
-        <String, Object?>{'id': 'x', 'url': 'u', 'delToken': 't'},
+        <String, Object?>{'id': 'a' * 24, 'deleteToken': 'b' * 24},
       );
       await service.create(sampleCard());
       server.requests.clear();
@@ -279,9 +243,12 @@ void main() {
     });
 
     test('地址规范化 / 有效性判断', () {
-      expect(normalizeShareBase(' https://a.com/coc/// '), 'https://a.com/coc');
-      expect(looksValidShareBase('https://a.com/coc'), isTrue);
-      expect(looksValidShareBase('http://a.com'), isTrue);
+      expect(
+        normalizeShareBase(' https://a.com/cardshare/// '),
+        'https://a.com/cardshare',
+      );
+      expect(looksValidShareBase('https://a.com/cardshare'), isTrue);
+      expect(looksValidShareBase('http://a.com'), isFalse);
       expect(looksValidShareBase('a.com'), isFalse);
       expect(looksValidShareBase(''), isFalse);
     });
@@ -289,28 +256,30 @@ void main() {
 
   group('delToken 只在本机（硬约束）', () {
     test('record.describe() 不含口令原文', () async {
-      server.responder = (req, cap) async =>
-          FakeServer.json(req, 200, <String, Object?>{
-            'id': 'sh_1',
-            'url': 'u',
-            'delToken': 'tok-super-secret',
-          });
+      server.responder = (req, cap) async => FakeServer.json(
+        req,
+        200,
+        <String, Object?>{'id': 'a' * 24, 'url': 'u', 'deleteToken': 'b' * 24},
+      );
       final rec = await service.create(sampleCard());
-      expect(rec.delToken, 'tok-super-secret');
-      expect(jsonEncode(rec.describe()), isNot(contains('tok-super-secret')));
+      expect(rec.delToken, 'b' * 24);
+      expect(jsonEncode(rec.describe()), isNot(contains('b' * 24)));
     });
 
     test('分享请求体里不含 aiKey（设置里的 Key 与分享无关）', () async {
       server.responder = (req, cap) async => FakeServer.json(
         req,
         200,
-        <String, Object?>{'id': 'i', 'url': 'u', 'delToken': 't'},
+        <String, Object?>{'id': 'a' * 24, 'deleteToken': 'b' * 24},
       );
       final c = sampleCard();
       c.raw['aiKey'] = 'sk-should-never-upload';
-      await service.create(c);
+      final rec = await service.create(c);
       expect(
-        jsonEncode(server.requests.single.json),
+        utf8.decode(
+          await PrepShareLink.parse(rec.url)
+              .open(base64Decode(server.requests.single.body)),
+        ),
         isNot(contains('sk-should-never-upload')),
       );
     });

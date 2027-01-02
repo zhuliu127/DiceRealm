@@ -1,4 +1,4 @@
-// 2.51.44：公网地址改 http://203.0.113.10 后，https 握手失败的同址回退。
+// 2.51.44：公网地址改 http://192.0.2.10 后，https 握手失败的同址回退。
 import 'package:flutter_test/flutter_test.dart';
 
 import 'package:dice_realm/net/cloud_room.dart';
@@ -24,15 +24,15 @@ void main() {
 
     test('http/ws 同址回退地址', () {
       expect(
-        httpFallbackUrl('https://203.0.113.10/room/api/rooms'),
-        'http://203.0.113.10/room/api/rooms',
+        httpFallbackUrl('https://192.0.2.10/room/api/rooms'),
+        'http://192.0.2.10/room/api/rooms',
       );
-      expect(httpFallbackUrl('http://203.0.113.10/room/api/rooms'), isNull);
+      expect(httpFallbackUrl('http://192.0.2.10/room/api/rooms'), isNull);
       expect(
-        wsFallbackUrl('wss://203.0.113.10/room/ws?code=a&t=b&d=c'),
-        'ws://203.0.113.10/room/ws?code=a&t=b&d=c',
+        wsFallbackUrl('wss://192.0.2.10/room/ws?code=a&t=b&d=c'),
+        'ws://192.0.2.10/room/ws?code=a&t=b&d=c',
       );
-      expect(wsFallbackUrl('ws://203.0.113.10/room/ws'), isNull);
+      expect(wsFallbackUrl('ws://192.0.2.10/room/ws'), isNull);
     });
   });
 }

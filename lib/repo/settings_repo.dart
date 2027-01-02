@@ -23,6 +23,7 @@
 //      以后加字段时不至于把别的版本写的值丢掉。
 // ============================================================
 
+import '../net/share_client.dart' show defaultShareBase, migrateShareBase;
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
@@ -355,7 +356,7 @@ class SettingsRepo extends ChangeNotifier {
   set lastRuleSystem(String v) => _set(SettingsKeys.lastRuleSystem, v);
 
   /// 分享服务地址。**留空 = 未配置** —— 界面据此说明「未配置时可用本机导出」。
-  String get shareBase => jsStr(_settings[SettingsKeys.shareBase] ?? '');
+  String get shareBase => migrateShareBase(jsStr(_settings[SettingsKeys.shareBase] ?? defaultShareBase));
   set shareBase(String v) => _set(SettingsKeys.shareBase, v.trim());
   bool get shareConfigured => shareBase.isNotEmpty;
 

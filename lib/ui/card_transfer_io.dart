@@ -87,8 +87,8 @@ class PlatformCardTransferIo implements CardTransferIo {
     if (picked == null) return null;
     final bytes = await picked.readAsBytes();
     // ★ 2.51.8 审计 P2：明确上限，拒绝非法 UTF-8（原来 allowMalformed 会静默替换 U+FFFD）。
-    if (bytes.length > 5 * 1024 * 1024) {
-      throw const FormatException('导入文件超过 5MB 上限');
+    if (bytes.length > 32 * 1024 * 1024) {
+      throw const FormatException('导入文件超过 32 MiB 上限');
     }
     return utf8.decode(bytes);
   }

@@ -179,7 +179,7 @@ void main() {
     final aes = AesGcm.with256bits();
     final rawKey = List<int>.generate(32, (i) => i);
     final keyText = base64UrlEncode(rawKey).replaceAll('=', '');
-    const prefix = 'http://203.0.113.10/wudeng';
+    const prefix = 'https://example.test/cardshare';
     const id = 'a12345678901234567890123';
     final url = '$prefix/s/$id#$keyText';
     final key = SecretKey(rawKey);
@@ -199,20 +199,20 @@ void main() {
     await expectLater(link.open(data), throwsFormatException);
     expect(() => PrepShareLink.parse('$prefix/s/$id'), throwsFormatException);
     expect(
-      () => PrepShareLink.parse('http://example.test/wudeng/s/$id#$keyText'),
+      () => PrepShareLink.parse('http://example.test/cardshare/s/$id#$keyText'),
       throwsFormatException,
     );
     expect(
       () => PrepShareLink.parse(
-        'https://name@example.test/wudeng/s/$id#$keyText',
+        'https://name@example.test/cardshare/s/$id#$keyText',
       ),
       throwsFormatException,
     );
     expect(
-      PrepShareLink.parse('https://example.test/team/wudeng/s/$id#$keyText')
+      PrepShareLink.parse('https://example.test/cardshare/s/$id#$keyText')
           .endpoint
           .path,
-      '/team/wudeng/api/packs/$id',
+      '/cardshare/api/packs/$id',
     );
   });
 

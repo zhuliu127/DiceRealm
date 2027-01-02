@@ -83,9 +83,9 @@ UpdateInfo _info(String version, {bool withApk = true}) => UpdateInfo(
       tagName: 'v$version',
       title: '骰境TRPG v$version',
       notes: '· 新增检查更新\n· 修复头像更换',
-      htmlUrl: 'https://github.com/zhuliu127/DiceRealm/releases/tag/v$version',
+      htmlUrl: 'https://github.com/example-org/DiceRealm/releases/tag/v$version',
       apkUrl: withApk
-          ? 'https://github.com/zhuliu127/DiceRealm/releases/download/v$version/dice-realm-v$version.apk'
+          ? 'https://github.com/example-org/DiceRealm/releases/download/v$version/dice-realm-v$version.apk'
           : '',
       apkSize: 72000000,
       prerelease: false,

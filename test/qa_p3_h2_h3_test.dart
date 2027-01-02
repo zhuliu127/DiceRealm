@@ -210,7 +210,7 @@ void main() {
       server.responder = (req, cap) async => FakeServer.text(
         req, 500, 'gateway echo: Bearer $kKey / $kKey',
       );
-      final client = ShareClient(baseProvider: () => server.base);
+      final client = ShareClient(baseProvider: () => server.shareBase);
       Object? caught;
       try {
         final c = Character(newCharacter());
@@ -409,16 +409,16 @@ void main() {
       addTearDown(server.close);
       final store = await harness.newMemoryShareStore();
       final service = ShareService(
-        client: ShareClient(baseProvider: () => server.base),
+        client: ShareClient(baseProvider: () => server.shareBase),
         store: store,
       );
       final c = Character(newCharacter());
       c.raw['id'] = 'cardDel';
       c.raw['characterName'] = '甲';
       server.responder = (req, cap) async => FakeServer.json(req, 200,
-          <String, Object?>{'id': 'sh_1', 'url': 'u', 'delToken': 'tok_qa'});
-      expect((await service.create(c)).delToken, 'tok_qa');
-      expect(server.requests.last.body, isNot(contains('tok_qa')));
+          <String, Object?>{'id': 'aaaaaaaaaaaaaaaaaaaaaaaa', 'url': 'u', 'deleteToken': 'bbbbbbbbbbbbbbbbbbbbbbbb'});
+      expect((await service.create(c)).delToken, 'bbbbbbbbbbbbbbbbbbbbbbbb');
+      expect(server.requests.last.body, isNot(contains('bbbbbbbbbbbbbbbbbbbbbbbb')));
 
       server.responder = (req, cap) async =>
           FakeServer.text(req, 403, 'bad token');
@@ -434,24 +434,24 @@ void main() {
       expect(store.forCard('cardDel'), isNotNull,
           reason: '失败时提前清记录 = 用户永远删不掉云端那条');
       // 弱版并入：记录里的口令仍是原值，可以重试
-      expect(store.forCard('cardDel')!.delToken, 'tok_qa');
-      expect(server.requests.last.path, endsWith('/api/cards/sh_1/del'));
-      expect(server.requests.last.body, '{"token":"tok_qa"}');
+      expect(store.forCard('cardDel')!.delToken, 'bbbbbbbbbbbbbbbbbbbbbbbb');
+      expect(server.requests.last.path, endsWith('/cardshare/api/packs/aaaaaaaaaaaaaaaaaaaaaaaa'));
+      expect(server.requests.last.headers['authorization'],'Bearer bbbbbbbbbbbbbbbbbbbbbbbb');
 
       server.responder = (req, cap) async => FakeServer.text(req, 200, 'ok');
       await service.remove('cardDel');
       expect(store.forCard('cardDel'), isNull);
       // 弱版并入：删除成功的真实请求方法 / 路由 / 请求体
-      expect(server.requests.last.method, 'POST');
-      expect(server.requests.last.path, endsWith('/api/cards/sh_1/del'));
-      expect(server.requests.last.body, '{"token":"tok_qa"}');
+      expect(server.requests.last.method, 'DELETE');
+      expect(server.requests.last.path, endsWith('/cardshare/api/packs/aaaaaaaaaaaaaaaaaaaaaaaa'));
+      expect(server.requests.last.headers['authorization'],'Bearer bbbbbbbbbbbbbbbbbbbbbbbb');
     });
 
     test('无本机记录 → noRecord 可读错误，不发请求', () async {
       final server = await FakeServer.start();
       addTearDown(server.close);
       final service = ShareService(
-        client: ShareClient(baseProvider: () => server.base),
+        client: ShareClient(baseProvider: () => server.shareBase),
         store: await harness.newMemoryShareStore(),
       );
       Object? caught;

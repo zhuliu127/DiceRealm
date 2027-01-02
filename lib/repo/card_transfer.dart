@@ -32,6 +32,27 @@ const int bundleExportVersion = 1;
 /// 导出缩进：`JSON.stringify(x, null, 2)`
 const String _indent = '  ';
 
+Map<String, Object?> _portableCard(Character c) {
+  final data = Map<String, Object?>.from(c.raw);
+  for (final key in const [
+    'apiKey',
+    'aiKey',
+    'token',
+    'deleteToken',
+    'delToken',
+    'password',
+    'accessToken',
+    'shareToken',
+    'shareUrl',
+    'settings',
+    'roomBase',
+    'shareBase',
+  ]) {
+    data.remove(key);
+  }
+  return data;
+}
+
 /// 单卡导出（对应 `Store.exportCharacter`）。
 ///
 /// 返回的字符串可以直接喂给 [parseCardImport] 或旧版 `Store.importCharacter`。
@@ -39,7 +60,7 @@ String exportCardJson(Character card) {
   return _encode(<String, Object?>{
     'format': cardExportFormat,
     'version': cardExportVersion,
-    'data': card.raw,
+    'data': _portableCard(card),
   });
 }
 
@@ -51,7 +72,7 @@ String exportBundleJson(List<Character> cards) {
   return _encode(<String, Object?>{
     'format': bundleExportFormat,
     'version': bundleExportVersion,
-    'characters': cards.map((c) => c.raw).toList(),
+    'characters': cards.map(_portableCard).toList(),
   });
 }
 
@@ -109,13 +130,28 @@ CardImportResult parseCardImport(String text) {
   try {
     decoded = jsonDecode(raw);
   } catch (e) {
-    throw CardImportError('不是合法的 JSON 文件：$e');
+    throw CardImportError('不是合法的 JSON 文件');
   }
   if (decoded is! Map) {
     throw CardImportError('格式不正确：文件顶层必须是对象（旧版导出的是单个 JSON 对象）');
   }
 
   final obj = Map<String, Object?>.from(decoded);
+  if (obj.containsKey('format') &&
+          !const {
+            cardExportFormat,
+            bundleExportFormat,
+          }.contains(obj['format']) ||
+      obj['format'] == cardExportFormat &&
+          (obj['version'] != 1 ||
+              obj['data'] is! Map ||
+              obj.containsKey('characters')) ||
+      obj['format'] == bundleExportFormat &&
+          (obj['version'] != 1 || obj['characters'] is! List) ||
+      obj.containsKey('entries') ||
+      obj.containsKey('keeper')) {
+    throw CardImportError('请选择角色 JSON，备团包请从备团入口导入');
+  }
   final bundle = obj['characters'];
   if (bundle is List) {
     final cards = <Map<String, Object?>>[];
@@ -145,6 +181,23 @@ CardImportResult parseCardImport(String text) {
 }
 
 void _requireIdentifiable(Map<String, Object?> card) {
+  for (final k in const [
+    'apiKey',
+    'aiKey',
+    'settings',
+    'shareBase',
+    'roomBase',
+    'shareId',
+    'delToken',
+    'deleteToken',
+    'shareUrl',
+    'password',
+    'token',
+    'accessToken',
+    'shareToken',
+  ]) {
+    card.remove(k);
+  }
   final name = jsStr(card['characterName'] ?? '');
   final id = jsStr(card['id'] ?? '');
   if (name.trim().isEmpty && (card['id'] == null || id.isEmpty)) {

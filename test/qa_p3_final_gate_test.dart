@@ -305,14 +305,15 @@ void main() {
       c.raw['characterName'] = '甲';
       Object? caught;
       try {
-        await ShareClient(baseProvider: () => server.base).create(c);
+        await ShareClient(baseProvider: () => server.shareBase).create(c);
       } catch (e) {
         caught = e;
       }
       expect(caught, isA<ShareException>());
       expect(blob(caught), isNot(contains(kKey)));
       expect(blob(caught), contains('500'), reason: '状态码仍可读');
-      expect(blob(caught), contains('****'), reason: '必须真的打过码');
+      expect(blob(caught),isNot(contains('gateway echo')),reason:'统一分享服务不能把响应正文交给用户');
+      expect((caught as ShareException).message,'分享服务返回 HTTP 500');
 
       // 工程师自审补的第二条：任意异常经 shareErrorFrom 变成用户可见文本
       final wrapped = shareErrorFrom(StateError('gateway echo $kKey'));

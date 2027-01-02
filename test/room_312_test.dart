@@ -84,7 +84,7 @@ void main() {
       final http = _Recorder();
       cloudHttp = http;
       final settings = await newMemorySettings();
-      settings.roomBase = 'http://203.0.113.10/room/';
+      settings.roomBase = 'http://192.0.2.10/room/';
       await pumpApp(
         t,
         settings: settings,
@@ -110,7 +110,7 @@ void main() {
       await t.pumpAndSettle();
       expect(
         http.requests.single.toString(),
-        'http://203.0.113.10/room/api/rooms/abc123/join',
+        'http://192.0.2.10/room/api/rooms/abc123/join',
       );
       expect(http.sent.single['role'], 'player');
       expect(find.textContaining('公网加入失败'), findsOneWidget);
@@ -126,13 +126,13 @@ void main() {
         http.requests.last.toString(),
         'https://other.example.com/game/api/rooms/zz9797/join',
       );
-      expect(settings.roomBase, 'http://203.0.113.10/room/');
+      expect(settings.roomBase, 'http://192.0.2.10/room/');
     });
   }
   test('邀请兼容旧编号，拒绝截断、地址夹带凭据或多条邀请', () {
     expect(
-      normalizeCloudBase('http://203.0.113.10/'),
-      'http://203.0.113.10/room',
+      normalizeCloudBase('http://192.0.2.10/'),
+      'http://192.0.2.10/room',
     );
     expect(
       RoomInvite.parse(

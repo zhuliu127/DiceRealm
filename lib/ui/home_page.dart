@@ -23,6 +23,7 @@ import '../app_version.dart';
 import '../domain/character.dart';
 import '../domain/js_compat.dart';
 import '../repo/card_transfer.dart';
+import '../repo/shared_character.dart';
 import '../repo/character_repo.dart';
 import '../repo/repo_scope.dart';
 import '../theme.dart';
@@ -31,6 +32,8 @@ import 'card_transfer_io.dart';
 import 'create/rule_pick_page.dart';
 import 'responsive.dart';
 import 'roster_page.dart';
+import 'shared_character_dialog.dart';
+import 'unified_prep_page.dart';
 import 'update_sheet.dart';
 import 'widgets.dart';
 
@@ -686,6 +689,32 @@ class _HomeHeader extends StatelessWidget {
     }
   }
 
+  Future<void> _importSharedCard(BuildContext context) async {
+    if (_homeImporting) return;
+    _homeImporting = true;
+    try {
+      final card = await showDialog<SharedCharacter>(
+        context: context,
+        builder: (_) => const SharedCharacterDialog(),
+      );
+      if (card == null || !context.mounted) return;
+      await importIntoRepo(repo, card.document);
+      if (context.mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('已导入角色副本 · ${card.name}')),
+        );
+      }
+    } catch (_) {
+      if (context.mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('角色保存失败，请检查数据格式和本机空间')),
+        );
+      }
+    } finally {
+      _homeImporting = false;
+    }
+  }
+
   /// 导入角色 JSON（单卡 / 全量都吃；导入后重新分配 id，不覆盖原卡）
   Future<void> _import(BuildContext context) async {
     if (_homeImporting) return;
@@ -756,6 +785,8 @@ class _HomeHeader extends StatelessWidget {
                 onSelected: (v) {
                   if (v == 'export_all') _exportAll(context);
                   if (v == 'import') _import(context);
+                  if (v == 'fog_card') _importSharedCard(context);
+                  if (v == 'prep') Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const UnifiedPrepPage()));
                   if (v == 'check_update') showUpdateSheet(context);
                   if (v == 'settings') {
                     Navigator.of(context).pushNamed(AppRoutes.settings);
@@ -795,6 +826,24 @@ class _HomeHeader extends StatelessWidget {
                         const Text('导入角色 JSON'),
                       ],
                     ),
+                  ),
+                  const PopupMenuItem<String>(
+                    key: Key('menu_fog_card'),
+                    value: 'fog_card',
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Icon(Icons.link, size: 16),
+                        SizedBox(width: 8),
+                        Text('导入角色链接'),
+                      ],
+                    ),
+                  ),
+                  const PopupMenuItem<String>(
+                    key: Key('menu_prep'),value:'prep',
+                    child: Row(mainAxisSize:MainAxisSize.min,children:[
+                      Icon(Icons.inventory_2_outlined,size:16),SizedBox(width:8),Text('备团包与口令'),
+                    ]),
                   ),
                   const PopupMenuDivider(),
                   PopupMenuItem<String>(

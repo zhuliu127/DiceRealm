@@ -256,8 +256,8 @@ String cloudRoomCode(String raw) => raw.trim().toLowerCase();
 /// 规范化中继地址：去空格 / 去尾斜杠；空串保持空（= 未配置）。
 String normalizeCloudBase(String raw) {
   var s = raw.trim();
-  if (RegExp(r'^(?:http://)?203\.0\.113\.10(?:/room)?/*$').hasMatch(s)) {
-    return 'http://203.0.113.10/room';
+  if (RegExp(r'^(?:http://)?192\.0\.2\.10(?:/room)?/*$').hasMatch(s)) {
+    return 'http://192.0.2.10/room';
   }
   while (s.endsWith('/')) {
     s = s.substring(0, s.length - 1);

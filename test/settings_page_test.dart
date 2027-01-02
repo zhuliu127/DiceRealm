@@ -232,20 +232,20 @@ void main() {
     );
     await tapKey(tester, 'settings_save_services');
 
-    expect(settings.shareBase, 'https://share.example.com');
+    expect(settings.shareBase, 'https://share.example.com/cardshare');
     expect(settings.roomBase, 'https://room.example.com');
     expect(settings.shareConfigured, isTrue);
     final after = tester.widget<Text>(
       find.byKey(const Key('settings_share_state')),
     );
     expect(after.data, contains('https://share.example.com'));
-    await tester.enterText(find.byKey(const Key('settings_share_base')), '203.0.113.10/coc');
+    await tester.enterText(find.byKey(const Key('settings_share_base')), 'https://share2.example.com/cardshare');
     await tapKey(tester, 'settings_save_services');
-    expect(settings.shareBase, 'http://203.0.113.10/coc');
+    expect(settings.shareBase, 'https://share2.example.com/cardshare');
     expect(settings.roomBase, 'https://room.example.com');
-    await tester.enterText(find.byKey(const Key('settings_room_base')), '203.0.113.10/room');
+    await tester.enterText(find.byKey(const Key('settings_room_base')), '192.0.2.10/room');
     await tapKey(tester, 'settings_save_services');
-    expect(settings.roomBase,'http://203.0.113.10/room');
+    expect(settings.roomBase,'http://192.0.2.10/room');
   });
 
   testWidgets('技能上限保存 + 自动保存开关', (tester) async {

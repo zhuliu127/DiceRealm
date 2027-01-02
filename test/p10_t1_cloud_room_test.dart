@@ -327,7 +327,7 @@ void main() {
     });
 
     test('isCloudBase：公网域名才算中继；局域网 http 地址一律不算', () {
-      expect(isCloudBase('https://relay.example.com/room'), isTrue);
+      expect(isCloudBase('https://share.example.com/room'), isTrue);
       expect(isCloudBase('http://relay.example.com/room'), isTrue);
 
       // ★ P12 真机 bug 修正：原用例假设「局域网是裸 ip:port」，但 UDP 广播

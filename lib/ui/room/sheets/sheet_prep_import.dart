@@ -26,6 +26,7 @@ class _PrepImportDialog extends StatefulWidget {
 }
 
 class _PrepImportDialogState extends State<_PrepImportDialog> {
+  final _key = TextEditingController();
   final _link = TextEditingController();
   RoomPrepDraft? _draft;
   ({RoomPrepAdded added, bool saved})? _result;
@@ -35,6 +36,7 @@ class _PrepImportDialogState extends State<_PrepImportDialog> {
 
   @override
   void dispose() {
+    _key.dispose();
     _link.dispose();
     super.dispose();
   }
@@ -66,10 +68,17 @@ class _PrepImportDialogState extends State<_PrepImportDialog> {
       }
       setState(() {
         _draft = draft;
+        _key.clear();
         _link.clear();
       });
     } on FormatException catch (error) {
-      if (mounted) setState(() => _error = error.message.toString());
+      if (mounted) {
+        setState(
+          () => _error = error.source == null
+              ? error.message.toString()
+              : '备团包格式有误',
+        );
+      }
     } on UnimplementedError {
       if (mounted) setState(() => _error = '当前设备的文件选择器不可用，可用分享链接导入');
     } on Exception {
@@ -151,8 +160,18 @@ class _PrepImportDialogState extends State<_PrepImportDialog> {
   Widget _sources() => Column(
     crossAxisAlignment: CrossAxisAlignment.stretch,
     children: [
+      const Text('主持人导入 · 使用雾灯「导出备团包」中的恢复码。玩家可从首页菜单解锁资料。'),
+      const SizedBox(height: 12),
+      TextField(
+        controller: _key,
+        obscureText: true,
+        enableSuggestions: false,
+        autocorrect: false,
+        decoration: const InputDecoration(labelText: '主持人恢复码'),
+      ),
+      const SizedBox(height: 12),
       FilledButton.tonalIcon(
-        onPressed: _loading ? null : () => _load(pickRoomPrep),
+        onPressed: _loading ? null : () => _load(() => pickRoomPrep(_key.text)),
         icon: const Icon(Icons.folder_open_outlined),
         label: const Text('选择本机 JSON 或 ZIP'),
       ),
@@ -165,7 +184,7 @@ class _PrepImportDialogState extends State<_PrepImportDialog> {
         keyboardType: TextInputType.url,
         maxLines: 2,
         decoration: InputDecoration(
-          labelText: '雾灯分享链接',
+          labelText: '备团包分享链接',
           hintText: '粘贴包含 # 密钥的完整链接',
           suffixIcon: IconButton(
             tooltip: '粘贴分享链接',
@@ -179,7 +198,7 @@ class _PrepImportDialogState extends State<_PrepImportDialog> {
         child: TextButton(
           onPressed: _loading
               ? null
-              : () => _load(() => downloadRoomPrep(_link.text)),
+              : () => _load(() => downloadRoomPrep(_link.text, _key.text)),
           child: const Text('读取分享链接'),
         ),
       ),
