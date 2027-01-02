@@ -235,7 +235,13 @@ void main() {
     final seq = room.host.log.seq;
     final result = await room.controllers[kHostSeat]!.importPrep(before);
     expect(result.saved, isTrue);
-    expect(result.added, (npcs: 1, monsters: 1, images: 1, duplicates: 0));
+    expect(result.added, (
+      npcs: 1,
+      monsters: 1,
+      images: 1,
+      encounters: 0,
+      duplicates: 0,
+    ));
     expect(room.host.log.seq, seq);
     expect(jsonEncode(room.host.state['scene']), stage);
     expect(jsonEncode(room.stateOf('p1')), player);

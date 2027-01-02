@@ -43,7 +43,12 @@ Map<String, Object?> projectDnd(
         'ready',
       ]);
       actors[binding['actorId'] as String] = {
-        ...RoomModule.select(actor, const ['id', 'name', 'className']),
+        ...RoomModule.select(actor, const [
+          'id',
+          'name',
+          'className',
+          'avatar',
+        ]),
         if (!spectator) 'injury': injury(actor),
       };
     }

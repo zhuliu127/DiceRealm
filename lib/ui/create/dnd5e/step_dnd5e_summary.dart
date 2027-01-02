@@ -10,15 +10,13 @@ import '../../../domain/dnd5e/dnd5e_rules.dart';
 import '../../../domain/js_compat.dart';
 import '../../../theme.dart';
 import '../../art.dart';
+import '../../../repo/avatar_thumb.dart' show avatarValueOf;
+import '../../widgets/avatar_picker.dart' show AvatarThumb;
 import '../../share_panel.dart';
 import '../../widgets.dart';
 
 class StepDnd5eSummary extends StatelessWidget {
-  const StepDnd5eSummary({
-    super.key,
-    required this.draft,
-    this.onJumpTo,
-  });
+  const StepDnd5eSummary({super.key, required this.draft, this.onJumpTo});
 
   final Character draft;
   final void Function(String stepId)? onJumpTo;
@@ -46,11 +44,17 @@ class StepDnd5eSummary extends StatelessWidget {
       padding: const EdgeInsets.fromLTRB(16, 4, 16, 24),
       children: <Widget>[
         Center(
-          child: SizedBox(
-            width: 72,
-            height: 72,
-            child: ArtImage(Art.wizardDone, fit: BoxFit.contain),
-          ),
+          child: avatarValueOf(draft.raw['avatar']) != null
+              ? AvatarThumb(
+                  relPath: avatarValueOf(draft.raw['avatar']),
+                  size: 76,
+                  name: draft.characterName,
+                )
+              : SizedBox(
+                  width: 72,
+                  height: 72,
+                  child: ArtImage(Art.wizardDone, fit: BoxFit.contain),
+                ),
         ),
         const SizedBox(height: 2),
         SectionCard(
@@ -138,9 +142,11 @@ class StepDnd5eSummary extends StatelessWidget {
                   padding: const EdgeInsets.only(bottom: 8),
                   child: Row(
                     children: <Widget>[
-                      for (var j = i;
-                          j < i + 3 && j < dnd5eAbilityKeys.length;
-                          j++) ...<Widget>[
+                      for (
+                        var j = i;
+                        j < i + 3 && j < dnd5eAbilityKeys.length;
+                        j++
+                      ) ...<Widget>[
                         if (j > i) const SizedBox(width: 8),
                         Expanded(
                           child: Container(
@@ -176,8 +182,8 @@ class StepDnd5eSummary extends StatelessWidget {
                                   '${saveProfs.contains(dnd5eAbilityKeys[j]) ? '● ' : ''}豁免 ${dnd5eSigned(jsNum(saves[dnd5eAbilityKeys[j]]))}',
                                   style: TextStyle(
                                     fontSize: 10.5,
-                                    color: saveProfs
-                                            .contains(dnd5eAbilityKeys[j])
+                                    color:
+                                        saveProfs.contains(dnd5eAbilityKeys[j])
                                         ? Palette.goldStr
                                         : Palette.textMute,
                                   ),
@@ -260,7 +266,10 @@ class StepDnd5eSummary extends StatelessWidget {
                             minimumSize: const Size(0, 28),
                             tapTargetSize: MaterialTapTargetSize.shrinkWrap,
                           ),
-                          child: const Text('去修复 →', style: TextStyle(fontSize: 11.5)),
+                          child: const Text(
+                            '去修复 →',
+                            style: TextStyle(fontSize: 11.5),
+                          ),
                         ),
                     ],
                   ),

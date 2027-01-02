@@ -12,10 +12,10 @@
 // ============================================================
 
 /// 语义化版本（对应 pubspec 里 `+` 之前的部分）
-const String kAppVersion = '3.0.15';
+const String kAppVersion = '3.0.16';
 
 /// 构建号（对应 pubspec 里 `+` 之后的部分）
-const int kAppBuildNumber = 188;
+const int kAppBuildNumber = 189;
 
 /// 展示用短标签：`v<版本>`
 const String kAppVersionShort = 'v$kAppVersion';

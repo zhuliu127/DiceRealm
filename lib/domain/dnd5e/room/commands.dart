@@ -80,7 +80,10 @@ extension DndHostActions on RoomHost {
     final previous = asMap(asMap(old['receipts'])[seat]);
     final count = jsNum(previous['counter']);
     final raw = jsonEncode(p);
-    if (raw.length > 48000) return deny('角色或命令过大');
+    final thumbSize = p['op'] == 'dnd.bind'
+        ? dndThumbnail(asMap(p['card'])['avatar']).length
+        : 0;
+    if (raw.length > 48000 + thumbSize) return deny('角色或命令过大');
     if (previous.isNotEmpty && previous['commandId'] == p['commandId']) {
       if (previous['request'] != raw) return deny('命令编号冲突');
       return [SendPlan(seat, syncFor(seat))];
@@ -138,7 +141,13 @@ extension DndHostActions on RoomHost {
         case 'dnd.adventure':
           EncounterCommand(next, p, seat, seq, rng).adventure();
         case 'dnd.combat':
-          EncounterCommand(next, p, seat, seq, rng).execute();
+          EncounterCommand(
+            next,
+            p,
+            seat,
+            seq,
+            rng,
+          ).execute(prepUnits: dm ? localActors : const []);
         case 'dnd.bind':
           if (dm || (phase == 'paused' && binding.isNotEmpty)) {
             return deny('当前不能提交角色');

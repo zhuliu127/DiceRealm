@@ -126,6 +126,7 @@ class RoomHost {
       <String, Map<String, Object?>>{};
 
   /// KP 的「开战前候选池」与「未公开素材库」（不进事件流，但要进存档）。
+  final List<Map<String, Object?>> localEncounters = [];
   final List<Map<String, Object?>> localActors = <Map<String, Object?>>[];
   final List<Map<String, Object?>> localAssets = <Map<String, Object?>>[];
 

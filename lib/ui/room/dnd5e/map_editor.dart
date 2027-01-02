@@ -15,7 +15,13 @@ import '../room_session.dart';
 import '../room_controller.dart';
 
 class MapEditor extends StatefulWidget {
-  const MapEditor({super.key, required this.session, required this.controller});
+  const MapEditor({
+    super.key,
+    required this.session,
+    required this.controller,
+    this.fromPrep,
+  });
+  final Map<String, Object?>? fromPrep;
   final RoomSession session;
   final RoomController controller;
   @override
@@ -39,6 +45,12 @@ class _MapState extends State<MapEditor> {
   @override
   void initState() {
     super.initState();
+    if (dm && widget.fromPrep != null) {
+      // 素材名可能包含谜底，公开标题由 DM 另行填写。
+      name.text = '探索地图';
+      load(roomText(widget.fromPrep!['data']), fresh: true);
+      return;
+    }
     final original = widget.session.hostRead?.localAssets
         .where((e) => e['type'] == 'dnd.original')
         .firstOrNull;
@@ -65,23 +77,21 @@ class _MapState extends State<MapEditor> {
     try {
       final bytes = base64Decode(raw.split(',').last);
       final buffer = await ui.ImmutableBuffer.fromUint8List(bytes);
-      late final ui.ImageDescriptor descriptor;
+      final codec = await ui.instantiateImageCodecWithSize(
+        buffer,
+        getTargetSize: (w, h) {
+          if (math.max(w, h) <= 1600) return const ui.TargetImageSize();
+          return w >= h
+              ? const ui.TargetImageSize(width: 1600)
+              : const ui.TargetImageSize(height: 1600);
+        },
+      );
+      late final ui.Image image;
       try {
-        descriptor = await ui.ImageDescriptor.encoded(buffer);
+        image = (await codec.getNextFrame()).image;
       } finally {
-        buffer.dispose();
+        codec.dispose();
       }
-      final ratio = math.min(
-        1.0,
-        1600 / math.max(descriptor.width, descriptor.height),
-      );
-      final codec = await descriptor.instantiateCodec(
-        targetWidth: math.max(1, (descriptor.width * ratio).round()),
-        targetHeight: math.max(1, (descriptor.height * ratio).round()),
-      );
-      descriptor.dispose();
-      final image = (await codec.getNextFrame()).image;
-      codec.dispose();
       if (!mounted) {
         image.dispose();
         return;

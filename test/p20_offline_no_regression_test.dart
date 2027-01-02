@@ -118,7 +118,7 @@ String _block(String src, String marker, {int from = 0}) {
 }
 
 String? _baseline(String rel) {
-  // ★ 可移植：从包根向上找（旧实现第一条写死 `C:/Users/<本机名>/…`，
+  // ★ 可移植：从包根向上找（旧实现第一条写死 `example-home/…`，
   //   换机器 / 换盘符就整组用例读不到基线）。
   return findWorkspaceFile(rel)?.path;
 }

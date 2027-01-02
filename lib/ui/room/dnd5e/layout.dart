@@ -54,11 +54,17 @@ extension _RoomLayout on _TableState {
         borderRadius: BorderRadius.circular(12),
         child: Ink(
           decoration: RoomFinish.adventure.button(
-            hot: hot, enabled: item.tap != null, radius: 12),
+            hot: hot,
+            enabled: item.tap != null,
+            radius: 12,
+          ),
           child: DecoratedBox(
             position: DecorationPosition.foreground,
             decoration: RoomFinish.adventure.buttonEdge(
-              hot: hot, enabled: item.tap != null, radius: 12),
+              hot: hot,
+              enabled: item.tap != null,
+              radius: 12,
+            ),
             child: InkWell(
               key: Key(item.key),
               borderRadius: BorderRadius.circular(12),
@@ -290,6 +296,32 @@ extension _RoomLayout on _TableState {
           if (!dm && !watch && (!(_playing || paused) || mine['ready'] != true))
             _mine(mine),
           if (lobby || phase == 'closed') ...team,
+          if ((_playing || paused) &&
+              !urgent &&
+              players.any(
+                (m) => _actor(data, roomText(m['seat']))['avatar'] != null,
+              ))
+            SizedBox(
+              height: 50,
+              child: ListView(
+                scrollDirection: Axis.horizontal,
+                children: [
+                  for (final m in players)
+                    if (_actor(data, roomText(m['seat'])).isNotEmpty)
+                      Padding(
+                        padding: const EdgeInsets.only(right: 8),
+                        child: ActionChip(
+                          avatar: _portrait(
+                            _actor(data, roomText(m['seat'])),
+                            30,
+                          ),
+                          label: Text(_name(data, roomText(m['seat']))),
+                          onPressed: () => showPage(4),
+                        ),
+                      ),
+                ],
+              ),
+            ),
           if (_playing || paused) ...[
             if (!urgent && p.fighting && _online) compact,
             if (_allowed && !urgent)
@@ -405,15 +437,21 @@ extension _RoomLayout on _TableState {
                               Flexible(
                                 child: Row(
                                   children: [
-                                    Icon(
-                                      m['online'] == true
-                                          ? Icons.circle
-                                          : Icons.circle_outlined,
-                                      size: 8,
-                                      color: m['online'] == true
-                                          ? const Color(0xff84d7b9)
-                                          : _soft,
-                                    ),
+                                    if (a.isNotEmpty)
+                                      FittedBox(
+                                        fit: BoxFit.scaleDown,
+                                        child: _portrait(a, 26),
+                                      )
+                                    else
+                                      Icon(
+                                        m['online'] == true
+                                            ? Icons.circle
+                                            : Icons.circle_outlined,
+                                        size: 8,
+                                        color: m['online'] == true
+                                            ? const Color(0xff84d7b9)
+                                            : _soft,
+                                      ),
                                     const SizedBox(width: 6),
                                     Expanded(
                                       child: Text(

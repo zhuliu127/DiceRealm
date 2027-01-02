@@ -45,8 +45,8 @@ class AvatarCropController {
     required this.viewportSide,
     required this.imageWidth,
     required this.imageHeight,
-  })  : assert(viewportSide > 0),
-        assert(imageWidth > 0 && imageHeight > 0);
+  }) : assert(viewportSide > 0),
+       assert(imageWidth > 0 && imageHeight > 0);
 
   /// 取景框（正方形）边长，屏幕像素。
   final double viewportSide;
@@ -78,10 +78,7 @@ class AvatarCropController {
   Offset _clamp(Offset raw) {
     final maxX = math.max(0.0, (_displayedW - viewportSide) / 2);
     final maxY = math.max(0.0, (_displayedH - viewportSide) / 2);
-    return Offset(
-      raw.dx.clamp(-maxX, maxX),
-      raw.dy.clamp(-maxY, maxY),
-    );
+    return Offset(raw.dx.clamp(-maxX, maxX), raw.dy.clamp(-maxY, maxY));
   }
 
   /// 双指缩放：以 [focal]（相对取景框中心）为锚点放大 / 缩小，并重新夹紧。
@@ -236,7 +233,19 @@ class _AvatarCropScreenState extends State<AvatarCropScreen> {
   Future<void> _decode() async {
     ui.Codec? codec;
     try {
-      codec = await ui.instantiateImageCodec(widget.srcBytes);
+      final buffer = await ui.ImmutableBuffer.fromUint8List(widget.srcBytes);
+      codec = await ui.instantiateImageCodecWithSize(
+        buffer,
+        getTargetSize: (width, height) {
+          const side = kAvatarCropOutputSide * 6;
+          if (math.max(width, height) <= side) {
+            return const ui.TargetImageSize();
+          }
+          return width >= height
+              ? const ui.TargetImageSize(width: side)
+              : const ui.TargetImageSize(height: side);
+        },
+      );
       final frame = await codec.getNextFrame();
       if (!mounted) {
         frame.image.dispose();
@@ -268,7 +277,7 @@ class _AvatarCropScreenState extends State<AvatarCropScreen> {
     final ctl = _ctl;
     if (ctl == null) return;
     // 缩放：相对起始倍数换算成增量倍数。
-    if (d.scale != 1.0 && _startScale > 0) {
+    if (d.scale > 0 && _startScale > 0) {
       final factor = (d.scale * _startScale) / ctl.scale;
       ctl.zoomBy(factor);
     }
@@ -310,6 +319,33 @@ class _AvatarCropScreenState extends State<AvatarCropScreen> {
       body: Column(
         children: <Widget>[
           Expanded(child: _buildViewport()),
+          if (_image != null && MediaQuery.sizeOf(context).height > 340)
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 22),
+              child: Row(
+                children: [
+                  const Icon(Icons.zoom_out, color: Colors.white70),
+                  Expanded(
+                    child: Slider(
+                      key: const Key('avatar_crop_zoom'),
+                      label: '${(_ctl?.scale ?? 1).toStringAsFixed(1)}×',
+                      min: 1,
+                      max: AvatarCropController.maxScale,
+                      value: _ctl?.scale ?? 1,
+                      onChanged: _busy
+                          ? null
+                          : (value) {
+                              final ctl = _ctl;
+                              if (ctl != null) {
+                                setState(() => ctl.zoomBy(value / ctl.scale));
+                              }
+                            },
+                    ),
+                  ),
+                  const Icon(Icons.zoom_in, color: Colors.white70),
+                ],
+              ),
+            ),
           _buildFooter(),
         ],
       ),
@@ -329,7 +365,8 @@ class _AvatarCropScreenState extends State<AvatarCropScreen> {
     return LayoutBuilder(
       builder: (BuildContext context, BoxConstraints constraints) {
         // 取景框边长：取可用区域短边的 ~86%，留一圈暗色边距便于看清圆。
-        final side = math.min(constraints.maxWidth, constraints.maxHeight) * 0.86;
+        final side =
+            math.min(constraints.maxWidth, constraints.maxHeight) * 0.86;
         // 控制器按取景框尺寸与图像尺寸建一次（尺寸变了重建、保留状态）。
         final ctl = _ctl;
         if (ctl == null ||
@@ -344,7 +381,7 @@ class _AvatarCropScreenState extends State<AvatarCropScreen> {
           // 尽量保留用户已经调好的缩放/位移（换屏 / 旋转时不重置）。
           if (ctl != null) {
             fresh.zoomBy(ctl.scale);
-            fresh.panBy(ctl.offset);
+            fresh.panBy(ctl.offset * (side / ctl.viewportSide));
           }
           _ctl = fresh;
         }
@@ -373,9 +410,7 @@ class _AvatarCropScreenState extends State<AvatarCropScreen> {
                     // 圆形取景遮罩：圆外压暗（用四块遮罩拼一个圆洞）。
                     Positioned.fill(
                       child: IgnorePointer(
-                        child: CustomPaint(
-                          painter: _CircleMaskPainter(),
-                        ),
+                        child: CustomPaint(painter: _CircleMaskPainter()),
                       ),
                     ),
                   ],
@@ -437,11 +472,14 @@ class _CircleMaskPainter extends CustomPainter {
   void paint(Canvas canvas, Size size) {
     final center = Offset(size.width / 2, size.height / 2);
     final radius = math.min(size.width, size.height) / 2;
-    final circle = Path()..addOval(Rect.fromCircle(center: center, radius: radius));
-    final full = Path()
-      ..addRect(Rect.fromLTWH(0, 0, size.width, size.height));
+    final circle = Path()
+      ..addOval(Rect.fromCircle(center: center, radius: radius));
+    final full = Path()..addRect(Rect.fromLTWH(0, 0, size.width, size.height));
     final outside = Path.combine(PathOperation.difference, full, circle);
-    canvas.drawPath(outside, Paint()..color = Colors.black.withValues(alpha: 0.55));
+    canvas.drawPath(
+      outside,
+      Paint()..color = Colors.black.withValues(alpha: 0.55),
+    );
     canvas.drawCircle(
       center,
       radius,

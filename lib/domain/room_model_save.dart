@@ -112,6 +112,7 @@ extension RoomHostSave on RoomHost {
       if(isDnd)...{
         'kind':'host','sessionId':meta['sessionId'],'dndSchema':RoomModule.schema,
         'dnd':roomClone(state['dnd']),
+        if(localEncounters.isNotEmpty) 'localEncounters':roomClone(localEncounters),
       },
       'code': jsTruthy(meta['code']) ? meta['code'] : '',
       'rules': jsTruthy(meta['rules']) ? meta['rules'] : 'coc7',
@@ -229,6 +230,8 @@ extension RoomHostSave on RoomHost {
     localAssets
       ..clear()
       ..addAll(_cl(save['localAssets']).map(asMap).toList());
+    localEncounters.clear();
+    if(isDnd) localEncounters.addAll(_cl(save['localEncounters']).map(asMap));
     localActors
       ..clear()
       ..addAll(_cl(save['localActors']).map(asMap).toList());

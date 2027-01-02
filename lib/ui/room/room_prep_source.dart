@@ -1,5 +1,9 @@
 import 'dart:convert';
 import 'dart:isolate';
+import 'dart:io';
+
+import 'package:path_provider/path_provider.dart';
+
 import 'dart:typed_data';
 import 'dart:ui' as ui;
 
@@ -28,6 +32,26 @@ Future<Uint8List?> pickPackBytes() async {
   return bytes;
 }
 
+/// 首页资料库只保留加密原件。读取时仍需当前包的主持人恢复码。
+Future<List<({File file, String title})>> roomPrepShelf() async {
+  final dir = Directory(
+    '${(await getApplicationSupportDirectory()).path}/sealed-prep',
+  );
+  final entries = <({File file, String title})>[];
+  if (!await dir.exists()) return entries;
+  await for (final entry in dir.list(followLinks: false)) {
+    if (entry is! File || !entry.path.endsWith('.pack')) continue;
+    final name = File('${entry.path}.name');
+    final title = await name.exists() ? (await name.readAsString()).trim() : '';
+    entries.add((file: entry, title: title.isEmpty ? '未命名模组' : title));
+  }
+  entries.sort((a, b) => a.title.compareTo(b.title));
+  return entries;
+}
+
+Future<RoomPrepDraft> openRoomPrep(File file, String key) async =>
+    _restoreRoom(await readPrepBytes(file.openRead(), unifiedLimit), key);
+
 Future<RoomPrepDraft?> pickRoomPrep(String key) async {
   final bytes = await pickPackBytes();
   return bytes == null ? null : _restoreRoom(bytes, key);
@@ -53,12 +77,20 @@ Future<RoomPrepDraft> prepareRoomPrep(PrepSource source) async {
     }
     final mime = prepared.mime;
     final data = 'data:$mime;base64,${base64Encode(prepared.bytes)}';
-    assets.add(RoomPrepAsset(id: picture.id, name: picture.name, data: data));
+    assets.add(
+      RoomPrepAsset(
+        id: picture.id,
+        name: picture.name,
+        data: data,
+        links: picture.links,
+      ),
+    );
   }
   return RoomPrepDraft(
     rules: source.rules,
     title: source.title,
     units: source.units,
+    encounters: source.encounters,
     assets: assets,
     resizedImages: resized,
   );

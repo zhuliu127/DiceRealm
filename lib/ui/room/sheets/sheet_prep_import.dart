@@ -2,6 +2,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../../../domain/room_prep.dart';
+import '../../../domain/js_compat.dart' show asMap;
+import '../../../domain/room_rule_module.dart';
 import '../room_controller.dart';
 import '../room_prep_source.dart';
 
@@ -41,6 +43,30 @@ class _PrepImportDialogState extends State<_PrepImportDialog> {
     super.dispose();
   }
 
+  bool get dnd =>
+      asMap(widget.controller.session.state['meta'])['rules'] == RoomModule.dnd;
+
+  Future<RoomPrepDraft?> fromShelf() async {
+    final files = await roomPrepShelf();
+    if (!mounted) return null;
+    if (files.isEmpty) throw const FormatException('首页还没有保存备团包，请选择本机文件或粘贴链接');
+    final selected = await showDialog<int>(
+      context: context,
+      builder: (ctx) => SimpleDialog(
+        title: const Text('本机雾灯资料库'),
+        children: [
+          for (final row in files.indexed)
+            SimpleDialogOption(
+              onPressed: () => Navigator.pop(ctx, row.$1),
+              child: Text(row.$2.title),
+            ),
+        ],
+      ),
+    );
+    if (!mounted || selected == null) return null;
+    return openRoomPrep(files[selected].file, _key.text);
+  }
+
   Future<void> _paste() async {
     final data = await Clipboard.getData(Clipboard.kTextPlain);
     if (!mounted) return;
@@ -62,7 +88,17 @@ class _PrepImportDialogState extends State<_PrepImportDialog> {
     try {
       final draft = await read();
       if (!mounted || draft == null) return;
-      if (draft.units.isEmpty && draft.assets.isEmpty) {
+      if (draft.rules != (dnd ? RoomModule.dnd : RoomModule.coc)) {
+        setState(
+          () => _error = dnd
+              ? '这是 CoC 备团包，请选择 D&D 5E 模组'
+              : '这是 D&D 备团包，请选择 CoC 7 模组',
+        );
+        return;
+      }
+      if (draft.units.isEmpty &&
+          draft.assets.isEmpty &&
+          draft.encounters.isEmpty) {
         setState(() => _error = '这份备团包里没有素材图片、NPC 或怪物');
         return;
       }
@@ -175,6 +211,12 @@ class _PrepImportDialogState extends State<_PrepImportDialog> {
         icon: const Icon(Icons.folder_open_outlined),
         label: const Text('选择本机 JSON 或 ZIP'),
       ),
+      if (dnd)
+        OutlinedButton.icon(
+          onPressed: _loading ? null : () => _load(fromShelf),
+          icon: const Icon(Icons.collections_bookmark_outlined),
+          label: const Text('从首页资料库选择'),
+        ),
       const SizedBox(height: 14),
       TextField(
         controller: _link,
@@ -220,10 +262,24 @@ class _PrepImportDialogState extends State<_PrepImportDialog> {
         const SizedBox(height: 8),
         Text('NPC $npcs 个 · 怪物 $monsters 个 · 素材 $images 张'),
         const SizedBox(height: 8),
-        const Text('确认后添加到候选单位和未公开素材。由 KP 选择何时展示。'),
+        if (dnd) ...[
+          Text('战斗场景 ${draft.encounters.length} 个'),
+          for (final e in draft.encounters.take(5))
+            Text(
+              '· ${e.name} · ${e.actorIds.length} 个预选单位${e.unresolved > 0 ? " · ${e.unresolved} 个关联缺失" : ""}',
+            ),
+          const SizedBox(height: 8),
+          const Text('资料只存入 DM 主持档。部署时可选本房间已准备的角色。图片需另行发布。'),
+        ] else
+          const Text('确认后添加到候选单位和未公开素材。由 KP 选择何时展示。'),
         if (incomplete > 0) ...[
           const SizedBox(height: 8),
-          Text('$incomplete 个单位缺 DEX 或 HP。缺失的 DEX 用 50，HP 无法从角色档案获取时用 10。'),
+          if (dnd)
+            Text(
+              '$incomplete 个单位需核对数值。缺少 AC、HP 时默认 10，速度默认 30 尺，先攻按敏捷调整值或 0。部署前可调整。',
+            )
+          else
+            Text('$incomplete 个单位缺 DEX 或 HP。缺失的 DEX 用 50，HP 无法从角色档案获取时用 10。'),
         ],
         if (resized > 0) ...[
           const SizedBox(height: 8),
@@ -243,6 +299,7 @@ class _PrepImportDialogState extends State<_PrepImportDialog> {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Text('新增 NPC $npcs 个、怪物 $monsters 个、素材 $images 张'),
+        if (dnd) Text('新增战斗场景 ${added.encounters} 个'),
         if (duplicates > 0) Text('已跳过 $duplicates 项重复资料'),
         const SizedBox(height: 8),
         Text(result.saved ? '已保存到当前房间' : '已加入当前房间，存档写入失败。请用房间的保存功能重试。'),

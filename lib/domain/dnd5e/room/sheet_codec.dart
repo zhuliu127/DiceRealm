@@ -1,6 +1,9 @@
 // ============================================================
 // sheet_codec.dart — 构建 D&D 入房角色副本并在主机复算，保留伤势。
 // ============================================================
+import 'dart:typed_data';
+
+import '../../avatar_uri.dart';
 import '../../character.dart';
 import '../../js_compat.dart';
 import '../../room_model_state.dart';
@@ -8,10 +11,31 @@ import '../../room_rule_module.dart';
 import '../dnd5e_rules.dart';
 import '../dnd5e_data.dart';
 
+/// 房内只接受客户端重新编码的小尺寸 PNG，不将路径交给远端设备。
+String dndThumbnail(Object? value) {
+  final uri = roomAvatarDataUri(value);
+  if (!uri.startsWith('data:image/png;base64,')) return '';
+  final bytes = avatarDataUriBytes(uri);
+  if (bytes == null || bytes.length < 33) return '';
+  final data = ByteData.sublistView(bytes);
+  if (data.getUint32(0) != 0x89504e47 ||
+      data.getUint32(4) != 0x0d0a1a0a ||
+      data.getUint32(8) != 13 ||
+      data.getUint32(12) != 0x49484452 ||
+      data.getUint32(16) != data.getUint32(20) ||
+      data.getUint32(16) < 1 ||
+      data.getUint32(16) > 128) {
+    return '';
+  }
+  return uri;
+}
+
 /// 角色卡的传输子集。拒绝携带头像原图、笔记、源文件路径及传入的派生结果。
-Map<String, Object?> dndCardPayload(Character c) {
+Map<String, Object?> dndCardPayload(Character c, {String? thumbnail}) {
+  final image = dndThumbnail(thumbnail);
   final data = asMap(c.raw['dnd5e']);
   return {
+    if (image.isNotEmpty) 'avatar': image,
     ...RoomModule.select(c.raw, const [
       'ruleSystemId',
       'id',
@@ -112,6 +136,9 @@ Map<String, Object?> decodeActor(Map<String, Object?> payload, String actorId) {
   ].whereType<String>().toList();
   return {
     'id': actorId,
+    if (dndThumbnail(payload['avatar']) case final String image
+        when image.isNotEmpty)
+      'avatar': image,
     'name': cleanText(c.characterName, 40),
     'className': c.basicInfo['className'],
     'level': lv,

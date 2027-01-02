@@ -99,6 +99,17 @@ class _StepDnd5eBasicsState extends State<StepDnd5eBasics> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: <Widget>[
+              FieldLabel('冒险者头像'),
+              const Text('缩放、拖动裁成圆形，绑卡后在房间显示', style: TextStyle(fontSize: 12)),
+              AvatarPicker(
+                keyPrefix: 'dnd_avatar',
+                label: '冒险者头像',
+                value: _avatar,
+                name: _c.characterName,
+                cardId: _c.id,
+                onChanged: _setAvatar,
+              ),
+              const SizedBox(height: 14),
               FieldLabel('角色姓名', required: true),
               TextField(
                 key: const Key('dnd_field_name'),
@@ -165,14 +176,6 @@ class _StepDnd5eBasicsState extends State<StepDnd5eBasics> {
                   _c.raw['age'] = _c.basicInfo['age'];
                   widget.onChanged();
                 },
-              ),
-              const SizedBox(height: 14),
-              AvatarPicker(
-                keyPrefix: 'dnd_avatar',
-                value: _avatar,
-                name: _c.characterName,
-                cardId: _c.id,
-                onChanged: _setAvatar,
               ),
             ],
           ),

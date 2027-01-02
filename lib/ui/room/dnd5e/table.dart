@@ -21,6 +21,9 @@ import '../room_session.dart';
 import '../room_session_local.dart';
 import '../room_controller.dart';
 import 'map_editor.dart';
+import '../../../repo/avatar_thumb.dart' show avatarValueOf, avatarThumbEncoder;
+import '../../widgets/avatar_picker.dart' show AvatarThumb;
+import '../sheets/sheet_prep_import.dart';
 
 import '../../../domain/dnd5e/room/combat.dart';
 import '../../../domain/dnd5e/room/hit_points.dart';
@@ -31,6 +34,8 @@ part 'layout.dart';
 part 'dialogs.dart';
 part 'battle_panel.dart';
 part 'battle_form.dart';
+part 'prep.dart';
+part 'prep_form.dart';
 
 typedef Data = Map<String, Object?>;
 const _ink = Color(0xff160f17),
@@ -43,6 +48,17 @@ Data _actor(Data data, String seat) =>
     asMap(asMap(data['actors'])[_binding(data, seat)['actorId']]);
 String _name(Data data, String seat) =>
     roomText(_actor(data, seat)['name'] ?? seat);
+
+Widget _portrait(Data a, double size) => AvatarThumb(
+  key: ValueKey('dnd.avatar.${a['id']}'),
+  relPath: roomAvatarDataUriSafe(a),
+  name: roomText(a['name']),
+  size: size,
+);
+String? roomAvatarDataUriSafe(Data actor) {
+  final thumb = dndThumbnail(actor['avatar']);
+  return thumb.isEmpty ? null : thumb;
+}
 
 void preparePractice(LocalLoopbackSession session) {
   if (session.role != RoomRole.kp ||
@@ -227,7 +243,11 @@ class _TableState extends State<DndTable> {
           for (final c in cards)
             ListTile(
               contentPadding: EdgeInsets.zero,
-              leading: const Icon(Icons.shield_outlined),
+              leading: AvatarThumb(
+                relPath: avatarValueOf(c.raw['avatar']),
+                name: c.characterName,
+                size: 42,
+              ),
               title: Text(c.characterName),
               subtitle: Text(
                 '${c.basicInfo['raceName']} · ${c.basicInfo['className']}  Lv.${c.basicInfo['level']}  ·  HP ${c.status['currentHP']}/${c.status['maxHP']}',
@@ -262,7 +282,18 @@ class _TableState extends State<DndTable> {
       if (mounted) await choose();
     } else {
       final c = cards.firstWhere((c) => c.id == result);
-      await send('dnd.bind', {'card': dndCardPayload(c)});
+      final bindingSeat = seat;
+      String? thumb;
+      if (avatarValueOf(c.raw['avatar']) != null ||
+          c.raw['avatar']?.toString().startsWith('data:image/') == true) {
+        try {
+          thumb = await avatarThumbEncoder(c.raw['avatar']);
+        } on Exception {
+          thumb = null;
+        }
+      }
+      if (!mounted || seat != bindingSeat) return;
+      await send('dnd.bind', {'card': dndCardPayload(c, thumbnail: thumb)});
     }
   }
 
@@ -397,310 +428,334 @@ class _TableState extends State<DndTable> {
           child: Scaffold(
             resizeToAvoidBottomInset: page == 1,
             backgroundColor: _ink,
-            body: RoomFinish.adventure.backdrop(Column(
-              children: [
-                if (!typing)
-                  Container(
-                    padding: const EdgeInsets.fromLTRB(2, 3, 6, 3),
-                    decoration: RoomFinish.adventure.bar,
-                    child: Row(
-                      children: [
-                        if (page == 0)
-                          const BackButton()
-                        else
-                          BackButton(onPressed: () => showPage(0)),
-                        Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
+            body: RoomFinish.adventure.backdrop(
+              Column(
+                children: [
+                  if (!typing)
+                    Container(
+                      padding: const EdgeInsets.fromLTRB(2, 3, 6, 3),
+                      decoration: RoomFinish.adventure.bar,
+                      child: Row(
+                        children: [
+                          if (page == 0)
+                            const BackButton()
+                          else
+                            BackButton(onPressed: () => showPage(0)),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  title ?? name,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: const TextStyle(
+                                    fontSize: 17,
+                                    fontWeight: FontWeight.w700,
+                                  ),
+                                ),
+                                Text(
+                                  'D&D 5E  ·  $status  ·  ${dm
+                                      ? 'DM'
+                                      : watch
+                                      ? '旁观'
+                                      : _name(data, seat)}',
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: const TextStyle(
+                                    fontSize: 12,
+                                    color: _gold,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                          if (page != 0 &&
+                              page != 3 &&
+                              (tasks.isNotEmpty ||
+                                  data['combatPending'] != null ||
+                                  data['spell'] != null ||
+                                  data['rest'] != null ||
+                                  asMap(data['focusChecks']).isNotEmpty))
+                            IconButton(
+                              tooltip: '查看待办',
+                              icon: const Icon(
+                                Icons.notifications_active,
+                                color: _gold,
+                              ),
+                              onPressed: () => showPage(3),
+                            ),
+                          TextButton(
+                            onPressed: () async {
+                              final full = dm && !practice;
+                              final invite = await RoomInvite.forHost(current);
+                              if (!mounted) return;
+                              if (full && invite.base.isEmpty) {
+                                tip('没有可用的服务地址，请检查房间连接');
+                                return;
+                              }
+                              await Clipboard.setData(
+                                ClipboardData(
+                                  text: full ? invite.text : invite.code,
+                                ),
+                              );
+                              tip(full ? '已复制加入信息' : '已复制房间号');
+                            },
+                            child: Text(current.code),
+                          ),
+                          if (dm && controller.canImportPrep)
+                            TextButton(
+                              key: const Key('dnd.prep'),
+                              style: TextButton.styleFrom(
+                                minimumSize: const Size(44, 44),
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 6,
+                                ),
+                              ),
+                              onPressed: () => openPrep(ctx),
+                              child: const Text('备团'),
+                            ),
+                          if (dm)
+                            IconButton(
+                              tooltip: '保存进度',
+                              onPressed: save,
+                              icon: const Icon(Icons.save_outlined),
+                            ),
+                        ],
+                      ),
+                    ),
+                  if (practice && !typing)
+                    SizedBox(
+                      height: 44,
+                      child: FittedBox(
+                        fit: BoxFit.scaleDown,
+                        child: Row(
+                          children: [
+                            const Text(
+                              '演练  ',
+                              style: TextStyle(color: _soft, fontSize: 12),
+                            ),
+                            for (final pair in const {
+                              'host': 'DM',
+                              'a': '玩家一',
+                              'b': '玩家二',
+                            }.entries)
+                              Padding(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 3,
+                                ),
+                                child: ChoiceChip(
+                                  key: Key('view.${pair.key}'),
+                                  selected: seat == pair.key,
+                                  label: Text(pair.value),
+                                  onSelected: (_) => setState(() {
+                                    practiceSeat = pair.key;
+                                    message.clear();
+                                    page = 0;
+                                  }),
+                                ),
+                              ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  if (!connected)
+                    const Text('正在重连 · 暂停提交操作', style: TextStyle(color: _gold)),
+                  if (waiting.containsKey(seat))
+                    const LinearProgressIndicator(minHeight: 2),
+                  Expanded(
+                    child: LayoutBuilder(
+                      builder: (inner, box) {
+                        final panel = _BattlePanel(
+                          data,
+                          dm,
+                          seat,
+                          watch,
+                          send,
+                          tip,
+                        );
+                        final admin = <Widget>[
+                          if (dm)
+                            _panelBox([
+                              Wrap(
+                                spacing: 8,
+                                runSpacing: 4,
+                                children: [
+                                  if (phase == 'lobby')
+                                    FilledButton.icon(
+                                      key: const Key('dnd.start'),
+                                      onPressed: ready.isEmpty ? null : start,
+                                      icon: const Icon(Icons.play_arrow),
+                                      label: Text('开始探索 · ${ready.length} 人'),
+                                    ),
+                                  if (active)
+                                    FilledButton.icon(
+                                      onPressed: () => send('dnd.pause'),
+                                      icon: const Icon(Icons.pause),
+                                      label: const Text('暂停'),
+                                    ),
+                                  if (phase == 'paused')
+                                    FilledButton(
+                                      onPressed: () => send('dnd.resume'),
+                                      child: Text(fighting ? '继续战斗' : '继续探索'),
+                                    ),
+                                  if (!locked &&
+                                      phase != 'lobby' &&
+                                      phase != 'closed')
+                                    TextButton(
+                                      onPressed: () async {
+                                        if (await _confirm(
+                                          ctx,
+                                          '结束本团',
+                                          '将保存本团最终进度。结团后不再接受新操作。',
+                                        )) {
+                                          await send('dnd.end');
+                                        }
+                                      },
+                                      child: const Text('结团'),
+                                    ),
+                                  if (active)
+                                    OutlinedButton(
+                                      onPressed: () => clue('*'),
+                                      child: const Text('公开线索'),
+                                    ),
+                                ],
+                              ),
+                            ]),
+                        ];
+                        final team = <Widget>[
+                          Row(
                             children: [
-                              Text(
-                                title ?? name,
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: const TextStyle(
-                                  fontSize: 17,
-                                  fontWeight: FontWeight.w700,
+                              const Expanded(
+                                child: Text(
+                                  '冒险队伍',
+                                  style: TextStyle(
+                                    fontSize: 17,
+                                    fontWeight: FontWeight.w600,
+                                  ),
                                 ),
                               ),
                               Text(
-                                'D&D 5E  ·  $status  ·  ${dm
-                                    ? 'DM'
-                                    : watch
-                                    ? '旁观'
-                                    : _name(data, seat)}',
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: const TextStyle(
-                                  fontSize: 12,
-                                  color: _gold,
-                                ),
+                                '${ready.length} / ${players.length} 已准备',
+                                style: const TextStyle(color: _soft),
                               ),
                             ],
                           ),
-                        ),
-                        if (page != 0 &&
-                            page != 3 &&
-                            (tasks.isNotEmpty ||
-                                data['combatPending'] != null ||
-                                data['spell'] != null ||
-                                data['rest'] != null ||
-                                asMap(data['focusChecks']).isNotEmpty))
-                          IconButton(
-                            tooltip: '查看待办',
-                            icon: const Icon(
-                              Icons.notifications_active,
-                              color: _gold,
+                          if (players.isEmpty)
+                            const Padding(
+                              padding: EdgeInsets.symmetric(vertical: 22),
+                              child: Text('点击顶栏房间号复制加入信息。玩家提交角色后，在这里审卡。'),
                             ),
-                            onPressed: () => showPage(3),
-                          ),
-                        TextButton(
-                          onPressed: () async {
-                            final full = dm && !practice;
-                            final invite = await RoomInvite.forHost(current);
-                            if (!mounted) return;
-                            if (full && invite.base.isEmpty) {
-                              tip('没有可用的服务地址，请检查房间连接');
-                              return;
-                            }
-                            await Clipboard.setData(ClipboardData(text: full ? invite.text : invite.code));
-                            tip(full ? '已复制加入信息' : '已复制房间号');
-                          },
-                          child: Text(current.code),
-                        ),
-                        if (dm)
-                          IconButton(
-                            tooltip: '保存进度',
-                            onPressed: save,
-                            icon: const Icon(Icons.save_outlined),
-                          ),
-                      ],
+                          for (final m in players) _member(m),
+                          if (watch) const Text('旁观模式 · 仅查看公开桌面'),
+                        ];
+                        if (typing || page == 1) return _feed();
+                        if (page == 2) return _mapPreview();
+                        if (page != 0) {
+                          return ListView(
+                            key: ValueKey('expanded-$seat-$page'),
+                            padding: const EdgeInsets.all(12),
+                            children: [
+                              if (page == 3) ...[
+                                if (_allowed &&
+                                    !panel.busy &&
+                                    panel.pending.isEmpty)
+                                  SizedBox(
+                                    height: 52,
+                                    child: _line(
+                                      _rolls(panel),
+                                      horizontal: true,
+                                    ),
+                                  ),
+                                if (tasks.isNotEmpty) _tasks(tasks),
+                                if (connected && (active || phase == 'paused'))
+                                  panel,
+                                if (tasks.isEmpty &&
+                                    !active &&
+                                    phase != 'paused')
+                                  const Text('当前没有待办'),
+                              ],
+                              if (page == 4) ...[
+                                if (!watch && !dm) _mine(mine),
+                                ...team,
+                              ],
+                              if (page == 6 && !dm && !watch) ...[
+                                _mine(mine),
+                                if (mine.isNotEmpty)
+                                  _CardDetails(
+                                    _actor(data, seat),
+                                    pending: false,
+                                  ),
+                              ],
+                              if (page == 5) ...[
+                                ...admin,
+                                if (!watch && !dm) _mine(mine),
+                                if (dm)
+                                  OutlinedButton.icon(
+                                    onPressed: save,
+                                    icon: const Icon(Icons.save_outlined),
+                                    label: const Text('保存进度'),
+                                  ),
+                              ],
+                            ],
+                          );
+                        }
+                        if (tablet && box.maxHeight >= 260) {
+                          return board(inner, box, panel, tasks, status);
+                        }
+                        return streamView(
+                          inner,
+                          box,
+                          panel,
+                          tasks,
+                          team,
+                          admin,
+                          status,
+                        );
+                      },
                     ),
                   ),
-                if (practice && !typing)
-                  SizedBox(
-                    height: 44,
-                    child: FittedBox(
-                      fit: BoxFit.scaleDown,
+                  if (!typing && !tablet && page < 3)
+                    Material(
+                      color: RoomFinish.adventure.well,
                       child: Row(
                         children: [
-                          const Text(
-                            '演练  ',
-                            style: TextStyle(color: _soft, fontSize: 12),
-                          ),
-                          for (final pair in const {
-                            'host': 'DM',
-                            'a': '玩家一',
-                            'b': '玩家二',
-                          }.entries)
-                            Padding(
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 3,
-                              ),
-                              child: ChoiceChip(
-                                key: Key('view.${pair.key}'),
-                                selected: seat == pair.key,
-                                label: Text(pair.value),
-                                onSelected: (_) => setState(() {
-                                  practiceSeat = pair.key;
-                                  message.clear();
-                                  page = 0;
-                                }),
+                          for (final item in [
+                            (
+                              Icons.groups_outlined,
+                              '${phase == 'lobby' ? '队伍' : '桌面'}${tasks.isEmpty ? '' : ' (${tasks.length})'}',
+                            ),
+                            (Icons.forum_outlined, '记录'),
+                            (Icons.map_outlined, '地图'),
+                          ].indexed)
+                            Expanded(
+                              child: TextButton(
+                                key: Key('dnd.tab.${item.$1}'),
+                                onPressed: () => showPage(item.$1),
+                                style: TextButton.styleFrom(
+                                  backgroundColor: page == item.$1
+                                      ? RoomFinish.adventure.selected
+                                      : Colors.transparent,
+                                  foregroundColor: page == item.$1
+                                      ? _gold
+                                      : _soft,
+                                ),
+                                child: Wrap(
+                                  spacing: 5,
+                                  crossAxisAlignment: WrapCrossAlignment.center,
+                                  children: [
+                                    Icon(item.$2.$1, size: 19),
+                                    Text(item.$2.$2),
+                                  ],
+                                ),
                               ),
                             ),
                         ],
                       ),
                     ),
-                  ),
-                if (!connected)
-                  const Text('正在重连 · 暂停提交操作', style: TextStyle(color: _gold)),
-                if (waiting.containsKey(seat))
-                  const LinearProgressIndicator(minHeight: 2),
-                Expanded(
-                  child: LayoutBuilder(
-                    builder: (inner, box) {
-                      final panel = _BattlePanel(
-                        data,
-                        dm,
-                        seat,
-                        watch,
-                        send,
-                        tip,
-                      );
-                      final admin = <Widget>[
-                        if (dm)
-                          _panelBox([
-                            Wrap(
-                              spacing: 8,
-                              runSpacing: 4,
-                              children: [
-                                if (phase == 'lobby')
-                                  FilledButton.icon(
-                                    key: const Key('dnd.start'),
-                                    onPressed: ready.isEmpty ? null : start,
-                                    icon: const Icon(Icons.play_arrow),
-                                    label: Text('开始探索 · ${ready.length} 人'),
-                                  ),
-                                if (active)
-                                  FilledButton.icon(
-                                    onPressed: () => send('dnd.pause'),
-                                    icon: const Icon(Icons.pause),
-                                    label: const Text('暂停'),
-                                  ),
-                                if (phase == 'paused')
-                                  FilledButton(
-                                    onPressed: () => send('dnd.resume'),
-                                    child: Text(fighting ? '继续战斗' : '继续探索'),
-                                  ),
-                                if (!locked &&
-                                    phase != 'lobby' &&
-                                    phase != 'closed')
-                                  TextButton(
-                                    onPressed: () async {
-                                      if (await _confirm(
-                                        ctx,
-                                        '结束本团',
-                                        '将保存本团最终进度。结团后不再接受新操作。',
-                                      )) {
-                                        await send('dnd.end');
-                                      }
-                                    },
-                                    child: const Text('结团'),
-                                  ),
-                                if (active)
-                                  OutlinedButton(
-                                    onPressed: () => clue('*'),
-                                    child: const Text('公开线索'),
-                                  ),
-                              ],
-                            ),
-                          ]),
-                      ];
-                      final team = <Widget>[
-                        Row(
-                          children: [
-                            const Expanded(
-                              child: Text(
-                                '冒险队伍',
-                                style: TextStyle(
-                                  fontSize: 17,
-                                  fontWeight: FontWeight.w600,
-                                ),
-                              ),
-                            ),
-                            Text(
-                              '${ready.length} / ${players.length} 已准备',
-                              style: const TextStyle(color: _soft),
-                            ),
-                          ],
-                        ),
-                        if (players.isEmpty)
-                          const Padding(
-                            padding: EdgeInsets.symmetric(vertical: 22),
-                            child: Text('点击顶栏房间号复制加入信息。玩家提交角色后，在这里审卡。'),
-                          ),
-                        for (final m in players) _member(m),
-                        if (watch) const Text('旁观模式 · 仅查看公开桌面'),
-                      ];
-                      if (typing || page == 1) return _feed();
-                      if (page == 2) return _mapPreview();
-                      if (page != 0) {
-                        return ListView(
-                          key: ValueKey('expanded-$seat-$page'),
-                          padding: const EdgeInsets.all(12),
-                          children: [
-                            if (page == 3) ...[
-                              if (_allowed &&
-                                  !panel.busy &&
-                                  panel.pending.isEmpty)
-                                SizedBox(
-                                  height: 52,
-                                  child: _line(_rolls(panel), horizontal: true),
-                                ),
-                              if (tasks.isNotEmpty) _tasks(tasks),
-                              if (connected && (active || phase == 'paused'))
-                                panel,
-                              if (tasks.isEmpty && !active && phase != 'paused')
-                                const Text('当前没有待办'),
-                            ],
-                            if (page == 4) ...[
-                              if (!watch && !dm) _mine(mine),
-                              ...team,
-                            ],
-                            if (page == 6 && !dm && !watch) ...[
-                              _mine(mine),
-                              if (mine.isNotEmpty)
-                                _CardDetails(
-                                  _actor(data, seat),
-                                  pending: false,
-                                ),
-                            ],
-                            if (page == 5) ...[
-                              ...admin,
-                              if (!watch && !dm) _mine(mine),
-                              if (dm)
-                                OutlinedButton.icon(
-                                  onPressed: save,
-                                  icon: const Icon(Icons.save_outlined),
-                                  label: const Text('保存进度'),
-                                ),
-                            ],
-                          ],
-                        );
-                      }
-                      if (tablet && box.maxHeight >= 260) {
-                        return board(inner, box, panel, tasks, status);
-                      }
-                      return streamView(
-                        inner,
-                        box,
-                        panel,
-                        tasks,
-                        team,
-                        admin,
-                        status,
-                      );
-                    },
-                  ),
-                ),
-                if (!typing && !tablet && page < 3)
-                  Material(
-                    color: RoomFinish.adventure.well,
-                    child: Row(
-                      children: [
-                        for (final item in [
-                          (
-                            Icons.groups_outlined,
-                            '${phase == 'lobby' ? '队伍' : '桌面'}${tasks.isEmpty ? '' : ' (${tasks.length})'}',
-                          ),
-                          (Icons.forum_outlined, '记录'),
-                          (Icons.map_outlined, '地图'),
-                        ].indexed)
-                          Expanded(
-                            child: TextButton(
-                              key: Key('dnd.tab.${item.$1}'),
-                              onPressed: () => showPage(item.$1),
-                              style: TextButton.styleFrom(
-                                backgroundColor: page == item.$1
-                                    ? RoomFinish.adventure.selected : Colors.transparent,
-                                foregroundColor: page == item.$1
-                                    ? _gold
-                                    : _soft,
-                              ),
-                              child: Wrap(
-                                spacing: 5,
-                                crossAxisAlignment: WrapCrossAlignment.center,
-                                children: [
-                                  Icon(item.$2.$1, size: 19),
-                                  Text(item.$2.$2),
-                                ],
-                              ),
-                            ),
-                          ),
-                      ],
-                    ),
-                  ),
-              ],
-            )),
+                ],
+              ),
+            ),
           ),
         ),
       ),
@@ -898,16 +953,19 @@ class _TableState extends State<DndTable> {
     return _panelBox([
       Row(
         children: [
-          CircleAvatar(
-            radius: 17,
-            backgroundColor: RoomFinish.adventure.selected,
-            foregroundColor: _gold,
-            child: Icon(
-              b['ready'] == true ? Icons.check : Icons.person_outline,
-              color: _gold,
-              size: 19,
+          if (a.isNotEmpty)
+            _portrait(a, 38)
+          else
+            CircleAvatar(
+              radius: 17,
+              backgroundColor: RoomFinish.adventure.selected,
+              foregroundColor: _gold,
+              child: Icon(
+                b['ready'] == true ? Icons.check : Icons.person_outline,
+                color: _gold,
+                size: 19,
+              ),
             ),
-          ),
           const SizedBox(width: 10),
           Expanded(
             child: Column(

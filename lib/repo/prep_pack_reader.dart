@@ -7,8 +7,11 @@ import 'package:archive/archive.dart'
 import 'package:crypto/crypto.dart' show sha256;
 import 'package:cryptography/cryptography.dart';
 
+import '../domain/dnd5e/room/hit_points.dart' show damageRoll;
 import '../domain/room_prep.dart';
 import '../domain/room_rule_module.dart';
+
+part 'prep_dnd.dart';
 
 const prepPackLimit = 64 * 1024 * 1024;
 const prepEntryLimit = 16 * 1024 * 1024;
@@ -16,11 +19,18 @@ const prepImageCountLimit = 160;
 final _idPattern = RegExp(r'^[A-Za-z0-9_-]{1,100}$');
 final _mediaPath = RegExp(r'^media/[A-Za-z0-9_-]{1,100}$');
 
-typedef PrepPicture = ({String id, String name, String mime, Uint8List bytes});
+typedef PrepPicture = ({
+  String id,
+  String name,
+  String mime,
+  Uint8List bytes,
+  List<String> links,
+});
 typedef PrepSource = ({
   String rules,
   String title,
   List<RoomPrepUnit> units,
+  List<RoomPrepEncounter> encounters,
   List<PrepPicture> pictures,
 });
 
@@ -36,7 +46,13 @@ Future<Uint8List> readPrepBytes(Stream<List<int>> stream, int limit) async {
 }
 
 /// Decode the authenticated, private *inner* file. External files enter via UnifiedPrep only.
-PrepSource decodePrepPack(Uint8List bytes, {String system = RoomModule.coc}) {
+PrepSource decodePrepPack(Uint8List bytes, {String system = RoomModule.coc}) =>
+    _decodeInner(bytes, system).source;
+
+({PrepSource source, Map<String, dynamic> host}) _decodeInner(
+  Uint8List bytes,
+  String system,
+) {
   if (bytes.isEmpty || bytes.length > prepPackLimit + 1024 * 1024) {
     throw const FormatException('备团包为空或超过 64 MiB');
   }
@@ -46,12 +62,16 @@ PrepSource decodePrepPack(Uint8List bytes, {String system = RoomModule.coc}) {
           0x04034b50;
   final archive = isZip ? _readArchive(bytes) : null;
   final manifest = _manifest(archive?['prep.json'] ?? bytes, system);
-  final namespace = manifest['id'] as String;
+  final dnd = system == RoomModule.dnd;
+  final namespace = dnd && _validId(manifest['edition'])
+      ? manifest['edition']
+      : manifest['id'];
   String roomId(String kind, String id) {
     final hash = sha256.convert(utf8.encode('$system/$namespace/$kind/$id'));
     return 'wp${hash.toString().substring(0, 32)}';
   }
 
+  String ref(String id) => roomId('unit', id);
   final items = manifest['items'] as List;
   final itemIds = <String>{};
   final units = <RoomPrepUnit>[];
@@ -67,6 +87,10 @@ PrepSource decodePrepPack(Uint8List bytes, {String system = RoomModule.coc}) {
       _ => null,
     };
     if (kind == null) continue;
+    if (dnd) {
+      units.add(_dndUnit(entry, kind, ref));
+      continue;
+    }
     final dex = _int(entry['dex'], 0, 9999);
     final maxHp = _int(entry['maxHP'], 1, 9999);
     final hp = _int(entry['hp'], 0, 9999);
@@ -117,17 +141,22 @@ PrepSource decodePrepPack(Uint8List bytes, {String system = RoomModule.coc}) {
       throw FormatException('图片「$name」缺失或格式不符');
     }
     pictures.add((
-      id: roomId('media', id),
+      id: roomId('media', dnd ? '${sha256.convert(payload)}/$name' : id),
+      links: dnd ? _refs(image['links']).map(ref).toList() : const [],
       name: name,
       mime: mime,
       bytes: payload,
     ));
   }
   return (
-    rules: system,
-    title: _label(manifest['title'], 120),
-    units: units,
-    pictures: pictures,
+    host: manifest,
+    source: (
+      rules: system,
+      encounters: dnd ? _encounters(items, ref) : const <RoomPrepEncounter>[],
+      title: _label(manifest['title'], 120),
+      units: units,
+      pictures: pictures,
+    ),
   );
 }
 
@@ -442,10 +471,8 @@ class UnifiedPrep {
       throw const FormatException('请粘贴 43 位主持人恢复码');
     }
     final clear = await _open(_keeper, key);
-    final host = _manifest(
-      clear.first == 80 ? _readArchive(clear)['prep.json']! : clear,
-      system,
-    );
+    final parsed = _decodeInner(clear, system);
+    final host = parsed.host;
     if (host['edition'] != id) {
       throw const FormatException('模组不匹配');
     }
@@ -470,6 +497,6 @@ class UnifiedPrep {
     if (numbers.isNotEmpty) {
       throw const FormatException(_old);
     }
-    return (source: decodePrepPack(clear, system: system), host: host);
+    return parsed;
   }
 }

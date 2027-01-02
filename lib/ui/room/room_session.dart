@@ -82,6 +82,9 @@ class RoomHostRead {
       List<Map<String, Object?>>.unmodifiable(host.localActors);
 
   /// 未公开素材库。
+  List<Map<String, Object?>> get localEncounters =>
+      List<Map<String, Object?>>.unmodifiable(host.localEncounters);
+
   List<Map<String, Object?>> get localAssets =>
       List<Map<String, Object?>>.unmodifiable(host.localAssets);
 

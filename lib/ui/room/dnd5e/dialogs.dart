@@ -85,6 +85,8 @@ class _CardDetails extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       mainAxisSize: MainAxisSize.min,
       children: [
+        Center(child: _portrait(actor, 60)),
+        const SizedBox(height: 8),
         Text(
           '${actor['name']}  ·  ${actor['className']} Lv.${actor['level']}',
           style: Theme.of(context).textTheme.titleLarge,

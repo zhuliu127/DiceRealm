@@ -409,24 +409,29 @@ class _BattlePanel extends StatelessWidget {
     ].join(' · ');
     final tile = Row(
       children: [
-        Container(
-          width: 36,
-          height: 34,
-          alignment: Alignment.center,
-          decoration: BoxDecoration(
-            color: id == active ? _gold : RoomFinish.adventure.selected,
-            gradient: id == active ? RoomFinish.adventure.button(hot: true).gradient : null,
-            borderRadius: BorderRadius.circular(9),
+        if (!npc) _portrait(a, 34),
+        if (!npc && playing) const SizedBox(width: 5),
+        if (npc || playing)
+          Container(
+            width: 36,
+            height: 34,
+            alignment: Alignment.center,
+            decoration: BoxDecoration(
+              color: id == active ? _gold : RoomFinish.adventure.selected,
+              gradient: id == active
+                  ? RoomFinish.adventure.button(hot: true).gradient
+                  : null,
+              borderRadius: BorderRadius.circular(9),
+            ),
+            child: Text(
+              playing
+                  ? '${a['initiative']}'
+                  : npc
+                  ? roomText(a['avatar'] ?? '怪')
+                  : 'PC',
+              style: TextStyle(color: id == active ? _ink : Colors.white),
+            ),
           ),
-          child: Text(
-            playing
-                ? '${a['initiative']}'
-                : npc
-                ? roomText(a['avatar'] ?? '怪')
-                : 'PC',
-            style: TextStyle(color: id == active ? _ink : Colors.white),
-          ),
-        ),
         const SizedBox(width: 10),
         Expanded(
           child: Column(

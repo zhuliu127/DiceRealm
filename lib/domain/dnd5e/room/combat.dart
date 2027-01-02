@@ -12,6 +12,7 @@ import '../dnd5e_data.dart';
 import 'magic.dart';
 part 'spells.dart';
 part 'camp.dart';
+part 'prep_deploy.dart';
 
 /// 每条操作只修改本次指令持有的副本，拒绝时由调用方丢弃。
 class EncounterCommand {
@@ -81,9 +82,14 @@ class EncounterCommand {
     );
   }
 
-  void execute() {
+  void execute({List<Unit> prepUnits = const []}) {
     if (p['revision'] != table['revision']) rejectBattle('局面已变化，请核对后重试');
-    if (table['phase'] != 'exploration') rejectBattle('请先开始或继续探索');
+    final staging =
+        dm &&
+        op == 'prep' &&
+        p['mode'] == 'reserve' &&
+        table['phase'] == 'lobby';
+    if (!staging && table['phase'] != 'exploration') rejectBattle('请先开始或继续探索');
     if (!dm && asMap(links[seat])['ready'] != true) rejectBattle('尚未准备');
     if (op == 'request') {
       if (dm) rejectBattle('请选择更正');
@@ -102,6 +108,10 @@ class EncounterCommand {
         return;
       }
       rejectBattle('请先处理待办');
+    }
+    if (op == 'prep') {
+      deployPrep(prepUnits);
+      return;
     }
     if (op == 'npc') {
       createNpc();

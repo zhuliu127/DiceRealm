@@ -31,6 +31,8 @@ import '../domain/rules_coc7.dart' show validateBasicInfo;
 import '../repo/card_transfer.dart';
 import '../repo/character_repo.dart';
 import '../repo/avatar_store.dart' show avatarStore;
+import '../repo/avatar_thumb.dart' show avatarValueOf;
+import 'widgets/avatar_picker.dart' show AvatarThumb;
 import '../repo/repo_scope.dart';
 import '../theme.dart';
 import 'attr_meta.dart';
@@ -1170,6 +1172,11 @@ class _CardDetailPageState extends State<CardDetailPage> {
             title: '概要',
             child: Column(
               children: <Widget>[
+                if (avatarValueOf(card.raw['avatar']) case final String image)
+                  Padding(
+                    padding: const EdgeInsets.only(bottom: 12),
+                    child: AvatarThumb(relPath: image, name: card.characterName, size: 76),
+                  ),
                 KeyValueRow(
                   '规则',
                   '${RuleRegistry.shortNameOf(card.ruleSystemId)} · '
